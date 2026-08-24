@@ -12,6 +12,8 @@
 
 ---
 
+> 對應文件:BUILD_SPEC.md §1.3(環境與部署)。本文件為可照做的操作步驟;架構與環境變數定義以 BUILD_SPEC 為準。
+
 ## 前置準備
 
 需要先有這三個帳號(都可用 GitHub 或 Google 登入,免費):
@@ -74,7 +76,8 @@
 2. 執行 migration:`alembic upgrade head`
 3. 建立系統管理員(super_admin,一次性,帳密由環境變數指定):`python -m app.db.bootstrap_superadmin`
 4. 執行種子資料(建立範例聯盟、聯盟管理員、球隊):`python -m app.db.seed`(實際指令依 Claude Code 產出的 README 為準)。
-   > 多聯盟說明:登入後,系統管理員可再開立新聯盟並指派各聯盟的管理員;各聯盟資料互相隔離。
+   > 多聯盟說明:登入後,系統管理員可再開立新聯盟並邀請各聯盟的首位管理員;各聯盟資料互相隔離。
+   > 注意:同一個 Email 帳號可加入多個聯盟,登入後需先選擇聯盟(聯盟上下文)才會看到該聯盟資料。
 
 **做法 B(本機執行):**
 1. 在自己電腦的專案資料夾,把 `.env` 的 `DATABASE_URL` 設成步驟 1 的 Supabase 連線字串。
@@ -96,6 +99,8 @@
    | Key | Value |
    |---|---|
    | `VITE_API_BASE_URL` | 步驟 2 的後端網址,例 `https://softball-api.onrender.com/api/v1` |
+
+   > 行動端說明:本系統行動版為 PWA,球員用手機瀏覽器開啟前端網址即可使用,並可「加到主畫面」像 APP 一樣開啟,不需上架 App Store / Google Play。
 4. 按 `Deploy`,等完成(約 2 分鐘)。會給一個前端網址,例:`https://softball-league-demo.vercel.app`。
 
 ---
@@ -130,6 +135,9 @@ A:Supabase 免費專案閒置會暫停。登入 Supabase 控制台點一下專�
 
 **Q:圖片上傳失敗?**
 A:確認步驟 1 的 `media` bucket 已建立且為 Public,且 Render 環境變數 `STORAGE_BACKEND=supabase` 與金鑰正確。
+
+**Q:戰報圖(計分板 PNG)產不出來或很慢?**
+A:產圖需在後端跑無頭瀏覽器(Playwright),免費方案記憶體吃緊。請確認建置指令有執行 `playwright install --with-deps chromium`,並採「首次請求才產生並快取」策略。若仍不穩,先只在需要時手動產圖,正式化後移至付費方案或獨立 worker。
 
 **Q:改了程式碼要怎麼更新線上版?**
 A:push 到 GitHub 的主分支,Render 和 Vercel 都會自動重新部署,不用手動操作。

@@ -1,618 +1,825 @@
-# BUILD_SPEC — 棒壘聯盟成績管理系統 (Softball/Baseball League Stats System)
+# BUILD_SPEC — 棒壘聯盟成績管理系統
 
-> This document is the executable build specification for Claude Code.
-> It defines the tech stack, data model (full DDL), API contracts, computation rules,
-> and a phased, test-driven build plan. Each phase has an explicit Definition of Done (DoD)
-> and verification steps. Build phases in order. Do not start a phase until the previous
-> phase's DoD passes.
->
-> Companion document: `棒壘聯盟成績管理系統規格書.md` (functional spec, in Traditional Chinese).
-> When this document and the functional spec conflict, THIS document wins on technical detail;
-> the functional spec wins on business intent.
+> Executable technical specification. Build phase by phase and do not advance until the current phase DoD passes.
+> Business intent comes from `棒壘聯盟成績管理系統規格書.md`; visual rules come from `DESIGN_SPEC.md`.
+> If documents conflict, stop and update the documents first. Do not silently choose one.
 
-- Version: 1.2
-- Date: 2026-07-11
-- Data-entry model: single-game aggregate (NOT play-by-play)
-- Data-entry context: post-game desktop entry, columns aligned to RTBA scoresheet
-- v1.1: added §1.4 deployment environments (local Docker vs. free Supabase/Render/Vercel demo)
-- v1.2: multi-tenant — added `super_admin` role, `leagues` table, `league_id` tenancy across all entities, §6.0 league-management API, and new Phase 1.5 (system admin & tenant isolation)
+- Version: 2.0
+- Date: 2026-08-24
+- Status: implementation-ready after the Open Items in §10 are confirmed
+- Entry model: single-game aggregate, not play-by-play
+- Clients: responsive Web (score entry + full features); **mobile via installable PWA (view-only)**. Native app deferred.
+- v1.8 decisions: one global account may join multiple leagues; Boxscore extra-base-hit notes show player/count only
+- v1.9: per-player fielding **errors (E)** restored to the batting line (the JP Match Data sheet records 失策 per player); concrete free-tier deployment guidance retained in `DEPLOY.md`
+- v2.0 (client decision): **mobile ships as a PWA, not a native app** — building and maintaining React Native/Expo was judged too resource-heavy for now. Players view stats in the browser and may add the app to their home screen. Native iOS/Android remains a future option and must reuse the same API, `/shared` types, and design tokens so it is additive, not a rewrite. DESIGN_SPEC v1.3 (「清晨球場」light theme) is now the authoritative visual spec.
 
 ---
 
-## 0. How Claude Code should use this document
+## 0. Build rules
 
-1. Work phase by phase (Phase 0 → 7). Each phase is independently shippable and testable.
-2. At the end of every phase, run the phase's **Verification** block and confirm the **DoD** checklist before proceeding.
-3. Write tests as you go — every computation rule in §4 and every API endpoint in §6 must have at least one automated test.
-4. Prefer clarity over cleverness. This is an internal league tool, not high-scale SaaS.
-5. If a decision is ambiguous, follow the **Assumptions** in §1.3 and leave a `// TODO(confirm):` comment rather than blocking.
-6. Do not invent stats columns. The stat set is fixed in §3 and §4; adding/removing columns requires a spec change.
+1. Build Phase 0 through Phase 9 in order.
+2. Every formula, endpoint, authorization rule, tenant boundary, and lifecycle transition requires an automated test.
+3. Use the Golden Dataset in §9 as the authoritative acceptance fixture.
+4. Never add a stat or infer play-by-play detail that is not captured by this aggregate-entry model.
+5. All user-facing text is Traditional Chinese; API and DB keys remain English.
+6. Any unconfirmed business choice is `TODO(confirm)` and must not be hidden in code.
 
----
+## 1. Architecture
 
-## 1. Tech stack & project layout
+### 1.1 Fixed stack
 
-### 1.1 Stack (fixed)
-- Backend: Python 3.11+, FastAPI, SQLAlchemy 2.x (ORM), Alembic (migrations), Pydantic v2
-- DB: PostgreSQL 15+ (dev may use Docker). Rationale: window functions + materialized views for leaderboards.
-- Auth: JWT (access + refresh), `passlib[bcrypt]` for password hashing, role-based access control
-- Frontend: React 18 + Vite + TypeScript, TanStack Query for data fetching, plain CSS or a light UI lib (no heavy design system needed)
-- Excel: `openpyxl` (roster import/export), `pandas` optional for validation
-- Testing: `pytest` + `httpx` (API), `pytest-asyncio`; frontend `vitest` + React Testing Library
-- File storage: local disk in dev (`/media`), S3-compatible in prod (abstract behind a `StorageBackend` interface)
+- Backend: Python 3.11+, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2
+- Database: PostgreSQL 15+
+- Auth: short-lived JWT access token + rotating refresh tokens; bcrypt password hashes; server-side RBAC
+- Frontend / PWA: React 18, Vite, TypeScript, TanStack Query, responsive CSS, Web App Manifest, Service Worker. **One responsive codebase serves desktop (full features incl. score entry) and mobile (view-only, installable).**
+- Excel: openpyxl; pandas optional
+- Storage: `StorageBackend` abstraction; local in development, S3-compatible in hosted environments
+- Report image: Playwright/headless Chromium renders an exact HTML/CSS scoreboard to PNG
+- Tests: pytest/httpx/pytest-asyncio; Vitest/React Testing Library; Playwright for critical E2E paths
 
-### 1.2 Repository layout
-```
+**Client split.** Players need to check their stats anywhere; for the first release this is served by an **installable PWA** rather than a native app (resource decision, v2.0). Score entry and roster administration exist **only at desktop widths** — at mobile widths those routes are not registered at all, not merely hidden with CSS. Mobile provides leaderboards, player records, boxscore, game reports, media upload, and own-avatar update. A native app may follow later and must reuse the same API, shared types, and design tokens.
+
+### 1.2 Repository
+
+```text
 /backend
-  /app
-    /api          # FastAPI routers, one module per resource
-    /core         # config, security, dependencies
-    /db           # session, base, models
-    /models       # SQLAlchemy models
-    /schemas      # Pydantic request/response models
-    /services     # business logic: stats calc, validation, aggregation
-    /migrations   # Alembic
-    main.py
+  /app/api
+  /app/core
+  /app/models
+  /app/schemas
+  /app/services
+  /app/migrations
   /tests
-  pyproject.toml
 /frontend
-  /src
-    /api          # typed API client
-    /components
-    /pages
-    /lib          # stat formatting helpers (mirror backend §4)
-  package.json
+  /src/api
+  /src/components
+  /src/pages
+  /src/i18n
+  /src/pwa           # manifest, service worker, install/offline handling
+/shared
+  /src/api-types
+  /src/stat-labels
+  /src/design-tokens
+/fixtures/golden
 /docker
-  docker-compose.yml   # postgres + backend + frontend for local dev
 README.md
 ```
 
-### 1.3 Assumptions (used when spec is silent)
-- League type: softball, 7 regulation innings (`innings_per_game = 7`). Parameterized per season.
-- **Multi-tenant: the system hosts multiple leagues.** Tenancy is enforced by a `league_id` foreign key on every business entity (NOT separate databases). Current isolation model: **fully isolated** — teams, players, games, and leaderboards never cross leagues; every query filters by the caller's `league_id`.
-- **Future-proofing (do NOT build now, but don't preclude):** cross-league players may be needed later. To keep that door open, model a player as `players` (roster membership within one league) that MAY later reference a shared `persons` table. For now `players` is self-contained; add a nullable `person_id` column reserved for future use, left null.
-- One league has multiple seasons. No cross-team players within a season (single roster membership per league).
-- Video stored as external link (YouTube) in MVP to avoid storage cost; photos stored via StorageBackend.
-- Language: UI defaults to Traditional Chinese (zh-Hant). API is English-keyed JSON.
-- Timezone: Asia/Taipei. Store timestamps in UTC, present in local.
+### 1.3 Environment and deployment
 
-### 1.4 Deployment environments (local vs. free demo)
+- Local: Docker Compose with PostgreSQL, backend, frontend.
+- UAT (free-tier demo for client testing): managed PostgreSQL + object storage, containerized FastAPI, static frontend hosting. **Concrete step-by-step setup lives in `DEPLOY.md`** (currently Supabase + Render + Vercel, chosen because they are the remaining real free tiers). Known constraints to expect: free Postgres projects auto-pause when idle; free web services sleep and cold-start in ~30–50s; headless Chromium for report PNGs is memory-heavy on a free instance, so render lazily and cache.
+- Production: same code and migrations; only environment variables change. Data migrates by `pg_dump`/`pg_restore` (standard Postgres both ends).
+- Do not implement different authentication providers for local/UAT/production.
+- Provider prices and free-tier limits are time-sensitive; re-verify `DEPLOY.md` before deploying.
+- Required variables: `DATABASE_URL`, `JWT_SECRET`, token TTLs, `CORS_ORIGINS`, storage settings, public app/API URLs, super-admin bootstrap credentials.
+- Produce `.env.example` (backend + frontend), plus deploy config for the chosen hosts, referencing env vars only.
+- CI runs migrations on a disposable DB, pytest, Vitest, lint/type checks, and Golden Dataset E2E.
 
-> Two environments. The code must not change between them — everything environment-specific
-> reads from env vars (`DATABASE_URL`, `STORAGE_*`, `CORS_ORIGINS`, `JWT_SECRET`, ...).
-> Claude Code: produce a `.env.example` for both backend and frontend, a `render.yaml` for the
-> backend service, and a `vercel.json` (or Netlify equivalent) for the frontend, so the demo
-> environment can be stood up without hand-configuration.
+## 2. Identity, roles, and tenancy
 
-**A. Local development** — Docker Compose (`/docker/docker-compose.yml`): `postgres` + `backend` + `frontend`. This is the source of truth for dev/test; all `pytest`/`vitest` run here.
+### 2.1 Identity model
 
-**B. Free demo/UAT environment** — for letting the client click through and give feedback. Zero-cost, managed services. NOT a long-term production target (free tiers are shrinking and idle-suspend). Recommended stack (verified 2026-07):
+- `users` is a global login identity. Email is globally unique.
+- One user may have memberships in multiple leagues.
+- `league_memberships` stores role and optional team scope inside each league.
+- Login returns available memberships. `POST /auth/context` selects a league and returns a scoped access token containing `user_id`, `membership_id`, `league_id`, and `role`.
+- A system administrator is represented by `users.is_super_admin`; a super-admin token has no active league.
+- Switching league context always issues a new scoped access token.
 
-| Layer | Service | Free-tier limit (approx., 2026) | Notes / caveats |
-|---|---|---|---|
-| Database + file storage | **Supabase** | 500 MB Postgres, 1 GB file storage, auth (50K MAU) | Standard Postgres → our DDL, materialized views, window functions all work as-is. Free project **auto-pauses when idle** — log in occasionally during the test window. |
-| Backend API (FastAPI) | **Render** (free web service) | 512 MB RAM, 0.1 CPU | **Spins down after ~15 min idle; first request then takes ~30–50s to wake.** Acceptable for click-through demos. Upgrade to Starter (~US$7/mo) to remove sleep. |
-| Frontend (React/Vite) | **Vercel** or **Netlify** | Generous static hosting, no sleep | Standard split: static frontend on Vercel/Netlify, API elsewhere. |
+### 2.2 Roles
 
-Why not others: Fly.io no longer offers a free tier for new users (2-hour trial only); Railway removed its permanent free tier (post-trial credit is negligible). Render is the last mainstream PaaS with a real free web-service tier, hence the pick.
+| Role | Scope | Mutations |
+|---|---|---|
+| System Admin | Global | Create/suspend leagues; invite first Admin |
+| Admin | One league | Accounts, seasons, teams, rosters, games, scores, reports, media moderation, settings |
+| Power User | One team | View + media upload only |
+| User | One league/self | View + media upload + own avatar only |
 
-**Simpler variant (fewer services):** let Supabase provide database + storage + **auth** (skip hand-rolled JWT for the demo); FastAPI then only serves stats computation, validation, and aggregation. Trade-off: mild Supabase coupling. If chosen, keep the JWT code path behind the same `AuthProvider` interface so switching back for production is a config change, not a rewrite.
+Roster mutation remains Admin-only and direct. There is no roster request/approval workflow.
 
-**Environment variables (both envs read these):**
-- Backend: `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `CORS_ORIGINS`, `STORAGE_BACKEND` (`local|supabase|s3`), `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (if storage=supabase)
-- Frontend: `VITE_API_BASE_URL`
+### 2.3 Tenancy requirements
 
-**StorageBackend mapping:** local disk in dev → Supabase Storage in demo → S3-compatible in production. All behind the `StorageBackend` interface (§1.1); the concrete class is selected by `STORAGE_BACKEND`.
+- Every business entity except global `users`, auth tokens, and player person/profile data carries `league_id`.
+- Every league-scoped query derives `league_id` from the token; clients cannot override it.
+- Cross-league resources return 404, not 403.
+- Composite foreign keys enforce same-league references among season, team, roster, game, lineup, stats, media, and report rows.
+- Service validation additionally verifies that game teams are valid, MVP belongs to one of the game teams, and lineup/pitcher registrations are eligible for the game date.
 
-**Migration path to production (post-UAT):** when the client commits, move DB to Supabase Pro (~US$25/mo) or self-hosted Postgres, backend to Render Starter or a small VPS, keep frontend on Vercel/Netlify. Because everything is env-driven, this is a redeploy, not a rewrite. Data migrates via `pg_dump`/`pg_restore` (standard Postgres both ends).
+## 3. Data model — normative DDL
 
----
-
-## 2. Roles & permissions (enforce server-side)
-
-| Role | Code | Scope | Capabilities |
-|---|---|---|---|
-| System admin | `super_admin` | Global (all leagues) | Create/suspend leagues, create the first `admin` account per league, manage system-wide settings. Does NOT do day-to-day league operations. |
-| League admin | `admin` | One league | Full within own league: teams, roster import, score entry, review roster requests, media, reports, league params, accounts |
-| Team captain | `power` | One team (in one league) | Request roster changes (needs admin approval), view team/player stats, upload media |
-| Player | `user` | Self (in one league) | View stats/leaderboards/boxscores, upload media, update own avatar |
-
-Tenancy & rules:
-- **Every business entity carries `league_id`. Every query filters by the caller's `league_id`** — enforce in a base query dependency, not ad hoc per endpoint. A user (except `super_admin`) belongs to exactly one league; their token carries `league_id` and it is applied automatically.
-- `super_admin` is the ONLY role that operates across leagues, and only for league lifecycle (create/suspend) + bootstrapping a league's first `admin`. It does not enter scores or manage rosters.
-- New leagues are created **manually by `super_admin` only** (no self-service application flow in scope).
-- Every mutating endpoint checks role. Enforce in a FastAPI dependency (`require_role(...)`), never trust the client.
-- Cross-tenant access is a security defect: an `admin` of league A must get 404 (not 403 — don't leak existence) when touching league B's resources.
-- `power` roster mutations create a `roster_change_request` (status `pending`) — they do NOT mutate `players` directly.
-- `user` may only mutate `players.photo` for their own linked `player` row.
-- Deleting a player is a soft delete (`status = 'left'`); historical stat lines are retained.
-
----
-
-## 3. Data model — full DDL
-
-> Generate Alembic migrations from these. IP is stored as integer `outs` (1 inning = 3 outs); never store float innings.
-> All monetary/rate stats are COMPUTED, never stored.
+> Alembic migrations must implement this model. All timestamps are UTC `TIMESTAMPTZ`. IP is stored as integer outs. Rate stats are computed, never stored.
 
 ```sql
--- === tenancy: leagues (top level) ===
-CREATE TYPE entity_status AS ENUM ('active', 'inactive');
+CREATE EXTENSION IF NOT EXISTS citext;
+
+CREATE TYPE entity_status AS ENUM ('active','inactive');
+CREATE TYPE sport_type AS ENUM ('baseball','softball');
+CREATE TYPE membership_role AS ENUM ('admin','power','user');
+CREATE TYPE game_status AS ENUM ('scheduled','in_progress','final','reopened','postponed','cancelled','void');
+CREATE TYPE game_kind AS ENUM ('regular','playoff','exhibition');
+CREATE TYPE end_reason_type AS ENUM ('time_limit','mercy','forfeit','weather','other');
+CREATE TYPE media_type AS ENUM ('photo','video','link');
+CREATE TYPE account_token_purpose AS ENUM ('activation','invitation','password_reset');
 
 CREATE TABLE leagues (
-  id         BIGSERIAL PRIMARY KEY,
-  name       TEXT NOT NULL,
-  slug       TEXT UNIQUE NOT NULL,        -- URL-safe key, e.g. 'rtba'
-  logo_url   TEXT,
-  status     entity_status NOT NULL DEFAULT 'active',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT UNIQUE NOT NULL,
+  sport sport_type NOT NULL,
+  innings_per_game SMALLINT NOT NULL CHECK (innings_per_game BETWEEN 1 AND 20),
+  logo_url TEXT,
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- === accounts & orgs ===
--- super_admin: global, league lifecycle only. admin/power/user: scoped to one league.
-CREATE TYPE user_role AS ENUM ('super_admin', 'admin', 'power', 'user');
+CREATE TABLE positions (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL REFERENCES leagues(id),
+  code TEXT NOT NULL,
+  name_zh TEXT NOT NULL,
+  sort_order SMALLINT NOT NULL DEFAULT 0,
+  is_custom BOOLEAN NOT NULL DEFAULT false,
+  status entity_status NOT NULL DEFAULT 'active',
+  UNIQUE (league_id, code),
+  UNIQUE (league_id, id)
+);
 
 CREATE TABLE users (
-  id            BIGSERIAL PRIMARY KEY,
-  league_id     BIGINT REFERENCES leagues(id),        -- NULL only for super_admin
-  email         CITEXT UNIQUE NOT NULL,
+  id BIGSERIAL PRIMARY KEY,
+  email CITEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
-  display_name  TEXT NOT NULL,
-  role          user_role NOT NULL DEFAULT 'user',
-  status        entity_status NOT NULL DEFAULT 'active',
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CHECK ((role = 'super_admin' AND league_id IS NULL)
-      OR (role <> 'super_admin' AND league_id IS NOT NULL))
+  display_name TEXT NOT NULL,
+  is_super_admin BOOLEAN NOT NULL DEFAULT false,
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE seasons (
-  id                  BIGSERIAL PRIMARY KEY,
-  league_id           BIGINT NOT NULL REFERENCES leagues(id),
-  year                INT NOT NULL,
-  name                TEXT NOT NULL,
-  innings_per_game    INT NOT NULL DEFAULT 7,
-  pa_qualifier_factor NUMERIC(4,2) NOT NULL DEFAULT 2.00,  -- min PA = team games * factor
-  ip_qualifier_factor NUMERIC(4,2) NOT NULL DEFAULT 1.00,  -- min IP = team games * factor
-  is_current          BOOLEAN NOT NULL DEFAULT false,
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL REFERENCES leagues(id),
+  year INT NOT NULL,
+  name TEXT NOT NULL,
+  pa_qualifier_factor NUMERIC(4,2) NOT NULL DEFAULT 2.00 CHECK (pa_qualifier_factor >= 0),
+  ip_qualifier_factor NUMERIC(4,2) NOT NULL DEFAULT 1.00 CHECK (ip_qualifier_factor >= 0),
+  is_current BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, year, name),
+  UNIQUE (league_id, id)
 );
+CREATE UNIQUE INDEX ux_current_season ON seasons(league_id) WHERE is_current;
 
 CREATE TABLE teams (
-  id              BIGSERIAL PRIMARY KEY,
-  league_id       BIGINT NOT NULL REFERENCES leagues(id),
-  name            TEXT NOT NULL,
-  logo_url        TEXT,
-  captain_user_id BIGINT REFERENCES users(id),
-  status          entity_status NOT NULL DEFAULT 'active',
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (league_id, name)   -- team name unique within a league, not globally
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL REFERENCES leagues(id),
+  name TEXT NOT NULL,
+  division TEXT,
+  logo_url TEXT,
+  founded_on DATE,
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, name),
+  UNIQUE (league_id, id)
 );
 
-CREATE TYPE player_status AS ENUM ('active', 'left');
+CREATE TABLE league_memberships (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL REFERENCES leagues(id),
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  role membership_role NOT NULL,
+  team_id BIGINT,
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, user_id),
+  UNIQUE (league_id, id),
+  FOREIGN KEY (league_id, team_id) REFERENCES teams(league_id, id),
+  CHECK ((role = 'power' AND team_id IS NOT NULL) OR role <> 'power')
+);
 
 CREATE TABLE players (
-  id         BIGSERIAL PRIMARY KEY,
-  league_id  BIGINT NOT NULL REFERENCES leagues(id),
-  team_id    BIGINT NOT NULL REFERENCES teams(id),
-  user_id    BIGINT REFERENCES users(id),          -- nullable: not every player has an account
-  person_id  BIGINT,                                -- RESERVED for future cross-league identity; keep NULL for now
-  name       TEXT NOT NULL,
-  number     SMALLINT NOT NULL CHECK (number BETWEEN 0 AND 99),
-  positions  TEXT,                                  -- CSV e.g. 'P,SS'
-  bats       CHAR(1) CHECK (bats IN ('R','L','S')),
-  throws     CHAR(1) CHECK (throws IN ('R','L')),
-  photo_url  TEXT,
-  status     player_status NOT NULL DEFAULT 'active',
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT UNIQUE REFERENCES users(id),
+  name TEXT NOT NULL,
+  contact_email CITEXT,
+  phone TEXT,
+  birthdate DATE,
+  bats CHAR(1) CHECK (bats IN ('R','L','S')),
+  throws CHAR(1) CHECK (throws IN ('R','L')),
+  photo_url TEXT,
+  status entity_status NOT NULL DEFAULT 'active',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (team_id, number) DEFERRABLE INITIALLY DEFERRED  -- allow swaps within a txn
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- === roster change workflow ===
-CREATE TYPE roster_req_type AS ENUM ('rename', 'renumber', 'add', 'remove');
-CREATE TYPE roster_req_status AS ENUM ('pending', 'approved', 'rejected');
-
-CREATE TABLE roster_change_requests (
-  id           BIGSERIAL PRIMARY KEY,
-  league_id    BIGINT NOT NULL REFERENCES leagues(id),
-  team_id      BIGINT NOT NULL REFERENCES teams(id),
-  type         roster_req_type NOT NULL,
-  payload      JSONB NOT NULL,          -- {player_id?, name?, number?, ...}
-  status       roster_req_status NOT NULL DEFAULT 'pending',
-  reason       TEXT,                    -- rejection reason
-  requested_by BIGINT NOT NULL REFERENCES users(id),
-  reviewed_by  BIGINT REFERENCES users(id),
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  reviewed_at  TIMESTAMPTZ
+CREATE TABLE league_players (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL REFERENCES leagues(id),
+  player_id BIGINT NOT NULL REFERENCES players(id),
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, player_id),
+  UNIQUE (league_id, id)
 );
 
--- === games ===
-CREATE TYPE game_status AS ENUM ('scheduled','in_progress','final','postponed','cancelled');
+CREATE TABLE season_rosters (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  season_id BIGINT NOT NULL,
+  team_id BIGINT NOT NULL,
+  league_player_id BIGINT NOT NULL,
+  number SMALLINT NOT NULL CHECK (number BETWEEN 0 AND 99),
+  status entity_status NOT NULL DEFAULT 'active',
+  valid_from DATE,
+  valid_to DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, id),
+  UNIQUE (league_id, id, team_id),
+  FOREIGN KEY (league_id, season_id) REFERENCES seasons(league_id, id),
+  FOREIGN KEY (league_id, team_id) REFERENCES teams(league_id, id),
+  FOREIGN KEY (league_id, league_player_id) REFERENCES league_players(league_id, id),
+  CHECK (valid_to IS NULL OR valid_from IS NULL OR valid_to >= valid_from)
+);
+CREATE UNIQUE INDEX ux_active_roster_number
+  ON season_rosters(season_id, team_id, number) WHERE status='active';
+CREATE UNIQUE INDEX ux_active_player_team
+  ON season_rosters(season_id, league_player_id) WHERE status='active';
+
+CREATE TABLE roster_positions (
+  league_id BIGINT NOT NULL,
+  roster_id BIGINT NOT NULL,
+  position_id BIGINT NOT NULL,
+  PRIMARY KEY (roster_id, position_id),
+  FOREIGN KEY (league_id, roster_id) REFERENCES season_rosters(league_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (league_id, position_id) REFERENCES positions(league_id, id)
+);
 
 CREATE TABLE games (
-  id            BIGSERIAL PRIMARY KEY,
-  league_id     BIGINT NOT NULL REFERENCES leagues(id),
-  season_id     BIGINT NOT NULL REFERENCES seasons(id),
-  game_date     DATE NOT NULL,
-  start_time    TIME,
-  venue         TEXT,
-  game_type     TEXT NOT NULL DEFAULT 'regular',   -- regular | playoff
-  home_team_id  BIGINT NOT NULL REFERENCES teams(id),
-  away_team_id  BIGINT NOT NULL REFERENCES teams(id),
-  status        game_status NOT NULL DEFAULT 'scheduled',
-  line_score    JSONB,   -- {"home":[1,0,3,...],"away":[...],"home_e":0,"away_e":1}
-  code          TEXT,    -- e.g. 'G6'
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  finalized_at  TIMESTAMPTZ,
-  CHECK (home_team_id <> away_team_id)
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  season_id BIGINT NOT NULL,
+  game_date DATE NOT NULL,
+  start_time TIME,
+  venue TEXT,
+  game_type game_kind NOT NULL DEFAULT 'regular',
+  home_team_id BIGINT NOT NULL,
+  away_team_id BIGINT NOT NULL,
+  status game_status NOT NULL DEFAULT 'scheduled',
+  ended_early BOOLEAN NOT NULL DEFAULT false,
+  end_reason end_reason_type,
+  code TEXT,
+  mvp_roster_id BIGINT,
+  data_version INT NOT NULL DEFAULT 0 CHECK (data_version >= 0),
+  reopen_reason TEXT,
+  finalized_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, id),
+  FOREIGN KEY (league_id, season_id) REFERENCES seasons(league_id, id),
+  FOREIGN KEY (league_id, home_team_id) REFERENCES teams(league_id, id),
+  FOREIGN KEY (league_id, away_team_id) REFERENCES teams(league_id, id),
+  FOREIGN KEY (league_id, mvp_roster_id) REFERENCES season_rosters(league_id, id),
+  CHECK (home_team_id <> away_team_id),
+  CHECK ((ended_early AND end_reason IS NOT NULL) OR (NOT ended_early AND end_reason IS NULL))
 );
 
--- === stat lines (single-game aggregate, RTBA-aligned) ===
+CREATE TABLE game_innings (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL,
+  inning_no SMALLINT NOT NULL CHECK (inning_no > 0),
+  away_runs SMALLINT NOT NULL CHECK (away_runs >= 0),
+  home_runs SMALLINT CHECK (home_runs >= 0), -- NULL = bottom half not played
+  UNIQUE (game_id, inning_no),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id) ON DELETE CASCADE
+);
+
+CREATE TABLE game_team_totals (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL,
+  team_id BIGINT NOT NULL,
+  errors SMALLINT NOT NULL DEFAULT 0 CHECK (errors >= 0),
+  lob SMALLINT CHECK (lob >= 0),
+  UNIQUE (game_id, team_id),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (league_id, team_id) REFERENCES teams(league_id, id)
+);
+
+CREATE TABLE game_lineups (
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL,
+  team_id BIGINT NOT NULL,
+  roster_id BIGINT NOT NULL,
+  bat_order SMALLINT NOT NULL CHECK (bat_order > 0),
+  sub_index SMALLINT NOT NULL DEFAULT 0 CHECK (sub_index >= 0),
+  is_pinch BOOLEAN NOT NULL DEFAULT false,
+  number_snapshot SMALLINT NOT NULL CHECK (number_snapshot BETWEEN 0 AND 99),
+  position_id BIGINT,
+  UNIQUE (game_id, team_id, bat_order, sub_index),
+  UNIQUE (league_id, id),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (league_id, team_id) REFERENCES teams(league_id, id),
+  FOREIGN KEY (league_id, roster_id, team_id) REFERENCES season_rosters(league_id, id, team_id),
+  FOREIGN KEY (league_id, position_id) REFERENCES positions(league_id, id)
+);
+
 CREATE TABLE batting_lines (
-  id         BIGSERIAL PRIMARY KEY,
-  game_id    BIGINT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-  player_id  BIGINT NOT NULL REFERENCES players(id),
-  bat_order  SMALLINT,       -- 1..N; substitutes share order with sub_index
-  sub_index  SMALLINT NOT NULL DEFAULT 0,
-  pos        TEXT,
-  -- PA breakdown (RTBA): pa = ab + sh + sf + bb + hp + io + tie
-  pa   SMALLINT NOT NULL DEFAULT 0,
-  ab   SMALLINT NOT NULL DEFAULT 0,
-  sh   SMALLINT NOT NULL DEFAULT 0,
-  sf   SMALLINT NOT NULL DEFAULT 0,
-  bb   SMALLINT NOT NULL DEFAULT 0,
-  hp   SMALLINT NOT NULL DEFAULT 0,   -- HBP
-  io   SMALLINT NOT NULL DEFAULT 0,   -- interference / non-AB reach (confirm w/ RTBA)
-  tie  SMALLINT NOT NULL DEFAULT 0,   -- other special reach (confirm w/ RTBA)
-  -- results
-  r    SMALLINT NOT NULL DEFAULT 0,
-  h    SMALLINT NOT NULL DEFAULT 0,
-  b2   SMALLINT NOT NULL DEFAULT 0,
-  b3   SMALLINT NOT NULL DEFAULT 0,
-  hr   SMALLINT NOT NULL DEFAULT 0,
-  rbi  SMALLINT NOT NULL DEFAULT 0,
-  so   SMALLINT NOT NULL DEFAULT 0,
-  sb   SMALLINT NOT NULL DEFAULT 0,
-  cs   SMALLINT NOT NULL DEFAULT 0,
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  lineup_id BIGINT NOT NULL,
+  ab SMALLINT NOT NULL DEFAULT 0,
+  bb SMALLINT NOT NULL DEFAULT 0,
+  hp SMALLINT NOT NULL DEFAULT 0,
+  sh SMALLINT NOT NULL DEFAULT 0,
+  sf SMALLINT NOT NULL DEFAULT 0,
+  pa SMALLINT GENERATED ALWAYS AS (ab + bb + hp + sh + sf) STORED,
+  r SMALLINT NOT NULL DEFAULT 0,
+  h SMALLINT NOT NULL DEFAULT 0,
+  b2 SMALLINT NOT NULL DEFAULT 0,
+  b3 SMALLINT NOT NULL DEFAULT 0,
+  hr SMALLINT NOT NULL DEFAULT 0,
+  rbi SMALLINT NOT NULL DEFAULT 0,
+  so SMALLINT NOT NULL DEFAULT 0,
+  sb SMALLINT NOT NULL DEFAULT 0,
+  cs SMALLINT NOT NULL DEFAULT 0,
   gidp SMALLINT NOT NULL DEFAULT 0,
-  e    SMALLINT NOT NULL DEFAULT 0,
-  UNIQUE (game_id, player_id),
+  e SMALLINT NOT NULL DEFAULT 0,   -- 失策: per-player fielding errors (JP Match Data sheet records this per player; v1.9 reinstated)
+  UNIQUE (lineup_id),
+  FOREIGN KEY (league_id, lineup_id) REFERENCES game_lineups(league_id, id) ON DELETE CASCADE,
   CHECK (h >= b2 + b3 + hr),
-  CHECK (pa = ab + sh + sf + bb + hp + io + tie)
+  CHECK (ab >= 0 AND bb >= 0 AND hp >= 0 AND sh >= 0 AND sf >= 0 AND r >= 0 AND h >= 0
+     AND b2 >= 0 AND b3 >= 0 AND hr >= 0 AND rbi >= 0 AND so >= 0 AND sb >= 0 AND cs >= 0 AND gidp >= 0 AND e >= 0)
 );
-
-CREATE TYPE pitch_decision AS ENUM ('W','L','SV','BS','HLD','SVO','none');
 
 CREATE TABLE pitching_lines (
-  id        BIGSERIAL PRIMARY KEY,
-  game_id   BIGINT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-  player_id BIGINT NOT NULL REFERENCES players(id),
-  seq       SMALLINT NOT NULL DEFAULT 1,   -- appearance order
-  decision  pitch_decision NOT NULL DEFAULT 'none',
-  outs      SMALLINT NOT NULL DEFAULT 0,   -- IP as outs; 1 inning = 3
-  np        SMALLINT NOT NULL DEFAULT 0,   -- number of pitches
-  bf        SMALLINT NOT NULL DEFAULT 0,   -- batters faced
-  ab        SMALLINT NOT NULL DEFAULT 0,   -- opponent AB
-  h         SMALLINT NOT NULL DEFAULT 0,
-  hr        SMALLINT NOT NULL DEFAULT 0,
-  bb        SMALLINT NOT NULL DEFAULT 0,
-  hp        SMALLINT NOT NULL DEFAULT 0,
-  so        SMALLINT NOT NULL DEFAULT 0,
-  r         SMALLINT NOT NULL DEFAULT 0,
-  er        SMALLINT NOT NULL DEFAULT 0,
-  wp        SMALLINT NOT NULL DEFAULT 0,
-  gs        BOOLEAN NOT NULL DEFAULT false,
-  cg        BOOLEAN NOT NULL DEFAULT false,
-  sho       BOOLEAN NOT NULL DEFAULT false,
-  sv        BOOLEAN NOT NULL DEFAULT false,
-  svo       BOOLEAN NOT NULL DEFAULT false,
-  UNIQUE (game_id, player_id, seq),
-  CHECK (er <= r)
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL,
+  team_id BIGINT NOT NULL,
+  roster_id BIGINT NOT NULL,
+  seq SMALLINT NOT NULL CHECK (seq > 0),
+  outs SMALLINT NOT NULL DEFAULT 0,
+  np SMALLINT NOT NULL DEFAULT 0,
+  bf SMALLINT NOT NULL DEFAULT 0,
+  ab SMALLINT NOT NULL DEFAULT 0,
+  h SMALLINT NOT NULL DEFAULT 0,
+  hr SMALLINT NOT NULL DEFAULT 0,
+  bb SMALLINT NOT NULL DEFAULT 0,
+  hp SMALLINT NOT NULL DEFAULT 0,
+  so SMALLINT NOT NULL DEFAULT 0,
+  r SMALLINT NOT NULL DEFAULT 0,
+  er SMALLINT NOT NULL DEFAULT 0,
+  wp SMALLINT NOT NULL DEFAULT 0,
+  gs BOOLEAN NOT NULL DEFAULT false,
+  cg BOOLEAN NOT NULL DEFAULT false,
+  sho BOOLEAN NOT NULL DEFAULT false,
+  is_win BOOLEAN NOT NULL DEFAULT false,
+  is_loss BOOLEAN NOT NULL DEFAULT false,
+  is_save BOOLEAN NOT NULL DEFAULT false,
+  is_hold BOOLEAN NOT NULL DEFAULT false,
+  is_blown_save BOOLEAN NOT NULL DEFAULT false,
+  is_save_opportunity BOOLEAN NOT NULL DEFAULT false,
+  UNIQUE (game_id, roster_id, seq),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (league_id, team_id) REFERENCES teams(league_id, id),
+  FOREIGN KEY (league_id, roster_id, team_id) REFERENCES season_rosters(league_id, id, team_id),
+  CHECK (er <= r),
+  CHECK (outs >= 0 AND np >= 0 AND bf >= 0 AND ab >= 0 AND h >= 0 AND hr >= 0
+     AND bb >= 0 AND hp >= 0 AND so >= 0 AND r >= 0 AND er >= 0 AND wp >= 0)
 );
 
--- === media & reports ===
-CREATE TYPE media_type AS ENUM ('photo','video','link');
 CREATE TABLE media (
-  id          BIGSERIAL PRIMARY KEY,
-  game_id     BIGINT REFERENCES games(id),
-  player_id   BIGINT REFERENCES players(id),
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL,
+  tagged_league_player_id BIGINT,
   uploader_id BIGINT NOT NULL REFERENCES users(id),
-  type        media_type NOT NULL,
-  url         TEXT NOT NULL,
-  status      entity_status NOT NULL DEFAULT 'active',
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  type media_type NOT NULL,
+  url TEXT NOT NULL,
+  status entity_status NOT NULL DEFAULT 'active',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (league_id, id),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id),
+  FOREIGN KEY (league_id, tagged_league_player_id) REFERENCES league_players(league_id, id)
 );
 
 CREATE TABLE reports (
-  id             BIGSERIAL PRIMARY KEY,
-  game_id        BIGINT NOT NULL REFERENCES games(id),
-  title          TEXT NOT NULL,
-  content        TEXT,
-  cover_media_id BIGINT REFERENCES media(id),
-  author_id      BIGINT NOT NULL REFERENCES users(id),
-  published_at   TIMESTAMPTZ
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT NOT NULL,
+  game_id BIGINT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  content TEXT,
+  cover_media_id BIGINT,
+  author_id BIGINT NOT NULL REFERENCES users(id),
+  template_version TEXT NOT NULL DEFAULT '1',
+  published_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  FOREIGN KEY (league_id, game_id) REFERENCES games(league_id, id),
+  FOREIGN KEY (league_id, cover_media_id) REFERENCES media(league_id, id)
 );
 
 CREATE TABLE audit_logs (
-  id         BIGSERIAL PRIMARY KEY,
-  entity     TEXT NOT NULL,
-  entity_id  BIGINT NOT NULL,
-  action     TEXT NOT NULL,
-  before     JSONB,
-  after      JSONB,
-  actor_id   BIGINT REFERENCES users(id),
+  id BIGSERIAL PRIMARY KEY,
+  league_id BIGINT REFERENCES leagues(id),
+  entity TEXT NOT NULL,
+  entity_id BIGINT NOT NULL,
+  action TEXT NOT NULL,
+  reason TEXT,
+  before JSONB,
+  after JSONB,
+  actor_id BIGINT REFERENCES users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX idx_batting_game ON batting_lines(game_id);
-CREATE INDEX idx_batting_player ON batting_lines(player_id);
-CREATE INDEX idx_pitching_game ON pitching_lines(game_id);
-CREATE INDEX idx_pitching_player ON pitching_lines(player_id);
-CREATE INDEX idx_games_season ON games(season_id, status);
--- tenancy indexes (every league-scoped list query filters on league_id)
-CREATE INDEX idx_users_league ON users(league_id);
-CREATE INDEX idx_teams_league ON teams(league_id);
-CREATE INDEX idx_players_league ON players(league_id);
-CREATE INDEX idx_seasons_league ON seasons(league_id);
-CREATE INDEX idx_games_league ON games(league_id, status);
+CREATE TABLE refresh_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  token_hash TEXT UNIQUE NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  replaced_by BIGINT REFERENCES refresh_tokens(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE account_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id),
+  email CITEXT NOT NULL,
+  purpose account_token_purpose NOT NULL,
+  token_hash TEXT UNIQUE NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_memberships_user ON league_memberships(user_id, status);
+CREATE INDEX idx_rosters_season_team ON season_rosters(season_id, team_id, status);
+CREATE INDEX idx_games_league_status ON games(league_id, status);
+CREATE INDEX idx_games_season_status ON games(season_id, status);
+CREATE INDEX idx_lineups_game_team ON game_lineups(game_id, team_id);
+CREATE INDEX idx_pitching_game_team ON pitching_lines(game_id, team_id);
+CREATE INDEX idx_audit_league_entity ON audit_logs(league_id, entity, entity_id, created_at);
 ```
 
-> Note: `media` and `reports` derive their league via `game_id → games.league_id` (JOIN-filter), so they don't carry a redundant `league_id`. `audit_logs` is global (records `super_admin` actions too) and stores `league_id` in its `after`/`before` JSON when applicable.
+Service rules not fully expressible by these FKs:
 
-### 3.1 Leaderboard aggregation (materialized views)
-Only lines from `games.status = 'final'` count. Refresh on finalize (§6.4) or via `REFRESH MATERIALIZED VIEW CONCURRENTLY`.
+- Game team must be active and valid for the selected season.
+- `game_team_totals.team_id` must be the game's home or away team.
+- MVP must be an eligible roster member from either game team.
+- Lineup and pitching registrations must belong to the game's season and be eligible on `game_date`.
+- Report cover media must belong to the same game.
+- A final non-tie game has at most one winner and one loser; a tie has neither.
+- Same player may hold both `is_blown_save` and a later win/loss; therefore decision flags are independent.
 
-```sql
-CREATE MATERIALIZED VIEW mv_batting_season AS
-SELECT p.id AS player_id, g.league_id, g.season_id, p.team_id,
-       COUNT(DISTINCT bl.game_id) AS g,
-       SUM(bl.pa) pa, SUM(bl.ab) ab, SUM(bl.r) r, SUM(bl.h) h,
-       SUM(bl.b2) b2, SUM(bl.b3) b3, SUM(bl.hr) hr, SUM(bl.rbi) rbi,
-       SUM(bl.bb) bb, SUM(bl.hp) hp, SUM(bl.sf) sf, SUM(bl.sh) sh,
-       SUM(bl.so) so, SUM(bl.sb) sb, SUM(bl.cs) cs
-FROM batting_lines bl
-JOIN games g   ON g.id = bl.game_id AND g.status = 'final'
-JOIN players p ON p.id = bl.player_id
-GROUP BY p.id, g.league_id, g.season_id, p.team_id;
+### 3.1 Historical and aggregation rules
 
-CREATE MATERIALIZED VIEW mv_pitching_season AS
-SELECT p.id AS player_id, g.league_id, g.season_id, p.team_id,
-       COUNT(DISTINCT pl.game_id) AS g,
-       SUM(CASE WHEN pl.gs THEN 1 ELSE 0 END) gs,
-       SUM(CASE WHEN pl.decision='W' THEN 1 ELSE 0 END) w,
-       SUM(CASE WHEN pl.decision='L' THEN 1 ELSE 0 END) l,
-       SUM(CASE WHEN pl.decision='SV' THEN 1 ELSE 0 END) sv,
-       SUM(CASE WHEN pl.cg THEN 1 ELSE 0 END) cg,
-       SUM(CASE WHEN pl.sho THEN 1 ELSE 0 END) sho,
-       SUM(pl.outs) outs, SUM(pl.np) np, SUM(pl.bf) bf, SUM(pl.ab) ab,
-       SUM(pl.h) h, SUM(pl.hr) hr, SUM(pl.bb) bb, SUM(pl.hp) hp,
-       SUM(pl.so) so, SUM(pl.r) r, SUM(pl.er) er
-FROM pitching_lines pl
-JOIN games g   ON g.id = pl.game_id AND g.status = 'final'
-JOIN players p ON p.id = pl.player_id
-GROUP BY p.id, g.league_id, g.season_id, p.team_id;
+- Game stats reference roster/game snapshots, never a player's current team.
+- Final and only final games count in leaderboards.
+- MVP uses ordinary SQL views plus indexes. Do not refresh an entire materialized view inside finalize.
+- If measured P95 exceeds the target, add transactionally updated aggregate tables; do not introduce scheduled eventual consistency without a product decision.
+- Team games for qualification count final regular/playoff games for the same season/team; exhibition games are excluded by default.
+
+## 4. Computation and validation
+
+### 4.1 Formulas
+
+Return `null` for division by zero and display `—`. Sort by raw values, not formatted values. Use explicit decimal rounding: rates 3 decimals; ERA/WHIP 2 decimals.
+
+| Stat | Formula |
+|---|---|
+| PA | `ab + bb + hp + sh + sf` generated by DB |
+| AVG | `h / ab` |
+| OBP | `(h + bb + hp) / (ab + bb + hp + sf)` |
+| SLG | `((h-b2-b3-hr) + 2*b2 + 3*b3 + 4*hr) / ab` |
+| OPS | `obp + slg` |
+| ERA | `er * league.innings_per_game * 3 / outs` |
+| WHIP | `(bb + h) * 3 / outs` |
+| OppAVG | `pitching.h / pitching.ab` |
+| Qualified batting | `pa >= ceil(team_final_games * pa_factor)` |
+| Qualified pitching | `outs >= ceil(team_final_games * ip_factor * 3)` |
+
+Leaderboard tie method is SQL `RANK` (1,1,3). Use a stable secondary order of player display name and id, but do not break the shared displayed rank.
+
+### 4.2 IP helpers
+
+- `outs_to_ip_str(13) = "4.1"`
+- `outs_to_ip_str(14) = "4.2"`
+- `outs_to_ip_str(21) = "7.0"`
+- `outs_to_ip_str(22) = "7.1"`
+- `outs_to_ip_str(23) = "7.2"`
+- `ip_str_to_outs("4.1") = 13`; `ip_str_to_outs("4.2") = 14`
+- Reject fractional parts other than `.0`, `.1`, `.2`.
+- Round-trip must pass for outs 0 through 90.
+
+### 4.3 Innings and early endings
+
+- `game_innings` has one row per inning. `home_runs=NULL` means the bottom half was not played; `0` means it was played with no run.
+- `actual_innings` is the highest `inning_no` row, including a final inning whose home half is null.
+- Fewer than regulation innings is valid only when finalization records `ended_early=true` and an end reason.
+- More than regulation innings is a valid extra-inning game and does not set `ended_early`.
+- A time-limit tie is valid. Reports must omit winner/loser and winning/losing pitchers in a tie.
+- Never compare pitching outs to regulation innings. ERA always uses the league regulation constant.
+
+### 4.4 Finalization checks
+
+Draft saves are not blocked by cross-team mismatches. Impossible row values are rejected by DB constraints. Finalization runs these four checks in both directions:
+
+1. Batting H equals opponent pitching H.
+2. Batting R equals opponent pitching R and team inning-run total.
+3. Batting SO equals opponent pitching SO.
+4. Batting BB+HP equals opponent pitching BB+HP.
+
+A fifth advisory check covers errors (v1.9): sum of a team's per-player `batting_lines.e` should equal that team's `game_team_totals.errors`. Per-player E feeds individual fielding records; team E feeds the boxscore/line-score E column and the report PNG. If a league only tracks team-level errors, per-player E may be left 0 and this check is skipped rather than warned.
+
+Response shape: `{name, ok, detail}` with a Chinese gap explanation. If warnings exist, the first finalize call returns `needs_confirmation=true` and does not transition. A second call with the same `data_version` and `force=true` finalizes. This is confirmation, not an unresolvable block.
+
+Finalize is transactional for game state, version, audit, and any synchronous aggregates. Expensive report-image generation happens after commit. Repeated finalize with the same idempotency key returns the same result.
+
+### 4.5 Reopen and correction
+
+- A final game cannot be edited directly.
+- `POST /games/{id}/reopen` requires Admin and a non-empty reason; status becomes `reopened`.
+- Re-finalize increments `data_version`, reruns checks, records audit before/after, rebuilds report draft, and invalidates cached report images.
+- `void` excludes the game from leaderboards but preserves data and audit history.
+- Whole-team score PUTs require `If-Match`/`data_version`; stale writes return 409.
+
+### 4.6 Chinese labels
+
+Keep authoritative short/full labels in `/shared/src/stat-labels`. No bare English stat abbreviation appears in the UI. The API may use `pa`, `ab`, `hr`, etc.
+
+### 4.7 Auto report and image
+
+`build_report_draft(game_id)` is deterministic and template-based. It derives score, W/L, hold/save, multi-hit batters, HR counts, MVP, and notable pitching totals. It does not invent inning/out details.
+
+The scoreboard columns are defined as:
+
+- R = runs
+- H = hits
+- B = batting walks (BB)
+- K = batting strikeouts (SO)
+- E = team errors from `game_team_totals`
+
+`render_report_png(game_id, variant="template")` renders exact DB values through HTML/CSS + Playwright. Cache key is `(game_id, data_version, template_version, variant)`. AI background is future/optional and never renders text or numbers.
+
+## 5. Roster import and score-entry UX
+
+### 5.1 Excel roster import
+
+- Sheet name: `roster`
+- Columns: `number, name, positions, bats_throws, email, phone, birthdate`
+- Only name and number are required.
+- Position codes must exist in the active league position list.
+- Flow: upload → validate → preview all rows/errors → confirm → commit.
+- `append` adds/updates specified active registrations.
+- `replace` applies only to the selected season/team, requires confirmation, and soft-deactivates existing registrations not present in the file. It never deletes player identity, linked user, or historical stats.
+- Duplicate active number or duplicate active player within a season fails atomically.
+
+### 5.2 Two-step score entry
+
+Step 1 builds the game lineup from the selected season roster:
+
+- Bat order auto-numbers and supports 15+ slots.
+- `+代打` appends a row using the same order with increasing `sub_index`.
+- Entering jersey number resolves the season roster and shows player name read-only.
+- Position is selected by `position_id`; no free text.
+- The saved lineup snapshots team, number, order, and position.
+
+Step 2 enters aggregate batting/pitching counts:
+
+- Batting fields: AB, BB, HP, SH, SF, R, H, 2B, 3B, HR, RBI, SO, SB, CS, GIDP, E (per-player 失策, v1.9). PA is read-only/generated.
+- Team totals: E required (drives the boxscore/PNG E column); LOB optional. Per-player E is optional — leagues tracking only team errors leave it 0.
+- Pitching decision markers are independent flags: win, loss, save, hold, blown save, save opportunity.
+- Keyboard Tab/arrows, row copy, draft autosave, clear dirty/saved state, and 409 conflict recovery are required.
+- Mobile width does not expose score entry.
+
+## 6. REST API `/api/v1`
+
+Error shape: `{"detail":"...","code":"...","field_errors":[]}`. List shape: `{"items":[],"total":0,"limit":50,"offset":0}`. All list sort fields are whitelisted.
+
+### 6.1 Authentication and membership
+
+```text
+POST /auth/login                 -> tokens + memberships
+POST /auth/context               {league_id} -> scoped access token
+POST /auth/refresh               rotating refresh token
+POST /auth/logout                revoke refresh-token family
+POST /auth/forgot-password
+POST /auth/reset-password
+POST /auth/activate
+GET  /me                         user + active membership + memberships
 ```
 
-> Leaderboard queries filter these views by `league_id` (+ optional `season_id`, `team_id`).
+### 6.2 System and league administration
 
----
+```text
+GET    /admin/leagues
+POST   /admin/leagues            super-admin; seeds positions
+PATCH  /admin/leagues/{id}
+POST   /admin/leagues/{id}/admins invitation for first admin
 
-## 4. Computation rules (must have unit tests)
-
-> Implement in `services/stats.py`. Frontend mirrors formatting only, never recomputes authoritative values.
-> Guard every division by zero → return `None`/`null`, display as `—`.
-
-| Stat | Formula | Notes |
-|---|---|---|
-| AVG | `h / ab` | 3 decimals, drop leading 0 → `.311` |
-| OBP | `(h + bb + hp) / (ab + bb + hp + sf)` | denominator excludes SH |
-| SLG | `tb / ab`, `tb = (h - b2 - b3 - hr) + 2*b2 + 3*b3 + 4*hr` | singles = h−2B−3B−HR |
-| OPS | `obp + slg` | |
-| IP (display) | `outs // 3` + `.` + `outs % 3` | e.g. 22 outs → `7.1` |
-| ERA | `er * innings_per_game * 3 / outs` | uses season `innings_per_game`; NOT hardcoded 9 |
-| WHIP | `(bb + h) / (outs / 3)` | |
-| OppAVG | `h / ab` (pitching_lines.ab) | opponent batting avg |
-| Qualified (bat) | `pa >= ceil(team_games * pa_qualifier_factor)` | for rate-stat leaderboards |
-| Qualified (pit) | `outs/3 >= team_games * ip_qualifier_factor` | |
-
-Rounding: all displayed numbers pass through explicit rounding. Rate stats to 3 decimals (AVG/OBP/SLG/OPS), ERA/WHIP to 2 decimals.
-
-### 4.1 Validation rules (entry-time, block finalize)
-Per batting line: `pa = ab+sh+sf+bb+hp+io+tie`; `h >= b2+b3+hr`.
-Per pitching line: `er <= r`.
-Per game (on finalize):
-- Sum(home batting `r`) == home line_score total; same for away.
-- Sum(away pitching `r`) == home total runs; same swapped.
-- Sum(both teams pitching `outs`) ≈ game outs (allow walk-off / mercy short innings → warn, not block).
-- RTBA cross-check per team: `Σr + LOB + PO == Σ(pa消化)` where PO derives from outs. Provide LOB/PO inputs; warn if mismatch.
-
----
-
-## 5. Excel roster import (Phase 2)
-- Template columns (sheet `roster`): `number, name, positions, bats_throws, email, phone, birthdate`
-- Flow: upload → parse with openpyxl → validate each row → return preview `{valid_rows, errors:[{row, field, msg}]}` → client confirms → commit.
-- Modes: `append` | `replace` (replace requires `confirm=true`).
-- Validation: number 0–99 unique within team; name required; email format; dedupe by number.
-- Provide `GET /teams/{id}/roster/template.xlsx` to download the blank template.
-
----
-
-## 6. API contract (REST, JSON, `/api/v1`)
-
-Auth: `POST /auth/login` → `{access_token, refresh_token}`; `POST /auth/refresh`. Bearer token on all others.
-The access token carries `role` and (for non-super_admin) `league_id`. **All league-scoped endpoints implicitly filter by the token's `league_id`** — clients never pass `league_id` on those; the server derives it. Cross-tenant access → 404.
-Error shape: `{"detail": "...", "code": "..."}`. Use 401/403/404/409/422 appropriately.
-
-### 6.0 System admin — league management (super_admin only)
-```
-GET    /admin/leagues                       list all leagues
-POST   /admin/leagues              (super)  {name, slug, logo_url?}  create league
-PATCH  /admin/leagues/{id}         (super)  update / suspend (status)
-POST   /admin/leagues/{id}/admins  (super)  bootstrap a league's first admin {email, display_name, password}
-```
-`super_admin` is created by a one-off bootstrap script/seed (not via API). These endpoints are the ONLY ones where `league_id` is passed explicitly. All other roles never see this router.
-
-### 6.1 Accounts & teams (league-scoped: league_id from token)
-```
-POST   /auth/login
-POST   /auth/refresh
-GET    /me
-GET    /teams
-POST   /teams                      (admin)  {name, logo_url?, captain_user_id?}
-GET    /teams/{id}
-PATCH  /teams/{id}                 (admin)
-GET    /teams/{id}/players
-POST   /teams/{id}/players         (admin)  single manual add
-POST   /teams/{id}/roster/import   (admin)  multipart xlsx, ?mode=append|replace&confirm=
-GET    /teams/{id}/roster/template.xlsx
-PATCH  /players/{id}/photo         (owner|admin) avatar update
+GET    /memberships              admin
+POST   /memberships/invitations  admin
+PATCH  /memberships/{id}         admin; role/team/status
+GET    /seasons
+POST   /seasons                  admin
+PATCH  /seasons/{id}             admin
+POST   /seasons/{id}/make-current admin
+GET    /positions
+POST   /positions                admin; custom position
+PATCH  /positions/{id}           admin; custom only
+DELETE /positions/{id}           admin; soft-deactivate custom only
 ```
 
-### 6.2 Roster change workflow
-```
-POST   /teams/{id}/roster-requests (power)  {type, payload}
-GET    /roster-requests            (admin: all | power: own team)
-POST   /roster-requests/{id}/approve (admin)
-POST   /roster-requests/{id}/reject  (admin) {reason}
+### 6.3 Teams, players, and rosters
+
+```text
+GET/POST       /teams
+GET/PATCH      /teams/{id}
+GET            /teams/{id}/roster?season_id=
+POST           /teams/{id}/roster             admin
+PATCH/DELETE   /rosters/{id}                   admin; delete=soft deactivate
+POST           /teams/{id}/roster/import       preview/commit contract
+GET            /teams/{id}/roster/template.xlsx
+GET/PATCH      /players/{id}                   admin
+PATCH          /players/{id}/photo             owner|admin
+POST           /players/{id}/link-user         admin
+DELETE         /players/{id}/link-user         admin
 ```
 
-### 6.3 Games & score entry
-```
-GET    /games?season_id=&team_id=&status=
-POST   /games                      (admin)
-GET    /games/{id}
-PATCH  /games/{id}                 (admin)  line_score, status, meta
-PUT    /games/{id}/batting         (admin)  {team_id, lines:[BattingLine...]}  upsert whole team
-PUT    /games/{id}/pitching        (admin)  {team_id, lines:[PitchingLine...]}
-POST   /games/{id}/validate        (admin)  returns {ok, checks:[{name, ok, detail}]}
-POST   /games/{id}/finalize        (admin)  runs validate; if ok → status=final, refresh MVs, write audit
-GET    /games/{id}/boxscore                 computed boxscore payload (see §6.5)
+### 6.4 Games and scoring
+
+```text
+GET/POST       /games
+GET/PATCH      /games/{id}
+PUT            /games/{id}/innings
+PUT            /games/{id}/team-totals
+PUT            /games/{id}/lineups/{team_id}
+PUT            /games/{id}/batting/{team_id}
+PUT            /games/{id}/pitching/{team_id}
+POST           /games/{id}/validate
+POST           /games/{id}/finalize           {force,data_version}; Idempotency-Key required
+POST           /games/{id}/reopen             {reason,data_version}
+POST           /games/{id}/void               {reason,data_version}
+GET            /games/{id}/boxscore
 ```
 
-### 6.4 Leaderboards & records
-```
-GET /leaderboards/batting?season_id=&team_id=&sort=hr&order=desc&qualified=true&limit=&offset=
-GET /leaderboards/pitching?season_id=&team_id=&sort=era&order=asc&qualified=true
-GET /players/{id}/stats?season_id=            career + per-season + game log
+All PUT/PATCH score endpoints require current `data_version`. `final` games reject them until reopened.
+
+### 6.5 Records and export
+
+```text
+GET /leaderboards/batting?season_id=&team_id=&game_kind=&date_from=&date_to=&position_id=&sort=&order=&qualified=&limit=&offset=
+GET /leaderboards/pitching?season_id=&team_id=&game_kind=&date_from=&date_to=&sort=&order=&qualified=&limit=&offset=
+GET /players/{id}/stats?season_id=
 GET /players/{id}/gamelog?season_id=
+GET /teams/{id}/stats?season_id=
+GET /exports/leaderboards.xlsx
+GET /games/{id}/boxscore.xlsx
 ```
-`sort` accepts any display column (hr, avg, obp, ops, so, era, whip, w, sv, ...). Server computes rate stats and applies `qualified` filter for rate-stat sorts.
 
-### 6.5 Boxscore payload (shape)
+### 6.6 Reports and media
+
+```text
+GET  /games/{id}/report/draft            admin; final game only
+PUT  /games/{id}/report                  admin; create/update/publish
+GET  /games/{id}/report
+GET  /games/{id}/report/image?variant=template
+POST /games/{id}/media                   photo or external video link
+GET  /games/{id}/media
+DELETE /media/{id}                       uploader|admin; soft delete
+POST /media/{id}/hide                    admin
+```
+
+Template image generation is rate-limited and cached. AI variant is not enabled in MVP.
+
+### 6.7 Boxscore contract
+
+The response includes game metadata/version/status, normalized inning rows, R/H/E totals, optional LOB, both lineup/batting tables, aggregate batting notes, pitching tables, MVP, media, and published report link.
+
+Example batting note:
+
 ```json
-{
-  "game": {"id":..,"date":..,"venue":..,"code":"G6","status":"final"},
-  "line_score": {"away":[..7 innings..],"home":[..],
-                 "away_totals":{"r":15,"h":22,"e":1},"home_totals":{...}},
-  "away": {"team":{...},
-    "batting":[{"order":1,"sub":0,"name":"彭曜威","pos":"CF",
-                "ab":4,"r":1,"h":2,"rbi":1,"bb":0,"so":1,"avg":".333"}, ...],
-    "batting_notes":{"2B":[...],"3B":[...],"HR":[...],"SB":[...],"LOB":9},
-    "pitching":[{"name":"李耀明","ip":"7.0","h":9,"r":3,"er":3,"bb":4,"so":10,
-                 "hr":0,"era":"3.86","decision":"W"}, ...]},
-  "home": {...}
-}
+{"hr":[{"player_id":42,"name":"陳大明","count":2}],"b2":[],"b3":[],"sb":[]}
 ```
 
----
+No note contains inning number or out count because those events are not entered.
 
-## 7. Phased build plan (build in order)
+## 7. Phased implementation
 
-Each phase: implement → write tests → run **Verification** → check **DoD**.
+### Phase 0 — Scaffold, CI, design foundations
 
-### Phase 0 — Scaffold & infra
-- Create repo layout (§1.2), Docker compose (postgres + backend + frontend), FastAPI hello, Vite app.
-- Alembic initialized; `/api/v1/health` returns `{status:"ok"}`.
-- Produce deploy artifacts per §1.4: `.env.example` (backend + frontend), `render.yaml` (backend), `vercel.json` or `netlify.toml` (frontend). All config via env vars — no hardcoded URLs/secrets.
-- **Verification:** `docker compose up` boots all 3; `curl /api/v1/health` → 200; frontend loads blank page hitting health endpoint; a fresh clone + `.env` copy runs with no code edits.
-- **DoD:** clean boot from zero, README documents both local (Docker) and demo (Supabase/Render/Vercel) setup, CI runs `pytest` (empty pass), deploy artifacts present and reference only env vars.
+- Repo, Docker, health/readiness, Alembic, env examples, CI.
+- Platform-neutral design tokens and Chinese label map exist before UI work.
+- DoD: clean clone boots; CI green; no hardcoded secrets/URLs.
 
-### Phase 1 — Data model & migrations
-- Implement all §3 tables + enums + constraints + indexes as SQLAlchemy models and one Alembic migration. Include `leagues` and the `league_id` FKs / tenancy CHECK on `users`.
-- Seed script: 1 `super_admin`; 2 leagues each with 1 `admin`, 1 season, 2 teams, ~9 players.
-- **Verification:** `alembic upgrade head` succeeds on empty DB; `alembic downgrade base` then `upgrade head` is clean; seed runs; insert a batting_line violating `pa = ab+...` is rejected by DB CHECK (test); inserting a non-super_admin user with NULL `league_id` is rejected by the tenancy CHECK (test).
-- **DoD:** schema matches §3 exactly; all CHECK constraints enforced (incl. tenancy CHECK); seed creates 2 isolated leagues; seed idempotent.
+### Phase 1 — Schema and Golden Dataset skeleton
 
-### Phase 1.5 — System admin & tenant isolation
-- Bootstrap script to create the initial `super_admin` (env-driven credentials, not via API).
-- `super_admin` league-management endpoints (§6.0): list/create/suspend leagues, bootstrap a league's first `admin`.
-- Tenant-scoping dependency: derive `league_id` from token and inject into every league-scoped query; `super_admin` bypasses only on the `/admin/leagues` router.
-- **Verification (tests):**
-  - `super_admin` creates league B + its admin; new admin can log in scoped to B.
-  - `admin` of league A calling `/admin/leagues` → 403.
-  - `admin` of A requesting a team that belongs to B → 404 (not 403 — no existence leak).
-  - Leaderboard/teams/players lists for A never include B's rows even with a forged `league_id` query param.
-- **DoD:** every league-scoped list is provably filtered by token `league_id`; a cross-tenant read test exists for teams, players, games, and leaderboards; `super_admin` cannot enter scores or manage rosters (no such routes exposed to it).
+- Implement §3 DDL and migrations, including composite FKs and partial unique indexes.
+- Seed two leagues, seasons, teams, users with multi-league memberships, rosters, and positions.
+- DoD: downgrade/upgrade clean; tenant-invalid FKs and negative stats fail; seed idempotent.
 
-### Phase 2 — Auth, accounts, teams, roster (incl. Excel)
-- JWT login/refresh, `require_role` dependency, password hashing.
-- Team CRUD (admin), manual player add, `PATCH /players/{id}/photo` (owner/admin).
-- Excel import (§5): template download, upload → preview → commit, append/replace.
-- Roster change workflow (§6.2): power creates request, admin approves/rejects, approval mutates players + writes audit_log.
-- **Verification (tests):**
-  - `power` calling `POST /teams` → 403; `admin` → 201.
-  - Import a 9-row valid xlsx → 9 players; import with duplicate number → error rows returned, nothing committed.
-  - `power` submits rename request → players unchanged; admin approves → player renamed + audit row exists.
-  - `user` updates own photo → 200; updates another player's photo → 403.
-- **DoD:** all permission matrix rows (§2) covered by a test; import round-trips template.
+### Phase 1.5 — Auth, System Admin, tenancy
 
-### Phase 3 — Score entry + validation + finalize
-- Game CRUD, `PUT /games/{id}/batting|pitching` (whole-team upsert), line_score patch.
-- `services/stats.py` implements all §4 formulas + §4.1 validations, fully unit-tested.
-- `POST /validate` returns structured checks; `POST /finalize` blocks on failure, sets `final`, writes `finalized_at`, refreshes MVs, writes audit.
-- **Verification (tests):**
-  - Load the RTBA sample game (運動家 vs 巨人, G6) as a fixture; batting `pa=ab+sh+sf+bb+hp+io+tie` holds for all 9; finalize succeeds.
-  - Mutate one batter's `r` so team R ≠ line_score → `/validate` returns that check `ok:false`; `/finalize` → 409.
-  - Unit tests for AVG/OBP/SLG/OPS/ERA/WHIP with known inputs (include a divide-by-zero → null case).
-  - ERA uses season innings_per_game (test 7-inning vs 9-inning give different ERA for same line).
-- **DoD:** every formula in §4 has ≥1 passing test; finalize is transactional (partial failure rolls back).
+- Login/context switch/refresh/logout, bootstrap, league/membership APIs.
+- Tests: one user switches between league A and B; scoped tokens see only their active league; forged cross-league read/write is 404; suspended membership/token cannot access.
+- DoD: team/player/game/leaderboard cross-tenant read and write tests pass.
 
-### Phase 4 — Leaderboards & player records
-- Materialized views (§3.1); leaderboard endpoints with sort/order/qualified/pagination.
-- Rate-stat sorts apply the qualifier filter (min PA / min IP) by default, toggleable.
-- Player stats: career + per-season + game log.
-- **Verification (tests):**
-  - Seed 2 finalized games; `GET /leaderboards/batting?sort=hr&order=desc` returns players HR-descending.
-  - `sort=avg&qualified=true` hides a player below min PA; `qualified=false` shows them.
-  - Ties share rank; changing `order` flips direction.
-  - `GET /players/{id}/gamelog` returns one row per finalized game with that game's line.
-- **DoD:** leaderboard query < 500ms on ~1k lines; every sortable column works; qualifier math matches §4.
+### Phase 2 — Seasons, teams, players, rosters, Excel
 
-### Phase 5 — Boxscore
-- `GET /games/{id}/boxscore` returns §6.5 shape; running season AVG shown per batter (as-of that game).
-- Frontend boxscore page mirroring MLB Gameday layout: line score, both batting tables, batting notes (2B/3B/HR/SB/LOB), both pitching tables with W/L/SV.
-- **Verification:** boxscore of the RTBA sample renders; totals row equals line_score totals; W goes to 李耀明.
-- **DoD:** printable view; shareable URL; numbers reconcile with line_score.
+- CRUD, linking, season roster snapshots, positions, import preview/commit/replace.
+- Tests include same player in two leagues, next-season transfer, reused number after inactive roster, replace preserving history.
+- DoD: historical team attribution remains unchanged after transfer.
 
-### Phase 6 — Score-entry UI
-- React grid entry screen (post-game desktop), columns aligned to RTBA order (PA breakdown block + results block; pitching with NP/BF/AB).
-- Live validation mirrors §4.1: row highlights on `pa` mismatch / `h<2B+3B+HR`; footer shows the R+LOB+PO check; finalize disabled until server `/validate` passes.
-- Keyboard Tab/arrow navigation across cells.
-- **Verification:** entering the RTBA sample and hitting finalize creates a final game; introducing a PA-breakdown error blocks finalize and highlights the row.
-- **DoD:** a scorer can enter one full game from the paper sheet without leaving the keyboard.
+### Phase 3 — Score backend and lifecycle
 
-### Phase 7 — Media & reports
-- Photo upload via StorageBackend (local dev), video as YouTube link; associate to game/player.
-- Admin report editor: auto-fill score + W/L pitcher + highlights (HR, multi-hit, 10+ SO); publish → public report page.
-- Admin can hide media; uploader can delete own.
-- **Verification:** upload photo → appears on game media wall; generate report → highlights list is correct for the sample game; `power`/`user` cannot publish reports.
-- **DoD:** media permissions enforced; report page renders with cover + body + linked boxscore.
+- Game/inning/team-total/lineup/batting/pitching APIs, formulas, four checks, finalize/reopen/void, optimistic concurrency.
+- Tests: 7-inning normal, 5-inning time limit, no bottom half, extra innings, tie, walk-off, 15-player lineup, stale write, force finalize, correction and re-finalize.
+- DoD: all formula/check pass+fail tests green; finalize transactional/idempotent.
 
----
+### Phase 4 — Web vertical slice and Boxscore
+
+- Create game → two-step entry → validate → confirm finalize → Chinese Boxscore.
+- Boxscore notes show counts only; printable light stylesheet and shareable authenticated URL.
+- DoD: scorer completes Golden Dataset game without leaving keyboard; mobile width cannot enter scores.
+
+### Phase 5 — Auto report and exact PNG
+
+- Deterministic report draft and template PNG with cache/version invalidation.
+- DoD: injected values equal DB for all Golden Dataset games; long names, 7/9/extra innings, missing bottom half, tie, and multiple pitchers fit without clipping.
+
+### Phase 6 — Leaderboards, player/team records, export
+
+- Views, filters, RANK, qualification, career/season/game log, Excel exports.
+- DoD: all sortable fields work; raw-value ranking and qualifiers match formulas; P95 <2s on at least 10k stat lines.
+
+### Phase 7 — Media and moderation
+
+- Photo upload/thumbnail; external video links; owner delete/admin hide; PII-safe export.
+- DoD: MIME/size/dimension validation, cross-game cover rejection, authorization tests.
+
+### Phase 8 — Mobile PWA (view-only)
+
+- Installable PWA: Web App Manifest (name, 192/512 icons, theme colour `paper`, `display: standalone`), service worker caching the app shell + recently viewed pages.
+- Mobile screens: login and league-context switch (multi-league memberships), leaderboards (tap column to sort), team view, player record (career/season/game log), boxscore, game report + scoreboard PNG, media upload, own avatar. Tables become cards or key-column-first layouts per DESIGN_SPEC §7.
+- **No score entry, no roster administration at mobile widths** — those routes are not registered, not just visually hidden.
+- Offline: banner shown; cached view pages open read-only; every mutation requires connectivity. New version prompts an update and never force-reloads mid-entry.
+- Verification: install to home screen on iOS Safari and Android Chrome; log in as `user`, switch league context, view leaderboards/player page/boxscore/report, upload a photo; confirm score-entry and roster routes 404 at mobile widths; a player in two leagues sees only the active league's data; safe-area and 44×44px touch targets hold.
+- DoD: installable on iOS + Android; view parity with desktop; refresh token not persisted in localStorage; all Chinese; no mutations beyond media/avatar.
+
+### Phase 9 — Visual, accessibility, operations, UAT
+
+- Apply DESIGN_SPEC, loading/empty/error/conflict states, AA contrast, focus, reduced motion, print.
+- Restore drill, logging/alerts, rate limits, security review, UAT sign-off.
+- DoD: Golden Dataset E2E green; restore test documented; stakeholder sign-off.
 
 ## 8. Non-functional requirements
-- Security: HTTPS, server-side RBAC on every mutation, upload MIME whitelist, PII (email/phone) visible only to admin + the owner.
-- Audit: roster changes and post-finalize edits write `audit_logs` (before/after).
-- Performance: leaderboard < 2s (MV + index); finalize recompute < 5s.
-- Backups: nightly DB dump; media on object storage.
-- i18n: UI zh-Hant; keep user-facing strings in a single resource file.
 
-## 9. Open items (leave TODO(confirm), don't block)
-1. RTBA `io` / `tie` exact definitions → confirm with league; affects PA breakdown + OBP denominator.
-2. League baseball vs softball & innings_per_game per season → currently 7.
-3. Video self-host vs YouTube link → currently link.
-4. Public (no-login) historical leaderboard pages → out of MVP scope.
+- Performance: leaderboard P95 <2s; finalize <5s; image render is asynchronous/cached.
+- Security: HTTPS, RBAC, composite tenant FKs, upload validation, reset/login rate limits, secrets rotation procedure.
+- Privacy: contact email/phone/birthdate visible only to Admin and self; exports exclude PII by default.
+- Audit: roster mutations, score lifecycle changes, report publish, media moderation, system actions.
+- Backup: daily DB backup; object storage versioning where available; pre-launch restore drill. Target RPO 24h, RTO 8h.
+- Observability: structured logs, correlation id, error tracing, health/readiness, backup/job failure alerts.
+- Accessibility: WCAG AA, visible keyboard focus, reduced motion, screen-reader labels, printable light Boxscore.
+- Browser target: current and previous major Chrome/Edge/Safari; mobile current iOS Safari and Android Chrome.
 
-## 10. Global Definition of Done
+## 9. Golden Dataset and acceptance fixtures
+
+Store machine-readable input and expected output under `/fixtures/golden`:
+
+1. Standard 7-inning completed game.
+2. 5-inning time-limit game.
+3. Home team does not bat bottom of final inning.
+4. Extra-inning game.
+5. Time-limit tie with no W/L pitchers.
+6. Walk-off game.
+7. 15-slot lineup with multiple pinch hitters.
+8. Player in two leagues under one user account.
+9. Player transfers next season; past team totals remain unchanged.
+10. Final → reopen → correction → re-finalize; report cache/version updates.
+11. Excel append/replace, duplicate number, minimal name+number row.
+12. Cross-league read/write attempts.
+
+Each fixture contains source input, expected four-check results, expected Boxscore JSON, expected leaderboard totals/ranks, expected report payload, and image-layout snapshot. The RTBA sample score sheet and scoreboard reference image must be included or the dependent visual/data acceptance is blocked.
+
+## 10. Open items
+
+1. Video MVP currently uses YouTube/external links. Confirm whether self-hosted video is required later.
+2. Public no-login historical leaderboard/report pages are out of MVP. Confirm whether authenticated share links are sufficient.
+3. Same-season dual-team registration is disallowed in MVP. A future change requires transfer-effective dates and qualification rules.
+4. (Resolved v1.9) Report scoreboard B/K/E = batting BB, batting SO, team E — consistent with the league's reference scoreboard artwork; template frozen on this definition. Revisit only if the league supplies different artwork.
+
+## 11. Global Definition of Done
+
 - All phase DoDs pass in order.
-- `pytest` and `vitest` green in CI.
-- A scorer can: create a game → enter it from the RTBA sheet → finalize → see it in leaderboards, player pages, and a boxscore — end to end, with all validation active.
+- Migrations, tenant integrity, formula, authorization, lifecycle, import, and Golden Dataset tests pass in CI.
+- A scorer can create a game, build lineups, enter aggregates, validate, finalize with warning confirmation, view Boxscore, generate a correct report/PNG, reopen/correct/re-finalize, and see consistent leaderboards.
+- One account can switch between multiple league contexts without any cross-tenant leakage.
+- Historical team attribution remains correct after roster changes or next-season transfers.
+- Players can install the PWA on iOS/Android, view their stats and boxscores, and upload media, but cannot enter scores or edit rosters.
