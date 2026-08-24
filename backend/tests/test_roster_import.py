@@ -12,7 +12,7 @@ def _build_workbook(rows: list[tuple]) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "roster"
-    ws.append(["背號", "姓名", "守位", "打投", "電子郵件", "電話", "生日"])
+    ws.append(["背號", "姓名", "守位", "打投", "電子郵件", "電話"])
     for row in rows:
         ws.append(row)
     buf = io.BytesIO()
@@ -43,7 +43,7 @@ def _upload(client, team_id, content, headers, **params):
 
 def test_import_valid_9_row_xlsx_creates_9_players(client, db_session) -> None:
     _, admin, team = _setup_admin_team(db_session, "A")
-    rows = [(i, f"Player {i}", "OF", "R/R", "", "", "") for i in range(1, 10)]
+    rows = [(i, f"Player {i}", "OF", "R/R", "", "") for i in range(1, 10)]
 
     resp = _upload(client, team.id, _build_workbook(rows), auth_headers(admin))
     assert resp.status_code == 200
@@ -59,8 +59,8 @@ def test_import_valid_9_row_xlsx_creates_9_players(client, db_session) -> None:
 def test_import_with_duplicate_number_rejects_nothing_committed(client, db_session) -> None:
     _, admin, team = _setup_admin_team(db_session, "B")
     rows = [
-        (1, "Player One", "OF", "R/R", "", "", ""),
-        (1, "Player Two", "1B", "L/L", "", "", ""),
+        (1, "Player One", "OF", "R/R", "", ""),
+        (1, "Player Two", "1B", "L/L", "", ""),
     ]
 
     resp = _upload(client, team.id, _build_workbook(rows), auth_headers(admin))
@@ -84,7 +84,7 @@ def test_template_download_round_trips_with_import(client, db_session) -> None:
     wb = openpyxl.load_workbook(io.BytesIO(tmpl_resp.content))
     ws = wb["roster"]
     # row 2 is the template's own styled sample row; this appends a 3rd row.
-    ws.append([1, "Round Trip Player", "SS", "R/R", "", "", "", ""])
+    ws.append([1, "Round Trip Player", "SS", "R/R", "", "", ""])
     buf = io.BytesIO()
     wb.save(buf)
 
@@ -100,7 +100,7 @@ def test_replace_mode_requires_confirm(client, db_session) -> None:
     db_session.add(existing)
     db_session.flush()
 
-    content = _build_workbook([(1, "New Player", "OF", "R/R", "", "", "")])
+    content = _build_workbook([(1, "New Player", "OF", "R/R", "", "")])
 
     preview = _upload(client, team.id, content, auth_headers(admin), mode="replace")
     assert preview.status_code == 200
@@ -124,7 +124,7 @@ def test_replace_mode_requires_confirm(client, db_session) -> None:
 def test_power_cannot_import_roster(client, db_session) -> None:
     league, admin, team = _setup_admin_team(db_session, "E")
     power = make_user(db_session, email="power@import-e.test", role="power", league_id=league.id)
-    content = _build_workbook([(1, "X", None, None, "", "", "")])
+    content = _build_workbook([(1, "X", None, None, "", "")])
 
     resp = _upload(client, team.id, content, auth_headers(power))
     assert resp.status_code == 403
@@ -134,7 +134,7 @@ def _build_full_workbook(rows: list[tuple]) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "roster"
-    ws.append(["背號", "姓名", "守位", "打投", "職稱", "生日", "電子郵件", "電話"])
+    ws.append(["背號", "姓名", "守位", "打投", "職稱", "電子郵件", "電話"])
     for row in rows:
         ws.append(row)
     buf = io.BytesIO()
@@ -145,8 +145,8 @@ def _build_full_workbook(rows: list[tuple]) -> bytes:
 def test_import_full_fields_round_trip(client, db_session) -> None:
     _, admin, team = _setup_admin_team(db_session, "F")
     rows = [
-        (1, "Full Fields", "OF", "R/R", "領隊", "2000-01-15", "full@example.com", "0912345678"),
-        (2, "Default Title", "1B", None, "", "", "", ""),
+        (1, "Full Fields", "OF", "R/R", "領隊", "full@example.com", "0912345678"),
+        (2, "Default Title", "1B", None, "", "", ""),
     ]
 
     resp = _upload(client, team.id, _build_full_workbook(rows), auth_headers(admin))
@@ -155,18 +155,14 @@ def test_import_full_fields_round_trip(client, db_session) -> None:
 
     players = {p.number: p for p in db_session.query(Player).filter(Player.team_id == team.id)}
     assert players[1].title == "manager"
-    assert str(players[1].birthdate) == "2000-01-15"
     assert players[1].email == "full@example.com"
     assert players[1].phone == "0912345678"
     assert players[2].title == "member"  # blank title defaults to member
 
-    # national_id isn't a bulk-import column; imported players don't get one.
-    assert players[1].national_id is None
-
 
 def test_import_invalid_title_rejected(client, db_session) -> None:
     _, admin, team = _setup_admin_team(db_session, "G")
-    rows = [(1, "Bad Row", None, None, "隊醫", "", "", "")]
+    rows = [(1, "Bad Row", None, None, "隊醫", "", "")]
 
     resp = _upload(client, team.id, _build_full_workbook(rows), auth_headers(admin))
     assert resp.status_code == 200

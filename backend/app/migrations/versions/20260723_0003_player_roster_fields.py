@@ -1,4 +1,4 @@
-"""player roster fields — title/birthdate/national_id/email/phone
+"""player roster fields — title/email/phone
 
 Revision ID: 20260723_0003
 Revises: 20260722_0002
@@ -33,8 +33,6 @@ def upgrade() -> None:
             nullable=False, server_default="member",
         ),
     )
-    op.add_column("players", sa.Column("birthdate", sa.Date(), nullable=True))
-    op.add_column("players", sa.Column("national_id", sa.Text(), nullable=True))
     op.add_column("players", sa.Column("email", sa.Text(), nullable=True))
     op.add_column("players", sa.Column("phone", sa.Text(), nullable=True))
 
@@ -43,7 +41,5 @@ def downgrade() -> None:
     conn = op.get_bind()
     op.drop_column("players", "phone")
     op.drop_column("players", "email")
-    op.drop_column("players", "national_id")
-    op.drop_column("players", "birthdate")
     op.drop_column("players", "title")
     _player_title_enum(create_type=False).drop(conn, checkfirst=True)

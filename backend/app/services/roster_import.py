@@ -6,28 +6,26 @@ Committing parsed rows to the database is the API layer's job
 import io
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
 
 import openpyxl
 from openpyxl.styles import Font, PatternFill
 
 # Chinese column header -> internal field key. The template is Chinese-only;
-# national_id is intentionally excluded from bulk import (still settable
-# per-player via the manual add-player form) since it's sensitive PII that
-# shouldn't be handled as a bulk spreadsheet column.
+# national_id and birthdate are intentionally excluded from player data
+# entirely (not just bulk import) — sensitive PII the league doesn't need to
+# store, dropped to avoid a leak/privacy dispute.
 _FIELD_KEYS = {
     "背號": "number",
     "姓名": "name",
     "守位": "positions",
     "打投": "bats_throws",
     "職稱": "title",
-    "生日": "birthdate",
     "電子郵件": "email",
     "電話": "phone",
 }
 TEMPLATE_COLUMNS = list(_FIELD_KEYS.keys())
 
-_SAMPLE_ROW = [7, "王小明（範例，請刪除本列）", "OF", "R/R", "隊員", "2000-01-15", "example@mail.com", "0912345678"]
+_SAMPLE_ROW = [7, "王小明（範例，請刪除本列）", "OF", "R/R", "隊員", "example@mail.com", "0912345678"]
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _BATS_VALUES = {"R", "L", "S"}
@@ -45,7 +43,6 @@ class RosterRow:
     bats: str | None
     throws: str | None
     title: str
-    birthdate: date | None
     email: str | None
     phone: str | None
 
@@ -77,19 +74,6 @@ def build_template_workbook() -> openpyxl.Workbook:
 
 def _blank(value: object) -> bool:
     return value is None or str(value).strip() == ""
-
-
-def _parse_birthdate(raw: object) -> tuple[date | None, str | None]:
-    """Returns (value, error_msg). Accepts Excel date cells (already a date/
-    datetime object) or an ISO 'YYYY-MM-DD' string."""
-    if isinstance(raw, datetime):
-        return raw.date(), None
-    if isinstance(raw, date):
-        return raw, None
-    try:
-        return date.fromisoformat(str(raw).strip()), None
-    except ValueError:
-        return None, "expected a date cell or 'YYYY-MM-DD'"
 
 
 def parse_roster_workbook(content: bytes) -> ParseResult:
@@ -189,14 +173,6 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
                 )
                 row_ok = False
 
-        birthdate: date | None = None
-        raw_birthdate = get(values, "birthdate")
-        if not _blank(raw_birthdate):
-            birthdate, err = _parse_birthdate(raw_birthdate)
-            if err:
-                errors.append(RowError(row=row_idx, field="birthdate", msg=err))
-                row_ok = False
-
         email: str | None = None
         raw_email = get(values, "email")
         if not _blank(raw_email):
@@ -226,7 +202,7 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
             valid_rows.append(
                 RosterRow(
                     row=row_idx, number=number, name=name, positions=positions,  # type: ignore[arg-type]
-                    bats=bats, throws=throws, title=title, birthdate=birthdate,
+                    bats=bats, throws=throws, title=title,
                     email=email, phone=phone,
                 ),
             )

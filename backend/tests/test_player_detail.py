@@ -13,27 +13,32 @@ def _setup(db_session, suffix: str):
     db_session.flush()
     player = Player(
         league_id=league.id, team_id=team.id, name="Detail Player", number=7,
-        national_id="B123456789",
+        email="player@detail.test", phone="0912345678",
     )
     db_session.add(player)
     db_session.flush()
     return league, admin, player
 
 
-def test_admin_can_fetch_player_detail_with_national_id(client, db_session) -> None:
+def test_admin_can_fetch_player_detail_with_contact_info(client, db_session) -> None:
     _, admin, player = _setup(db_session, "A")
 
     resp = client.get(f"/api/v1/players/{player.id}", headers=auth_headers(admin))
     assert resp.status_code == 200
-    assert resp.json()["national_id"] == "B123456789"
+    body = resp.json()
+    assert body["email"] == "player@detail.test"
+    assert body["phone"] == "0912345678"
 
 
-def test_power_cannot_fetch_player_detail(client, db_session) -> None:
+def test_power_can_fetch_player_detail_without_contact_info(client, db_session) -> None:
     league, _admin, player = _setup(db_session, "B")
     power = make_user(db_session, email="power@detail-b.test", role="power", league_id=league.id)
 
     resp = client.get(f"/api/v1/players/{player.id}", headers=auth_headers(power))
-    assert resp.status_code == 403
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["email"] is None
+    assert body["phone"] is None
 
 
 def test_cross_tenant_player_detail_is_404(client, db_session) -> None:

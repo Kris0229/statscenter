@@ -17,12 +17,6 @@ player_status_enum = ENUM(
 player_title_enum = ENUM(
     "manager", "coach", "captain", "member", name="player_title", create_type=False,
 )
-roster_req_type_enum = ENUM(
-    "rename", "renumber", "add", "remove", name="roster_req_type", create_type=False,
-)
-roster_req_status_enum = ENUM(
-    "pending", "approved", "rejected", name="roster_req_status", create_type=False,
-)
 game_status_enum = ENUM(
     "scheduled", "in_progress", "final", "postponed", "cancelled",
     name="game_status", create_type=False,
@@ -39,8 +33,6 @@ ALL_ENUMS = (
     entity_status_enum,
     user_role_enum,
     player_status_enum,
-    roster_req_type_enum,
-    roster_req_status_enum,
     game_status_enum,
     pitch_decision_enum,
     media_type_enum,

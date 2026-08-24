@@ -1,7 +1,7 @@
 """Teams, roster (manual add + photo), tenant-scoped throughout.
 
-Excel roster import/template and the roster-change-request workflow live in
-their own modules (app/api/roster_import.py, app/api/roster_requests.py).
+Excel roster import/template lives in its own module (app/api/roster_import.py).
+Roster mutation is Admin-only and direct — there is no request/approval workflow.
 """
 from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
@@ -15,6 +15,7 @@ from app.models import Player, Team, User
 from app.schemas.player import PlayerAccountCreate, PlayerCreate, PlayerOut, PlayerPhotoUpdate
 from app.schemas.team import TeamCaptainCreate, TeamCreate, TeamOut, TeamUpdate
 from app.schemas.user import UserOut
+from app.services.player_privacy import visible_pii
 
 router = APIRouter(tags=["teams"])
 
@@ -171,10 +172,15 @@ def create_player_account(
 def list_team_players(
     team_id: int,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
-) -> list[Player]:
+) -> list[PlayerOut]:
     team = _get_team_or_404(db, team_id, league_id)
-    return db.query(Player).filter(Player.team_id == team.id).order_by(Player.number).all()
+    players = db.query(Player).filter(Player.team_id == team.id).order_by(Player.number).all()
+    return [
+        PlayerOut.model_validate(p).model_copy(update=visible_pii(p, user))
+        for p in players
+    ]
 
 
 @router.post("/teams/{team_id}/players", response_model=PlayerOut, status_code=201)
@@ -196,8 +202,7 @@ def add_player(
         league_id=league_id, team_id=team.id, user_id=payload.user_id,
         name=payload.name, number=payload.number, positions=payload.positions,
         bats=payload.bats, throws=payload.throws,
-        title=payload.title or "member", birthdate=payload.birthdate,
-        national_id=payload.national_id, email=payload.email, phone=payload.phone,
+        title=payload.title or "member", email=payload.email, phone=payload.phone,
     )
     db.add(player)
     try:

@@ -1,11 +1,10 @@
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
-    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -16,7 +15,6 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -24,8 +22,6 @@ from app.models.enums import (
     entity_status_enum,
     player_status_enum,
     player_title_enum,
-    roster_req_status_enum,
-    roster_req_type_enum,
 )
 
 
@@ -115,10 +111,6 @@ class Player(Base):
     title: Mapped[str] = mapped_column(
         player_title_enum, nullable=False, server_default="member",
     )
-    birthdate: Mapped[date | None] = mapped_column(Date)
-    # Sensitive PII (Taiwan national ID) — deliberately excluded from PlayerOut;
-    # only PlayerDetailOut (admin-only, on-demand) exposes it.
-    national_id: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
@@ -129,29 +121,3 @@ class Player(Base):
     )
 
 
-class RosterChangeRequest(Base):
-    __tablename__ = "roster_change_requests"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    league_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("leagues.id"), nullable=False,
-    )
-    team_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("teams.id"), nullable=False,
-    )
-    type: Mapped[str] = mapped_column(roster_req_type_enum, nullable=False)
-    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    status: Mapped[str] = mapped_column(
-        roster_req_status_enum, nullable=False, server_default="pending",
-    )
-    reason: Mapped[str | None] = mapped_column(Text)
-    requested_by: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("users.id"), nullable=False,
-    )
-    reviewed_by: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("users.id"),
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now(),
-    )
-    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

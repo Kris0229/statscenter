@@ -21,8 +21,6 @@ _ENUMS = {
     "entity_status": ("active", "inactive"),
     "user_role": ("super_admin", "admin", "power", "user"),
     "player_status": ("active", "left"),
-    "roster_req_type": ("rename", "renumber", "add", "remove"),
-    "roster_req_status": ("pending", "approved", "rejected"),
     "game_status": ("scheduled", "in_progress", "final", "postponed", "cancelled"),
     "pitch_decision": ("W", "L", "SV", "BS", "HLD", "SVO", "none"),
     "media_type": ("photo", "video", "link"),
@@ -128,22 +126,6 @@ def upgrade() -> None:
         ),
     )
     op.create_index("idx_players_league", "players", ["league_id"])
-
-    op.create_table(
-        "roster_change_requests",
-        sa.Column("id", sa.BigInteger(), primary_key=True),
-        sa.Column("league_id", sa.BigInteger(), sa.ForeignKey("leagues.id"), nullable=False),
-        sa.Column("team_id", sa.BigInteger(), sa.ForeignKey("teams.id"), nullable=False),
-        sa.Column("type", _e("roster_req_type"), nullable=False),
-        sa.Column("payload", postgresql.JSONB(), nullable=False),
-        sa.Column("status", _e("roster_req_status"), nullable=False, server_default="pending"),
-        sa.Column("reason", sa.Text()),
-        sa.Column("requested_by", sa.BigInteger(), sa.ForeignKey("users.id"), nullable=False),
-        sa.Column("reviewed_by", sa.BigInteger(), sa.ForeignKey("users.id")),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
-                  server_default=sa.text("now()")),
-        sa.Column("reviewed_at", sa.DateTime(timezone=True)),
-    )
 
     op.create_table(
         "games",
@@ -288,7 +270,6 @@ def downgrade() -> None:
         "pitching_lines",
         "batting_lines",
         "games",
-        "roster_change_requests",
         "players",
         "teams",
         "seasons",
