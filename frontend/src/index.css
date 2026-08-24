@@ -3,51 +3,81 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* DESIGN_SPEC v1.3 — 清晨球場 (Dawn Field). Light paper theme; amber is the
+   single accent; deep-green "stage" panels are reserved for key-number
+   displays (scoreboards, three-stat lights), not the page background. */
 :root {
   --radius: 0.625rem;
 
-  --background: #fcfcfc;
-  --foreground: #1e293b;
+  /* 清晨球場 palette (§2) */
+  --paper: #f4efe2;
+  --card: #fffdf7;
+  --card-2: #f0e8d6;
+  --line: #e3d8c0;
+  --line-2: #d8cbb1;
+  --ink-text: #14312a;
+  --text-mid: #3c5b51;
+  --text-dim: #5f7a6f;
+  --text-faint: #8aa89f;
+  --amber: #f5b53d;
+  --amber-dim: #d98b1c;
+  --amber-text: #8c5a10;
+  --stage: #0f2b26;
+  --stage-2: #123530;
+  --stage-line: #1e4a42;
+  --stage-text: #e8f0ed;
+  --mint: #1f9c6c;
+  --mint-stage: #5fd7a7;
+  --red: #c4432c;
+  --red-stage: #e8654f;
+  --state-success-bg: #eef6f2;
+  --state-warning-bg: #fff6e0;
+  --state-error-bg: #fdece8;
+  --state-readonly-bg: #f7f2e6;
 
-  --card: #ffffff;
-  --card-foreground: #1e293b;
-  --popover: #ffffff;
-  --popover-foreground: #1e293b;
+  /* shadcn/Tailwind semantic tokens, remapped onto the palette above */
+  --background: var(--paper);
+  --foreground: var(--ink-text);
 
-  /* 品牌深藍 — 導覽列、次要按鈕 */
-  --primary: #1e3a5f;
-  --primary-foreground: #fafafa;
+  --card-foreground: var(--ink-text);
+  --popover: var(--card);
+  --popover-foreground: var(--ink-text);
 
-  --secondary: #f1f3f6;
-  --secondary-foreground: #1e3a5f;
+  /* 主 CTA — 琥珀金實心 + 深色字 */
+  --primary: var(--amber);
+  --primary-foreground: var(--ink-text);
 
-  /* 表格表頭底色、次要文字 */
-  --muted: #f1f3f6;
-  --muted-foreground: #64748b;
+  /* 次動作 — card + line-2 邊框 */
+  --secondary: var(--card-2);
+  --secondary-foreground: var(--ink-text);
 
-  /* 中性提示色 — Skeleton、下拉選單 hover、Badge outline 等淡色提示用途 */
-  --accent: #f1f3f6;
-  --accent-foreground: #1e293b;
+  --muted: var(--card-2);
+  --muted-foreground: var(--text-dim);
 
-  /* 活力橘 — 品牌強調色，只用在明確需要「強調」的地方（如 active nav 底線） */
-  --brand: #f97316;
-  --brand-foreground: #1a1a1a;
+  --accent: #fbe7c2;
+  --accent-foreground: var(--ink-text);
 
-  /* 對應現有 crimson 錯誤慣例 */
-  --destructive: #dc2626;
-  --destructive-foreground: #fafafa;
+  --brand: var(--amber);
+  --brand-foreground: var(--ink-text);
 
-  /* 對應現有 green 成功慣例（shadcn 未內建，自訂） */
-  --success: #16a34a;
-  --success-foreground: #fafafa;
+  /* 危險動作 — 白底 + 紅字 + 紅邊框（次要位階） */
+  --destructive: var(--red);
+  --destructive-foreground: #ffffff;
 
-  /* 進行中／待處理狀態（自訂） */
-  --warning: #f59e0b;
-  --warning-foreground: #1a1a1a;
+  --success: var(--mint);
+  --success-foreground: #ffffff;
 
-  --border: #dfe3e8;
-  --input: #dfe3e8;
-  --ring: #1e3a5f;
+  --warning: var(--amber-dim);
+  --warning-foreground: var(--ink-text);
+
+  --border: var(--line);
+  --input: var(--line-2);
+  --ring: var(--amber);
+
+  /* 字型 (§3) */
+  --font-sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-stat: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-condensed: "Barlow Condensed", "Barlow Semi Condensed", system-ui, sans-serif;
 }
 
 @theme inline {
@@ -77,6 +107,30 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* 清晨球場 tokens exposed as utilities, e.g. bg-stage, text-amber, border-line-2 */
+  --color-paper: var(--paper);
+  --color-card-2: var(--card-2);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-text-mid: var(--text-mid);
+  --color-text-dim: var(--text-dim);
+  --color-text-faint: var(--text-faint);
+  --color-amber: var(--amber);
+  --color-amber-dim: var(--amber-dim);
+  --color-amber-text: var(--amber-text);
+  --color-stage: var(--stage);
+  --color-stage-2: var(--stage-2);
+  --color-stage-line: var(--stage-line);
+  --color-stage-text: var(--stage-text);
+  --color-mint: var(--mint);
+  --color-mint-stage: var(--mint-stage);
+  --color-red: var(--red);
+  --color-red-stage: var(--red-stage);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-stat);
+  --font-condensed: var(--font-condensed);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -87,8 +141,112 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply bg-background text-foreground;
-    font-family: system-ui, sans-serif;
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-condensed);
+    font-weight: 600;
+  }
+  :focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* 統計數字 — JetBrains Mono + tabular-nums (§3, §6) */
+  .stat-figure {
+    font-family: var(--font-stat);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* 深墨綠「數字舞台」面板 — 關鍵數字格、逐局比分板、三圍燈號 (§5, §6) */
+  .stage-panel {
+    background: var(--stage);
+    color: var(--stage-text);
+    border-radius: var(--radius-lg);
+    position: relative;
+  }
+  .stage-cell {
+    background: var(--stage-2);
+    border: 1px solid var(--stage-line);
+    color: var(--stage-text);
+  }
+  .stage-figure {
+    font-family: var(--font-stat);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--amber);
+    text-shadow: 0 0 22px rgba(245, 181, 61, 0.45);
+  }
+
+  /* 球衣號碼牌 — 淺底用 rgba(amber,.22) + amber-text (§5) */
+  .jersey-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: rgba(245, 181, 61, 0.22);
+    color: var(--amber-text);
+    font-family: var(--font-stat);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 亮點標籤 — MVP、猛打賞、全壘打 (§6) */
+  .highlight-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(245, 181, 61, 0.16);
+    border: 1px solid var(--amber-dim);
+    color: var(--amber-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .win-text {
+    color: var(--mint);
+  }
+  .loss-text {
+    color: var(--red);
+  }
+
+  .table-header-row th {
+    background: var(--card-2);
+  }
+
+  @media print {
+    .stage-panel, .stage-cell {
+      background: #ffffff !important;
+      color: #000000 !important;
+      border: 1px solid #000000 !important;
+      text-shadow: none !important;
+    }
+    .stage-figure {
+      color: #000000 !important;
+      text-shadow: none !important;
+    }
   }
 }

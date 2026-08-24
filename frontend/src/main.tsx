@@ -8,8 +8,11 @@ import "./index.css";
 import { Toaster } from "./components/ui/sonner";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
+import { registerServiceWorker } from "./pwa/registerServiceWorker";
 
 const queryClient = new QueryClient();
+
+registerServiceWorker();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

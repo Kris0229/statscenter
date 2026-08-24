@@ -2,12 +2,15 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
 import { RequireAuth } from "./components/RequireAuth";
+import { RequireDesktop } from "./components/RequireDesktop";
 import { RequireRole } from "./components/RequireRole";
 import { LeaguesPage } from "./pages/admin/LeaguesPage";
 import { BoxscorePage } from "./pages/BoxscorePage";
 import { GamesListPage } from "./pages/GamesListPage";
+import { LeaderboardsPage } from "./pages/LeaderboardsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { NewGamePage } from "./pages/NewGamePage";
+import { PlayerPage } from "./pages/PlayerPage";
 import { ReportPage } from "./pages/ReportPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { ScoreEntryPage } from "./pages/ScoreEntryPage";
@@ -26,10 +29,26 @@ export function App() {
         }
       >
         <Route path="/games" element={<GamesListPage />} />
-        <Route path="/games/new" element={<NewGamePage />} />
-        <Route path="/games/:gameId/score-entry" element={<ScoreEntryPage />} />
+        <Route
+          path="/games/new"
+          element={
+            <RequireDesktop>
+              <NewGamePage />
+            </RequireDesktop>
+          }
+        />
+        <Route
+          path="/games/:gameId/score-entry"
+          element={
+            <RequireDesktop>
+              <ScoreEntryPage />
+            </RequireDesktop>
+          }
+        />
         <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
         <Route path="/reports/:reportId" element={<ReportPage />} />
+        <Route path="/leaderboards" element={<LeaderboardsPage />} />
+        <Route path="/players/:playerId" element={<PlayerPage />} />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/teams/:teamId" element={<TeamRosterPage />} />
         <Route path="/schedule" element={<SchedulePage />} />

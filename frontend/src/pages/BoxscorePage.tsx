@@ -208,7 +208,11 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
         {side.batting.map((row) => (
           <tr key={`${row.player_id}-${row.sub}`}>
             <td>{row.sub > 0 ? `${row.order ?? ""}-${row.sub}` : row.order ?? ""}</td>
-            <td className="name-cell">{row.name}</td>
+            <td className="name-cell">
+              <Link to={`/players/${row.player_id}`} className="hover:underline">
+                {row.name}
+              </Link>
+            </td>
             <td>{row.pos ?? ""}</td>
             <td>{row.ab}</td>
             <td>{row.r}</td>
@@ -263,7 +267,11 @@ function PitchingTable({ side }: { side: BoxscoreTeamSide }) {
       <tbody>
         {side.pitching.map((row) => (
           <tr key={row.player_id}>
-            <td className="name-cell">{row.name}</td>
+            <td className="name-cell">
+              <Link to={`/players/${row.player_id}`} className="hover:underline">
+                {row.name}
+              </Link>
+            </td>
             <td>{row.ip}</td>
             <td>{row.h}</td>
             <td>{row.r}</td>

@@ -1,0 +1,78 @@
+// PWA service worker (DESIGN_SPEC §7 / BUILD_SPEC Phase 8).
+// Caches the app shell + recently-viewed GET responses so cached view pages
+// stay readable offline. Mutations (non-GET) always hit the network — never
+// served from cache, never queued — offline write attempts fail naturally.
+const CACHE_VERSION = "sc-v1";
+const SHELL_CACHE = `${CACHE_VERSION}-shell`;
+const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_URLS)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("sc-") && key !== SHELL_CACHE && key !== RUNTIME_CACHE)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Never force a reload mid-entry — the app decides when to activate a
+// waiting worker (see registerServiceWorker's "有新版本" prompt).
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return; // mutations: network-only, never cached
+
+  const url = new URL(request.url);
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() => caches.match("/").then((r) => r ?? caches.match(request))),
+    );
+    return;
+  }
+
+  // Same-origin static assets: cache-first.
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ??
+          fetch(request).then((res) => {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
+            return res;
+          }),
+      ),
+    );
+    return;
+  }
+
+  // Cross-origin GET (API reads): network-first, fall back to last-seen copy
+  // so a recently-viewed page (leaderboard, boxscore, player record) still
+  // renders offline — read-only, per DESIGN_SPEC §7.
+  event.respondWith(
+    fetch(request)
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
+        return res;
+      })
+      .catch(() => caches.match(request)),
+  );
+});

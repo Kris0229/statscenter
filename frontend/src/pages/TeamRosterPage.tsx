@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { useParams } from "react-router-dom";
-import { Eye } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
 
 import {
   addPlayer,
@@ -10,12 +9,12 @@ import {
   createPlayerAccount,
   createTeamCaptainAccount,
   downloadRosterTemplate,
-  fetchPlayerDetail,
   fetchTeam,
   fetchTeamPlayers,
   importRoster,
 } from "@/api/client";
 import type { ImportResult } from "@/api/types";
+import { useIsDesktopWidth } from "@/hooks/useIsDesktopWidth";
 import { useMe } from "@/hooks/useMe";
 import { PageHeader } from "@/components/PageHeader";
 import { FormField } from "@/components/FormField";
@@ -66,20 +65,16 @@ export function TeamRosterPage() {
     queryFn: () => fetchTeamPlayers(teamId),
   });
 
-  const isAdmin = meQuery.data?.role === "admin";
+  const isDesktop = useIsDesktopWidth();
+  // BUILD_SPEC §1.1/§5.2: roster administration exists only at desktop widths —
+  // gated in logic (not just CSS) so it never mounts at a mobile viewport.
+  const isAdmin = meQuery.data?.role === "admin" && isDesktop;
 
   function refreshPlayers() {
     queryClient.invalidateQueries({ queryKey: ["team", teamId, "players"] });
   }
   function refreshTeam() {
     queryClient.invalidateQueries({ queryKey: ["team", teamId] });
-  }
-
-  // --- national_id on-demand reveal ---
-  const [revealed, setRevealed] = useState<Record<number, string | null>>({});
-  async function handleReveal(playerId: number) {
-    const detail = await fetchPlayerDetail(playerId);
-    setRevealed((prev) => ({ ...prev, [playerId]: detail.national_id }));
   }
 
   // --- captain account ---
@@ -140,8 +135,6 @@ export function TeamRosterPage() {
   const [pNumber, setPNumber] = useState("");
   const [pPositions, setPPositions] = useState("");
   const [pTitle, setPTitle] = useState("member");
-  const [pBirthdate, setPBirthdate] = useState("");
-  const [pNationalId, setPNationalId] = useState("");
   const [pEmail, setPEmail] = useState("");
   const [pPhone, setPPhone] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
@@ -157,8 +150,6 @@ export function TeamRosterPage() {
         number: Number(pNumber),
         positions: pPositions || undefined,
         title: pTitle,
-        birthdate: pBirthdate || undefined,
-        national_id: pNationalId || undefined,
         email: pEmail || undefined,
         phone: pPhone || undefined,
       });
@@ -166,8 +157,6 @@ export function TeamRosterPage() {
       setPNumber("");
       setPPositions("");
       setPTitle("member");
-      setPBirthdate("");
-      setPNationalId("");
       setPEmail("");
       setPPhone("");
       refreshPlayers();
@@ -258,38 +247,26 @@ export function TeamRosterPage() {
                 <TableHead>姓名</TableHead>
                 <TableHead>職稱</TableHead>
                 <TableHead>守位</TableHead>
-                <TableHead>生日</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>電話</TableHead>
-                <TableHead>身分證字號</TableHead>
                 {isAdmin && <TableHead>帳號</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {playersQuery.data?.map((p) => (
                 <TableRow key={p.id}>
-                  <TableCell>{p.number}</TableCell>
-                  <TableCell>{p.name}</TableCell>
+                  <TableCell>
+                    <span className="jersey-badge">{p.number}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Link to={`/players/${p.id}`} className="font-medium hover:underline">
+                      {p.name}
+                    </Link>
+                  </TableCell>
                   <TableCell>{TITLE_LABELS[p.title] ?? p.title}</TableCell>
                   <TableCell>{p.positions ?? ""}</TableCell>
-                  <TableCell>{p.birthdate ?? ""}</TableCell>
                   <TableCell>{p.email ?? ""}</TableCell>
                   <TableCell>{p.phone ?? ""}</TableCell>
-                  <TableCell>
-                    {revealed[p.id] !== undefined ? (
-                      revealed[p.id] ?? "(未填)"
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleReveal(p.id)}
-                      >
-                        <Eye />
-                        顯示
-                      </Button>
-                    )}
-                  </TableCell>
                   {isAdmin && (
                     <TableCell>
                       {p.user_id ? (
@@ -313,7 +290,7 @@ export function TeamRosterPage() {
               ))}
               {playersQuery.data?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={isAdmin ? 9 : 8} className="text-center text-muted-foreground">
+                  <TableCell colSpan={isAdmin ? 7 : 6} className="text-center text-muted-foreground">
                     尚無球員。
                   </TableCell>
                 </TableRow>
@@ -359,21 +336,6 @@ export function TeamRosterPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                </FormField>
-                <FormField label="生日" htmlFor="p-birthdate">
-                  <Input
-                    id="p-birthdate"
-                    type="date"
-                    value={pBirthdate}
-                    onChange={(e) => setPBirthdate(e.target.value)}
-                  />
-                </FormField>
-                <FormField label="身分證字號" htmlFor="p-national-id">
-                  <Input
-                    id="p-national-id"
-                    value={pNationalId}
-                    onChange={(e) => setPNationalId(e.target.value)}
-                  />
                 </FormField>
                 <FormField label="Email" htmlFor="p-email">
                   <Input id="p-email" type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />

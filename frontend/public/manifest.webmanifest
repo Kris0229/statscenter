@@ -1,0 +1,25 @@
+{
+  "name": "棒壘聯盟成績管理系統",
+  "short_name": "棒壘聯盟",
+  "description": "棒壘聯盟成績管理系統 — 排行榜、球員紀錄、Boxscore 與戰報",
+  "start_url": "/games",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4efe2",
+  "theme_color": "#f4efe2",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

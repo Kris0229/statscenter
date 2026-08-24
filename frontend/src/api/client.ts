@@ -1,4 +1,5 @@
 import type {
+  BattingLeaderboardRow,
   BattingLine,
   Boxscore,
   Game,
@@ -7,10 +8,12 @@ import type {
   ImportResult,
   League,
   LeagueAdmin,
+  LeaderboardQuery,
   Media,
+  PitchingLeaderboardRow,
   PitchingLine,
   Player,
-  PlayerDetail,
+  PlayerStats,
   Report,
   ReportHighlights,
   Season,
@@ -354,8 +357,6 @@ export interface PlayerCreateInput {
   bats?: string;
   throws?: string;
   title?: string;
-  birthdate?: string;
-  national_id?: string;
   email?: string;
   phone?: string;
 }
@@ -367,8 +368,37 @@ export function addPlayer(teamId: number, input: PlayerCreateInput): Promise<Pla
   });
 }
 
-export function fetchPlayerDetail(playerId: number): Promise<PlayerDetail> {
-  return apiFetch<PlayerDetail>(`/players/${playerId}`);
+export function fetchPlayerDetail(playerId: number): Promise<Player> {
+  return apiFetch<Player>(`/players/${playerId}`);
+}
+
+export function fetchPlayerStats(playerId: number, seasonId?: number): Promise<PlayerStats> {
+  const qs = seasonId ? `?season_id=${seasonId}` : "";
+  return apiFetch<PlayerStats>(`/players/${playerId}/stats${qs}`);
+}
+
+function leaderboardQueryString(query: LeaderboardQuery): string {
+  const params = new URLSearchParams();
+  if (query.season_id != null) params.set("season_id", String(query.season_id));
+  if (query.team_id != null) params.set("team_id", String(query.team_id));
+  if (query.sort) params.set("sort", query.sort);
+  if (query.order) params.set("order", query.order);
+  if (query.qualified != null) params.set("qualified", String(query.qualified));
+  params.set("limit", String(query.limit ?? 50));
+  params.set("offset", String(query.offset ?? 0));
+  return params.toString();
+}
+
+export function fetchBattingLeaderboard(
+  query: LeaderboardQuery,
+): Promise<BattingLeaderboardRow[]> {
+  return apiFetch<BattingLeaderboardRow[]>(`/leaderboards/batting?${leaderboardQueryString(query)}`);
+}
+
+export function fetchPitchingLeaderboard(
+  query: LeaderboardQuery,
+): Promise<PitchingLeaderboardRow[]> {
+  return apiFetch<PitchingLeaderboardRow[]>(`/leaderboards/pitching?${leaderboardQueryString(query)}`);
 }
 
 export function downloadRosterTemplate(teamId: number): Promise<void> {

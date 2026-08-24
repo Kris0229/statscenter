@@ -98,14 +98,116 @@ export interface Player {
   throws: string | null;
   photo_url: string | null;
   title: "manager" | "coach" | "captain" | "member";
-  birthdate: string | null;
   email: string | null;
   phone: string | null;
   status: string;
 }
 
-export interface PlayerDetail extends Player {
-  national_id: string | null;
+export interface BattingLeaderboardRow {
+  rank: number;
+  player_id: number;
+  player_name: string;
+  team_id: number;
+  qualified: boolean;
+  g: number;
+  pa: number;
+  ab: number;
+  r: number;
+  h: number;
+  b2: number;
+  b3: number;
+  hr: number;
+  rbi: number;
+  bb: number;
+  hp: number;
+  sf: number;
+  sh: number;
+  so: number;
+  sb: number;
+  cs: number;
+  avg: number | null;
+  obp: number | null;
+  slg: number | null;
+  ops: number | null;
+}
+
+export interface PitchingLeaderboardRow {
+  rank: number;
+  player_id: number;
+  player_name: string;
+  team_id: number;
+  qualified: boolean;
+  g: number;
+  gs: number;
+  w: number;
+  l: number;
+  cg: number;
+  sho: number;
+  outs: number;
+  np: number;
+  bf: number;
+  ab: number;
+  h: number;
+  hr: number;
+  bb: number;
+  hp: number;
+  so: number;
+  r: number;
+  er: number;
+  era: number | null;
+  whip: number | null;
+  oppavg: number | null;
+}
+
+export interface LeaderboardQuery {
+  season_id?: number;
+  team_id?: number;
+  sort?: string;
+  order?: "asc" | "desc";
+  qualified?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface CareerStats {
+  batting: Record<string, unknown>;
+  pitching: Record<string, unknown>;
+}
+
+export interface SeasonStatLine {
+  season_id: number;
+  season_name: string;
+  season_year: number;
+  batting: Record<string, unknown> | null;
+  pitching: Record<string, unknown> | null;
+}
+
+export interface GamelogBattingLine {
+  ab: number;
+  h: number;
+  hr: number;
+  rbi: number;
+  bb: number;
+  so: number;
+  r: number;
+  [key: string]: unknown;
+}
+
+export interface GamelogEntry {
+  game_id: number;
+  game_date: string;
+  code: string | null;
+  season_id: number;
+  opponent_team_id: number;
+  is_home: boolean;
+  batting: GamelogBattingLine | null;
+  pitching: Record<string, unknown>[] | null;
+}
+
+export interface PlayerStats {
+  career: CareerStats;
+  per_season: SeasonStatLine[];
+  gamelog: GamelogEntry[];
 }
 
 export interface League {

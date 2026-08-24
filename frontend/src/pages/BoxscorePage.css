@@ -7,17 +7,24 @@
 
 .boxscore-table th,
 .boxscore-table td {
-  border: 1px solid #ccc;
+  border: 1px solid var(--line);
   padding: 0.3rem 0.5rem;
   text-align: center;
 }
 
+.boxscore-table td {
+  font-family: var(--font-stat);
+  font-variant-numeric: tabular-nums;
+}
+
 .boxscore-table th {
-  background: #f4f4f4;
+  background: var(--card-2);
+  font-family: var(--font-sans);
 }
 
 .boxscore-table td.name-cell {
   text-align: left;
+  font-family: var(--font-sans);
 }
 
 .boxscore-notes {
@@ -29,6 +36,7 @@
 .boxscore-team-heading {
   margin-top: 2rem;
   margin-bottom: 0.5rem;
+  font-family: var(--font-condensed);
 }
 
 @media print {
@@ -37,8 +45,16 @@
   }
   body {
     padding: 0;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
   .boxscore-table {
     font-size: 11pt;
+  }
+  .boxscore-table th,
+  .boxscore-table td {
+    border-color: #000000 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 }

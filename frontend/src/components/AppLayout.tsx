@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/auth/AuthContext";
 import { useMe } from "@/hooks/useMe";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -25,8 +26,8 @@ function navLinkClassName({ isActive }: { isActive: boolean }) {
   return cn(
     "border-b-2 px-1 py-1 text-sm font-medium transition-colors",
     isActive
-      ? "border-brand text-white"
-      : "border-transparent text-white/70 hover:text-white",
+      ? "border-amber text-amber"
+      : "border-transparent text-stage-text/70 hover:text-stage-text",
   );
 }
 
@@ -48,15 +49,19 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="no-print sticky top-0 z-40 flex items-center justify-between gap-4 bg-primary px-6 py-3 text-primary-foreground shadow-sm">
+      <OfflineBanner />
+      <header className="no-print sticky top-0 z-40 flex items-center justify-between gap-4 bg-stage px-6 py-3 text-stage-text shadow-sm">
         <nav className="flex items-center gap-6">
-          <Link to="/games" className="text-lg font-bold tracking-tight text-white">
+          <Link to="/games" className="font-condensed text-lg font-bold tracking-tight text-stage-text">
             棒壘聯盟成績管理系統
           </Link>
           {isAuthenticated && role && role !== "super_admin" && (
             <div className="flex items-center gap-5">
               <NavLink to="/games" className={navLinkClassName}>
                 比賽
+              </NavLink>
+              <NavLink to="/leaderboards" className={navLinkClassName}>
+                排行榜
               </NavLink>
               <NavLink to="/teams" className={navLinkClassName}>
                 球隊
@@ -74,9 +79,9 @@ export function AppLayout() {
         </nav>
         {isAuthenticated && (
           <DropdownMenu>
-            <DropdownMenuTrigger className="rounded-full outline-none ring-offset-primary focus-visible:ring-2 focus-visible:ring-white/50">
+            <DropdownMenuTrigger className="rounded-full outline-none ring-offset-stage focus-visible:ring-2 focus-visible:ring-amber/60">
               <Avatar>
-                <AvatarFallback className="bg-white/15 text-white">
+                <AvatarFallback className="bg-amber/20 text-amber">
                   {meQuery.data ? initials(meQuery.data.display_name) : "…"}
                 </AvatarFallback>
               </Avatar>
