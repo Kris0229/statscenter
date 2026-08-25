@@ -1,8 +1,8 @@
-"""Player stats: career aggregate, per-season breakdown, and game log (§6.4)."""
+"""Player stats: career aggregate, per-season breakdown, and game log (§6.5)."""
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.models import BattingLine, Game, PitchingLine, Player, Season
+from app.models import BattingLine, Game, GameLineup, PitchingLine, Player, Season, SeasonRoster
 from app.models.materialized_views import mv_batting_season, mv_pitching_season
 from app.services import stats
 
@@ -45,7 +45,7 @@ def _add_pitching_rates(row: dict, innings_per_game: int) -> dict:
 def build_career_stats(db: Session, player: Player) -> dict:
     b = (
         db.query(
-            func.count(func.distinct(BattingLine.game_id)).label("g"),
+            func.count(func.distinct(GameLineup.game_id)).label("g"),
             func.coalesce(func.sum(BattingLine.pa), 0).label("pa"),
             func.coalesce(func.sum(BattingLine.ab), 0).label("ab"),
             func.coalesce(func.sum(BattingLine.r), 0).label("r"),
@@ -62,8 +62,11 @@ def build_career_stats(db: Session, player: Player) -> dict:
             func.coalesce(func.sum(BattingLine.sb), 0).label("sb"),
             func.coalesce(func.sum(BattingLine.cs), 0).label("cs"),
         )
-        .join(Game, Game.id == BattingLine.game_id)
-        .filter(BattingLine.player_id == player.id, Game.status == "final")
+        .select_from(BattingLine)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .join(Game, Game.id == GameLineup.game_id)
+        .filter(SeasonRoster.player_id == player.id, Game.status == "final")
         .one()
     )
     batting = _add_batting_rates(dict(b._mapping))
@@ -72,9 +75,9 @@ def build_career_stats(db: Session, player: Player) -> dict:
         db.query(
             func.count(func.distinct(PitchingLine.game_id)).label("g"),
             func.coalesce(func.sum(case((PitchingLine.gs.is_(True), 1), else_=0)), 0).label("gs"),
-            func.coalesce(func.sum(case((PitchingLine.decision == "W", 1), else_=0)), 0).label("w"),
-            func.coalesce(func.sum(case((PitchingLine.decision == "L", 1), else_=0)), 0).label("l"),
-            func.coalesce(func.sum(case((PitchingLine.decision == "SV", 1), else_=0)), 0).label("sv"),
+            func.coalesce(func.sum(case((PitchingLine.is_win.is_(True), 1), else_=0)), 0).label("w"),
+            func.coalesce(func.sum(case((PitchingLine.is_loss.is_(True), 1), else_=0)), 0).label("l"),
+            func.coalesce(func.sum(case((PitchingLine.is_save.is_(True), 1), else_=0)), 0).label("sv"),
             func.coalesce(func.sum(case((PitchingLine.cg.is_(True), 1), else_=0)), 0).label("cg"),
             func.coalesce(func.sum(case((PitchingLine.sho.is_(True), 1), else_=0)), 0).label("sho"),
             func.coalesce(func.sum(PitchingLine.outs), 0).label("outs"),
@@ -89,8 +92,9 @@ def build_career_stats(db: Session, player: Player) -> dict:
             func.coalesce(func.sum(PitchingLine.r), 0).label("r"),
             func.coalesce(func.sum(PitchingLine.er), 0).label("er"),
         )
+        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
         .join(Game, Game.id == PitchingLine.game_id)
-        .filter(PitchingLine.player_id == player.id, Game.status == "final")
+        .filter(SeasonRoster.player_id == player.id, Game.status == "final")
         .one()
     )
     innings_per_game = _resolve_innings_per_game(db, player.league_id)
@@ -134,21 +138,30 @@ def build_per_season_stats(db: Session, player: Player) -> list[dict]:
 
 
 _BATTING_LINE_FIELDS = [
-    "pa", "ab", "sh", "sf", "bb", "hp", "io", "tie", "r", "h", "b2", "b3", "hr", "rbi",
-    "so", "sb", "cs", "gidp", "e",
+    "pa", "ab", "sh", "sf", "bb", "hp", "r", "h", "b2", "b3", "hr", "rbi", "so", "sb", "cs", "gidp", "e",
 ]
 _PITCHING_LINE_FIELDS = [
-    "seq", "decision", "outs", "np", "bf", "ab", "h", "hr", "bb", "hp", "so", "r", "er",
-    "wp", "gs", "cg", "sho", "sv", "svo",
+    "seq", "outs", "np", "bf", "ab", "h", "hr", "bb", "hp", "so", "r", "er", "wp",
+    "gs", "cg", "sho", "is_win", "is_loss", "is_save", "is_hold", "is_blown_save", "is_save_opportunity",
 ]
 
 
 def build_gamelog(db: Session, player: Player, season_id: int | None) -> list[dict]:
-    batting_by_game = {
-        bl.game_id: bl for bl in db.query(BattingLine).filter(BattingLine.player_id == player.id)
-    }
+    batting_by_game: dict[int, tuple[BattingLine, int]] = {}
+    for bl, lineup in (
+        db.query(BattingLine, GameLineup)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .filter(SeasonRoster.player_id == player.id)
+    ):
+        batting_by_game[lineup.game_id] = (bl, lineup.team_id)
+
     pitching_by_game: dict[int, list[PitchingLine]] = {}
-    for pl in db.query(PitchingLine).filter(PitchingLine.player_id == player.id):
+    for pl in (
+        db.query(PitchingLine)
+        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .filter(SeasonRoster.player_id == player.id)
+    ):
         pitching_by_game.setdefault(pl.game_id, []).append(pl)
 
     relevant_game_ids = set(batting_by_game) | set(pitching_by_game)
@@ -167,12 +180,17 @@ def build_gamelog(db: Session, player: Player, season_id: int | None) -> list[di
 
     entries = []
     for game in games:
-        is_home = game.home_team_id == player.team_id
+        batting_entry = batting_by_game.get(game.id)
+        team_id = (
+            batting_entry[1] if batting_entry is not None
+            else (pitching_by_game[game.id][0].team_id if game.id in pitching_by_game else None)
+        )
+        is_home = game.home_team_id == team_id
         opponent_team_id = game.away_team_id if is_home else game.home_team_id
 
-        bl = batting_by_game.get(game.id)
         batting = None
-        if bl is not None:
+        if batting_entry is not None:
+            bl = batting_entry[0]
             batting = _add_batting_rates({f: getattr(bl, f) for f in _BATTING_LINE_FIELDS})
 
         pitching = None

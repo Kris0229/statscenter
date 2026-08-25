@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password
 from app.db.session import get_db as get_db_dependency
 from app.main import app as fastapi_app
-from app.models import League, User
+from app.models import BattingLine, GameLineup, League, PitchingLine, Player, SeasonRoster, User
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -116,3 +116,81 @@ def make_user(
 def auth_headers(user: User) -> dict[str, str]:
     token = create_access_token(user_id=user.id, role=user.role, league_id=user.league_id)
     return {"Authorization": f"Bearer {token}"}
+
+
+# --- game-data factories (season_rosters -> game_lineups -> batting/pitching_lines) ---
+# Tests that need "player X batted/pitched Y in this game" build it through
+# these rather than constructing BattingLine/PitchingLine directly, since
+# those now key off game_lineups/season_rosters, not player_id (see
+# app/models/game.py, app/services/roster_snapshot.py).
+
+def make_season_roster(db_session, *, league_id: int, season, team, player: Player) -> SeasonRoster:
+    """Get-or-create, mirroring app.services.roster_snapshot's real semantics
+    — a player who appears in two games in the same season shares one row."""
+    existing = (
+        db_session.query(SeasonRoster)
+        .filter(
+            SeasonRoster.season_id == season.id,
+            SeasonRoster.team_id == team.id,
+            SeasonRoster.player_id == player.id,
+        )
+        .one_or_none()
+    )
+    if existing is not None:
+        return existing
+    roster = SeasonRoster(
+        league_id=league_id, season_id=season.id, team_id=team.id, player_id=player.id,
+        number=player.number, positions=player.positions,
+    )
+    db_session.add(roster)
+    db_session.flush()
+    return roster
+
+
+def make_lineup(
+    db_session, *, game, team, roster: SeasonRoster,
+    bat_order: int = 1, sub_index: int = 0, is_pinch: bool = False, pos: str | None = None,
+) -> GameLineup:
+    lineup = GameLineup(
+        league_id=game.league_id, game_id=game.id, team_id=team.id, roster_id=roster.id,
+        bat_order=bat_order, sub_index=sub_index, is_pinch=is_pinch,
+        number_snapshot=roster.number, pos=pos,
+    )
+    db_session.add(lineup)
+    db_session.flush()
+    return lineup
+
+
+def make_batting_line(db_session, *, lineup: GameLineup, **stats) -> BattingLine:
+    line = BattingLine(league_id=lineup.league_id, lineup_id=lineup.id, **stats)
+    db_session.add(line)
+    db_session.flush()
+    return line
+
+
+def make_pitching_line(
+    db_session, *, game, team, roster: SeasonRoster, seq: int = 1, **stats,
+) -> PitchingLine:
+    line = PitchingLine(
+        league_id=game.league_id, game_id=game.id, team_id=team.id, roster_id=roster.id,
+        seq=seq, **stats,
+    )
+    db_session.add(line)
+    db_session.flush()
+    return line
+
+
+def make_batting_stat_line(
+    db_session, *, game, season, team, player: Player, bat_order: int = 1, sub_index: int = 0,
+    pos: str | None = None, **stats,
+) -> BattingLine:
+    """One-call convenience: season_roster + lineup + batting_line for a
+    single player's line in `game`."""
+    roster = make_season_roster(
+        db_session, league_id=game.league_id, season=season, team=team, player=player,
+    )
+    lineup = make_lineup(
+        db_session, game=game, team=team, roster=roster,
+        bat_order=bat_order, sub_index=sub_index, pos=pos,
+    )
+    return make_batting_line(db_session, lineup=lineup, **stats)

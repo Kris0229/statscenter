@@ -1,11 +1,9 @@
 from tests.conftest import auth_headers, make_user
 from tests.rtba_sample import build_rtba_game
-from tests.test_score_entry import _enter_full_game
 
 
 def test_report_highlights_match_rtba_fixture(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Report")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Report")
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -25,8 +23,7 @@ def test_report_highlights_match_rtba_fixture(client, db_session) -> None:
 
 
 def test_power_and_user_cannot_get_highlights_or_create_report(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "HighlightsPerm")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "HighlightsPerm")
     game_id = fixture["game"].id
     league = fixture["league"]
     power = make_user(db_session, email="power@hl-perm.test", role="power", league_id=league.id)
@@ -41,8 +38,7 @@ def test_power_and_user_cannot_get_highlights_or_create_report(client, db_sessio
 
 
 def test_create_report_autofills_title_and_content(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Autofill")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Autofill")
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -55,8 +51,7 @@ def test_create_report_autofills_title_and_content(client, db_session) -> None:
 
 
 def test_create_report_honors_explicit_title_override(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Override")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Override")
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -71,8 +66,7 @@ def test_create_report_honors_explicit_title_override(client, db_session) -> Non
 
 
 def test_power_and_user_cannot_publish_reports(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Publish")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Publish")
     game_id = fixture["game"].id
     admin = fixture["admin"]
     league = fixture["league"]
@@ -88,8 +82,7 @@ def test_power_and_user_cannot_publish_reports(client, db_session) -> None:
 
 
 def test_draft_report_hidden_until_published(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Visibility")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Visibility")
     game_id = fixture["game"].id
     admin = fixture["admin"]
     league = fixture["league"]
@@ -112,9 +105,8 @@ def test_draft_report_hidden_until_published(client, db_session) -> None:
 
 
 def test_report_cross_tenant_is_404(client, db_session) -> None:
-    fixture_a = build_rtba_game(db_session, "TenA")
-    fixture_b = build_rtba_game(db_session, "TenB")
-    _enter_full_game(client, fixture_b)
+    fixture_a = build_rtba_game(client, db_session, "TenA")
+    fixture_b = build_rtba_game(client, db_session, "TenB")
 
     create = client.post(
         "/api/v1/reports", json={"game_id": fixture_b["game"].id},

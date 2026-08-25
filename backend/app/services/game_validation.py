@@ -1,20 +1,21 @@
-"""Finalize-time validation checks (BUILD_SPEC §4.1).
+"""Finalize-time validation checks (BUILD_SPEC §4.4).
 
-Per-line rules (`pa` breakdown, `h >= b2+b3+hr`, `er <= r`) are already
-enforced by DB CHECK constraints at insert time (§3); they're re-verified
-here too, defense-in-depth, so /validate can surface them even if a row
-somehow got in through another path.
+Per-line rules (`h >= b2+b3+hr`, `er <= r`, non-negativity) are already
+enforced by DB CHECK constraints at insert time (§3); this module is
+specifically the four cross-team checks plus the advisory error check.
 
-Each check is {name, ok, detail, blocking}. Only `blocking` checks decide
-whether /finalize is allowed to proceed — the outs-approximation and RTBA
-LOB/PO cross-check are informational only, per §4.1's explicit "warn, not
-block" for walk-off/mercy-shortened games.
+None of these block finalize outright — a failing check sets
+`needs_confirmation=true` on the first /finalize call; a second call with
+the same `data_version` and `force=true` finalizes anyway (§4.4). The
+advisory error check is the one exception: a league that only tracks
+team-level errors leaves every player's `e` at 0, which trivially satisfies
+"sum equals team total (0)" and never itself trips `needs_confirmation`.
 """
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.models import BattingLine, Game, Player, PitchingLine, Season
+from app.models import BattingLine, Game, GameInning, GameLineup, GameTeamTotals, PitchingLine
 
 
 @dataclass
@@ -22,14 +23,13 @@ class CheckResult:
     name: str
     ok: bool
     detail: str
-    blocking: bool = True
 
 
 def _batting_lines_for_team(db: Session, game_id: int, team_id: int) -> list[BattingLine]:
     return (
         db.query(BattingLine)
-        .join(Player, Player.id == BattingLine.player_id)
-        .filter(BattingLine.game_id == game_id, Player.team_id == team_id)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .filter(GameLineup.game_id == game_id, GameLineup.team_id == team_id)
         .all()
     )
 
@@ -37,145 +37,126 @@ def _batting_lines_for_team(db: Session, game_id: int, team_id: int) -> list[Bat
 def _pitching_lines_for_team(db: Session, game_id: int, team_id: int) -> list[PitchingLine]:
     return (
         db.query(PitchingLine)
-        .join(Player, Player.id == PitchingLine.player_id)
-        .filter(PitchingLine.game_id == game_id, Player.team_id == team_id)
+        .filter(PitchingLine.game_id == game_id, PitchingLine.team_id == team_id)
         .all()
     )
 
 
-def _check_batting_pa_breakdown(lines: list[BattingLine]) -> CheckResult:
-    bad = [
-        bl.player_id for bl in lines
-        if bl.pa != bl.ab + bl.sh + bl.sf + bl.bb + bl.hp + bl.io + bl.tie
-    ]
-    return CheckResult(
-        "batting_pa_breakdown", ok=not bad,
-        detail="ok" if not bad else f"pa breakdown mismatch for player_id(s): {bad}",
-    )
-
-
-def _check_batting_hits_consistency(lines: list[BattingLine]) -> CheckResult:
-    bad = [bl.player_id for bl in lines if bl.h < bl.b2 + bl.b3 + bl.hr]
-    return CheckResult(
-        "batting_hits_consistency", ok=not bad,
-        detail="ok" if not bad else f"h < 2b+3b+hr for player_id(s): {bad}",
-    )
-
-
-def _check_pitching_er_le_r(lines: list[PitchingLine]) -> CheckResult:
-    bad = [pl.player_id for pl in lines if pl.er > pl.r]
-    return CheckResult(
-        "pitching_er_le_r", ok=not bad,
-        detail="ok" if not bad else f"er > r for player_id(s): {bad}",
-    )
-
-
-def _check_runs_match_line_score(
-    game: Game, home_batting: list[BattingLine], away_batting: list[BattingLine],
+def _check_hits(
+    home_batting: list[BattingLine], away_batting: list[BattingLine],
+    home_pitching: list[PitchingLine], away_pitching: list[PitchingLine],
 ) -> CheckResult:
-    line_score = game.line_score or {}
-    home_ls = line_score.get("home")
-    away_ls = line_score.get("away")
-    if home_ls is None or away_ls is None:
-        return CheckResult("runs_match_line_score", ok=False, detail="line_score missing home/away innings")
+    home_h, away_h = sum(bl.h for bl in home_batting), sum(bl.h for bl in away_batting)
+    away_pitch_h, home_pitch_h = sum(pl.h for pl in away_pitching), sum(pl.h for pl in home_pitching)
+    ok = home_h == away_pitch_h and away_h == home_pitch_h
+    detail = (
+        "ok" if ok else
+        f"home batting H={home_h} vs away pitching H={away_pitch_h}; "
+        f"away batting H={away_h} vs home pitching H={home_pitch_h}"
+    )
+    return CheckResult("batting_h_vs_opponent_pitching_h", ok, detail)
 
+
+def _check_runs(
+    db: Session, game: Game,
+    home_batting: list[BattingLine], away_batting: list[BattingLine],
+    home_pitching: list[PitchingLine], away_pitching: list[PitchingLine],
+) -> CheckResult:
     home_r, away_r = sum(bl.r for bl in home_batting), sum(bl.r for bl in away_batting)
-    home_ls_total, away_ls_total = sum(home_ls), sum(away_ls)
-    ok = home_r == home_ls_total and away_r == away_ls_total
+    away_pitch_r, home_pitch_r = sum(pl.r for pl in away_pitching), sum(pl.r for pl in home_pitching)
+
+    innings = db.query(GameInning).filter(GameInning.game_id == game.id).all()
+    home_innings_total = sum(i.home_runs or 0 for i in innings)
+    away_innings_total = sum(i.away_runs for i in innings)
+
+    ok = (
+        home_r == away_pitch_r == home_innings_total
+        and away_r == home_pitch_r == away_innings_total
+    )
     detail = (
         "ok" if ok else
-        f"home batting r={home_r} vs line_score={home_ls_total}; "
-        f"away batting r={away_r} vs line_score={away_ls_total}"
+        f"home: batting R={home_r}, opponent pitching R={away_pitch_r}, innings total={home_innings_total}; "
+        f"away: batting R={away_r}, opponent pitching R={home_pitch_r}, innings total={away_innings_total}"
     )
-    return CheckResult("runs_match_line_score", ok=ok, detail=detail)
+    return CheckResult("batting_r_vs_opponent_pitching_r_and_innings", ok, detail)
 
 
-def _check_pitching_runs_cross(
+def _check_so(
     home_batting: list[BattingLine], away_batting: list[BattingLine],
     home_pitching: list[PitchingLine], away_pitching: list[PitchingLine],
 ) -> CheckResult:
-    home_batting_r = sum(bl.r for bl in home_batting)
-    away_batting_r = sum(bl.r for bl in away_batting)
-    away_pitching_r = sum(pl.r for pl in away_pitching)  # away pitchers face home batters
-    home_pitching_r = sum(pl.r for pl in home_pitching)  # home pitchers face away batters
-
-    ok = away_pitching_r == home_batting_r and home_pitching_r == away_batting_r
+    home_so, away_so = sum(bl.so for bl in home_batting), sum(bl.so for bl in away_batting)
+    away_pitch_so, home_pitch_so = sum(pl.so for pl in away_pitching), sum(pl.so for pl in home_pitching)
+    ok = home_so == away_pitch_so and away_so == home_pitch_so
     detail = (
         "ok" if ok else
-        f"away pitching r={away_pitching_r} vs home batting r={home_batting_r}; "
-        f"home pitching r={home_pitching_r} vs away batting r={away_batting_r}"
+        f"home batting SO={home_so} vs away pitching SO={away_pitch_so}; "
+        f"away batting SO={away_so} vs home pitching SO={home_pitch_so}"
     )
-    return CheckResult("pitching_runs_cross_check", ok=ok, detail=detail)
+    return CheckResult("batting_so_vs_opponent_pitching_so", ok, detail)
 
 
-def _check_outs_approx_game_outs(
-    season: Season | None, home_pitching: list[PitchingLine], away_pitching: list[PitchingLine],
-) -> CheckResult:
-    total_outs = sum(pl.outs for pl in home_pitching) + sum(pl.outs for pl in away_pitching)
-    innings = season.innings_per_game if season is not None else 7
-    expected = innings * 3 * 2
-    ok = total_outs == expected
-    detail = (
-        "ok" if ok else
-        f"total pitching outs={total_outs} vs expected={expected} "
-        "(short innings from a walk-off/mercy rule are fine — this is a warning, not a blocker)"
-    )
-    return CheckResult("outs_approx_game_outs", ok=ok, detail=detail, blocking=False)
-
-
-def _check_rtba_lob_po_cross(
-    game: Game,
+def _check_bb_hp(
     home_batting: list[BattingLine], away_batting: list[BattingLine],
     home_pitching: list[PitchingLine], away_pitching: list[PitchingLine],
+) -> CheckResult:
+    home_bbhp = sum(bl.bb + bl.hp for bl in home_batting)
+    away_bbhp = sum(bl.bb + bl.hp for bl in away_batting)
+    away_pitch_bbhp = sum(pl.bb + pl.hp for pl in away_pitching)
+    home_pitch_bbhp = sum(pl.bb + pl.hp for pl in home_pitching)
+    ok = home_bbhp == away_pitch_bbhp and away_bbhp == home_pitch_bbhp
+    detail = (
+        "ok" if ok else
+        f"home batting BB+HP={home_bbhp} vs away pitching BB+HP={away_pitch_bbhp}; "
+        f"away batting BB+HP={away_bbhp} vs home pitching BB+HP={home_pitch_bbhp}"
+    )
+    return CheckResult("batting_bbhp_vs_opponent_pitching_bbhp", ok, detail)
+
+
+def _check_errors_advisory(
+    db: Session, game: Game,
+    home_batting: list[BattingLine], away_batting: list[BattingLine],
 ) -> CheckResult | None:
-    """Σr + LOB + PO == Σpa per team (§4.1). PO derives from the opposing
-    pitchers' outs; LOB is an optional manual input carried in `line_score`
-    (home_lob/away_lob), mirroring how home_e/away_e already live there.
-    Skipped entirely if LOB wasn't provided — there's nothing to check.
+    """§4.4: "If a league only tracks team-level errors, per-player E may be
+    left 0 and this check is skipped rather than warned" — so an all-zero
+    per-player E is treated as "not entered", not as a real mismatch, even
+    when the team total is nonzero.
     """
-    line_score = game.line_score or {}
-    home_lob, away_lob = line_score.get("home_lob"), line_score.get("away_lob")
-    if home_lob is None or away_lob is None:
+    home_player_e = sum(bl.e for bl in home_batting)
+    away_player_e = sum(bl.e for bl in away_batting)
+    if home_player_e == 0 and away_player_e == 0:
         return None
 
-    home_r, away_r = sum(bl.r for bl in home_batting), sum(bl.r for bl in away_batting)
-    home_pa, away_pa = sum(bl.pa for bl in home_batting), sum(bl.pa for bl in away_batting)
-    home_po = sum(pl.outs for pl in away_pitching)  # outs recorded against home's batters
-    away_po = sum(pl.outs for pl in home_pitching)
+    totals = {t.team_id: t for t in db.query(GameTeamTotals).filter(GameTeamTotals.game_id == game.id)}
+    home_team_e = totals[game.home_team_id].errors if game.home_team_id in totals else 0
+    away_team_e = totals[game.away_team_id].errors if game.away_team_id in totals else 0
 
-    home_ok = (home_r + home_lob + home_po) == home_pa
-    away_ok = (away_r + away_lob + away_po) == away_pa
-    ok = home_ok and away_ok
+    ok = home_player_e == home_team_e and away_player_e == away_team_e
     detail = (
         "ok" if ok else
-        f"home: r({home_r})+lob({home_lob})+po({home_po}) vs pa({home_pa}); "
-        f"away: r({away_r})+lob({away_lob})+po({away_po}) vs pa({away_pa})"
+        f"home: per-player E sum={home_player_e} vs team E={home_team_e}; "
+        f"away: per-player E sum={away_player_e} vs team E={away_team_e}"
     )
-    return CheckResult("rtba_lob_po_cross_check", ok=ok, detail=detail, blocking=False)
+    return CheckResult("per_player_errors_vs_team_errors", ok, detail)
 
 
 def run_validation_checks(db: Session, game: Game) -> list[CheckResult]:
-    season = db.get(Season, game.season_id)
     home_batting = _batting_lines_for_team(db, game.id, game.home_team_id)
     away_batting = _batting_lines_for_team(db, game.id, game.away_team_id)
     home_pitching = _pitching_lines_for_team(db, game.id, game.home_team_id)
     away_pitching = _pitching_lines_for_team(db, game.id, game.away_team_id)
 
     checks = [
-        _check_batting_pa_breakdown(home_batting + away_batting),
-        _check_batting_hits_consistency(home_batting + away_batting),
-        _check_pitching_er_le_r(home_pitching + away_pitching),
-        _check_runs_match_line_score(game, home_batting, away_batting),
-        _check_pitching_runs_cross(home_batting, away_batting, home_pitching, away_pitching),
-        _check_outs_approx_game_outs(season, home_pitching, away_pitching),
+        _check_hits(home_batting, away_batting, home_pitching, away_pitching),
+        _check_runs(db, game, home_batting, away_batting, home_pitching, away_pitching),
+        _check_so(home_batting, away_batting, home_pitching, away_pitching),
+        _check_bb_hp(home_batting, away_batting, home_pitching, away_pitching),
     ]
-    lob_po_check = _check_rtba_lob_po_cross(
-        game, home_batting, away_batting, home_pitching, away_pitching,
-    )
-    if lob_po_check is not None:
-        checks.append(lob_po_check)
+    errors_check = _check_errors_advisory(db, game, home_batting, away_batting)
+    if errors_check is not None:
+        checks.append(errors_check)
     return checks
 
 
 def overall_ok(checks: list[CheckResult]) -> bool:
-    return all(c.ok for c in checks if c.blocking)
+    return all(c.ok for c in checks)

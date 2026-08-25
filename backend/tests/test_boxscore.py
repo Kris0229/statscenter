@@ -1,44 +1,15 @@
 from datetime import date
 
-from app.models import BattingLine, Game, Player, Season, Team
-from tests.conftest import auth_headers, make_league, make_user
-from tests.rtba_sample import build_rtba_game
-
-
-def _enter_and_finalize(client, fixture) -> None:
-    admin = fixture["admin"]
-    game_id = fixture["game"].id
-    for team_key, payload_key in (
-        ("home_team", "home_batting_payload"), ("away_team", "away_batting_payload"),
-    ):
-        resp = client.put(
-            f"/api/v1/games/{game_id}/batting",
-            json={"team_id": fixture[team_key].id, "lines": fixture[payload_key]},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 200, resp.text
-    for team_key, payload_key in (
-        ("home_team", "home_pitching_payload"), ("away_team", "away_pitching_payload"),
-    ):
-        resp = client.put(
-            f"/api/v1/games/{game_id}/pitching",
-            json={"team_id": fixture[team_key].id, "lines": fixture[payload_key]},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 200, resp.text
-    resp = client.patch(
-        f"/api/v1/games/{game_id}", json={"line_score": fixture["line_score"]}, headers=auth_headers(admin),
-    )
-    assert resp.status_code == 200, resp.text
-    resp = client.post(f"/api/v1/games/{game_id}/finalize", headers=auth_headers(admin))
-    assert resp.status_code == 200, resp.text
+from app.models import Game, Player, Season, Team
+from tests.conftest import auth_headers, make_batting_stat_line, make_league, make_user
+from tests.rtba_sample import build_rtba_game, finalize_rtba_game
 
 
 def test_rtba_boxscore_totals_match_line_score_and_win_goes_to_away_pitcher(
     client, db_session,
 ) -> None:
-    fixture = build_rtba_game(db_session, "Box")
-    _enter_and_finalize(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Box")
+    finalize_rtba_game(client, fixture)
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -94,20 +65,15 @@ def test_boxscore_batting_avg_is_running_as_of_that_game(client, db_session) -> 
     g1 = Game(
         league_id=league.id, season_id=season.id, game_date=date(2026, 4, 1),
         home_team_id=home.id, away_team_id=away.id, status="final",
-        line_score={"home": [1], "away": [0], "home_e": 0, "away_e": 0},
     )
     g2 = Game(
         league_id=league.id, season_id=season.id, game_date=date(2026, 4, 2),
         home_team_id=home.id, away_team_id=away.id, status="final",
-        line_score={"home": [0], "away": [0], "home_e": 0, "away_e": 0},
     )
     db_session.add_all([g1, g2])
     db_session.flush()
-    db_session.add_all([
-        BattingLine(game_id=g1.id, player_id=batter.id, pa=4, ab=4, h=4, r=1),  # 1.000 through g1
-        BattingLine(game_id=g2.id, player_id=batter.id, pa=4, ab=4, h=0, r=0),  # .500 through g2
-    ])
-    db_session.flush()
+    make_batting_stat_line(db_session, game=g1, season=season, team=home, player=batter, ab=4, h=4, r=1)  # 1.000 through g1
+    make_batting_stat_line(db_session, game=g2, season=season, team=home, player=batter, ab=4, h=0, r=0)  # .500 through g2
 
     resp1 = client.get(f"/api/v1/games/{g1.id}/boxscore", headers=auth_headers(admin))
     resp2 = client.get(f"/api/v1/games/{g2.id}/boxscore", headers=auth_headers(admin))
@@ -119,8 +85,8 @@ def test_boxscore_batting_avg_is_running_as_of_that_game(client, db_session) -> 
 
 
 def test_boxscore_cross_tenant_is_404(client, db_session) -> None:
-    fixture_a = build_rtba_game(db_session, "BoxA")
-    fixture_b = build_rtba_game(db_session, "BoxB")
+    fixture_a = build_rtba_game(client, db_session, "BoxA")
+    fixture_b = build_rtba_game(client, db_session, "BoxB")
 
     resp = client.get(
         f"/api/v1/games/{fixture_b['game'].id}/boxscore", headers=auth_headers(fixture_a["admin"]),
@@ -129,8 +95,8 @@ def test_boxscore_cross_tenant_is_404(client, db_session) -> None:
 
 
 def test_boxscore_accessible_to_power_and_user_roles(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "BoxRoles")
-    _enter_and_finalize(client, fixture)
+    fixture = build_rtba_game(client, db_session, "BoxRoles")
+    finalize_rtba_game(client, fixture)
     league = fixture["league"]
     power = make_user(db_session, email="power@boxroles.test", role="power", league_id=league.id)
     user = make_user(db_session, email="user@boxroles.test", role="user", league_id=league.id)

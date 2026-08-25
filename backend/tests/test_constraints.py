@@ -2,9 +2,10 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.models import BattingLine, Game, League, Player, Season, Team, User
+from tests.conftest import make_lineup, make_season_roster
 
 
-def _make_game_and_player(db_session) -> tuple[Game, Player]:
+def _make_game_and_lineup(db_session):
     league = League(name="Test League", slug="test-league")
     db_session.add(league)
     db_session.flush()
@@ -25,32 +26,30 @@ def _make_game_and_player(db_session) -> tuple[Game, Player]:
     )
     db_session.add(game)
     db_session.flush()
-    return game, player
+
+    roster = make_season_roster(db_session, league_id=league.id, season=season, team=home, player=player)
+    lineup = make_lineup(db_session, game=game, team=home, roster=roster)
+    return game, lineup
 
 
-def test_batting_line_pa_breakdown_check_rejects_mismatch(db_session) -> None:
-    game, player = _make_game_and_player(db_session)
+def test_batting_line_pa_is_generated_from_breakdown(db_session) -> None:
+    _game, lineup = _make_game_and_lineup(db_session)
 
-    bad_line = BattingLine(
-        game_id=game.id, player_id=player.id,
-        pa=4, ab=3, sh=0, sf=0, bb=0, hp=0, io=0, tie=0,  # pa != sum(3)
-    )
+    line = BattingLine(league_id=lineup.league_id, lineup_id=lineup.id, ab=3, bb=1, h=1)
+    db_session.add(line)
+    db_session.flush()
+    db_session.refresh(line)
+    assert line.pa == 4  # ab + bb + hp + sh + sf, computed by the DB
+
+
+def test_batting_line_hits_consistency_check_rejects_bad_data(db_session) -> None:
+    _game, lineup = _make_game_and_lineup(db_session)
+
+    bad_line = BattingLine(league_id=lineup.league_id, lineup_id=lineup.id, ab=3, h=1, hr=2)  # h < hr
     db_session.add(bad_line)
     with pytest.raises(IntegrityError):
         db_session.flush()
     db_session.rollback()
-
-
-def test_batting_line_pa_breakdown_check_accepts_matching(db_session) -> None:
-    game, player = _make_game_and_player(db_session)
-
-    good_line = BattingLine(
-        game_id=game.id, player_id=player.id,
-        pa=4, ab=3, sh=0, sf=0, bb=1, hp=0, io=0, tie=0,
-        h=1,
-    )
-    db_session.add(good_line)
-    db_session.flush()  # should not raise
 
 
 def test_non_super_admin_user_requires_league_id(db_session) -> None:

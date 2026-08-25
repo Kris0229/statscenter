@@ -1,29 +1,27 @@
-"""Auto-fill helpers for the admin report editor (§7: "auto-fill score +
-W/L pitcher + highlights (HR, multi-hit, 10+ SO)")."""
-from app.models import BattingLine, Game, PitchingLine, Player, Team
+"""Auto-fill helpers for the admin report editor (§4.7: derives score, W/L,
+hold/save, multi-hit batters, HR counts, and notable pitching totals)."""
+from app.models import BattingLine, Game, GameLineup, PitchingLine, Player, SeasonRoster, Team
 
 
-def _team_batting(db, game_id: int, team_id: int) -> list[BattingLine]:
+def _team_batting(db, game_id: int, team_id: int) -> list[tuple[BattingLine, Player]]:
     return (
-        db.query(BattingLine)
-        .join(Player, Player.id == BattingLine.player_id)
-        .filter(BattingLine.game_id == game_id, Player.team_id == team_id)
+        db.query(BattingLine, Player)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .join(Player, Player.id == SeasonRoster.player_id)
+        .filter(GameLineup.game_id == game_id, GameLineup.team_id == team_id)
         .all()
     )
 
 
-def _team_pitching(db, game_id: int, team_id: int) -> list[PitchingLine]:
+def _team_pitching(db, game_id: int, team_id: int) -> list[tuple[PitchingLine, Player]]:
     return (
-        db.query(PitchingLine)
-        .join(Player, Player.id == PitchingLine.player_id)
-        .filter(PitchingLine.game_id == game_id, Player.team_id == team_id)
+        db.query(PitchingLine, Player)
+        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .join(Player, Player.id == SeasonRoster.player_id)
+        .filter(PitchingLine.game_id == game_id, PitchingLine.team_id == team_id)
         .all()
     )
-
-
-def _player_name(db, player_id: int) -> str:
-    player = db.get(Player, player_id)
-    return player.name if player is not None else "?"
 
 
 def build_report_highlights(db, game: Game) -> dict:
@@ -37,29 +35,29 @@ def build_report_highlights(db, game: Game) -> dict:
     all_batting = home_batting + away_batting
     all_pitching = home_pitching + away_pitching
 
-    win = next((pl for pl in all_pitching if pl.decision == "W"), None)
-    loss = next((pl for pl in all_pitching if pl.decision == "L"), None)
-    save = next((pl for pl in all_pitching if pl.decision == "SV"), None)
+    win = next(((pl, p) for pl, p in all_pitching if pl.is_win), None)
+    loss = next(((pl, p) for pl, p in all_pitching if pl.is_loss), None)
+    save = next(((pl, p) for pl, p in all_pitching if pl.is_save), None)
 
     return {
         "home_team_name": home_team.name if home_team else "",
         "away_team_name": away_team.name if away_team else "",
-        "home_score": sum(bl.r for bl in home_batting),
-        "away_score": sum(bl.r for bl in away_batting),
-        "winning_pitcher": _player_name(db, win.player_id) if win else None,
-        "losing_pitcher": _player_name(db, loss.player_id) if loss else None,
-        "save_pitcher": _player_name(db, save.player_id) if save else None,
+        "home_score": sum(bl.r for bl, _p in home_batting),
+        "away_score": sum(bl.r for bl, _p in away_batting),
+        "winning_pitcher": win[1].name if win else None,
+        "losing_pitcher": loss[1].name if loss else None,
+        "save_pitcher": save[1].name if save else None,
         "home_runs": [
-            {"player": _player_name(db, bl.player_id), "count": bl.hr}
-            for bl in all_batting if bl.hr > 0
+            {"player": p.name, "count": bl.hr}
+            for bl, p in all_batting if bl.hr > 0
         ],
         "multi_hit_batters": [
-            {"player": _player_name(db, bl.player_id), "hits": bl.h}
-            for bl in all_batting if bl.h >= 2
+            {"player": p.name, "hits": bl.h}
+            for bl, p in all_batting if bl.h >= 2
         ],
         "big_strikeout_pitchers": [
-            {"player": _player_name(db, pl.player_id), "so": pl.so}
-            for pl in all_pitching if pl.so >= 10
+            {"player": p.name, "so": pl.so}
+            for pl, p in all_pitching if pl.so >= 10
         ],
     }
 

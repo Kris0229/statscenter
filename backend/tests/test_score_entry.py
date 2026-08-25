@@ -1,43 +1,10 @@
 from app.models import AuditLog
 from tests.conftest import auth_headers, make_user
-from tests.rtba_sample import build_rtba_game
-
-
-def _enter_full_game(client, fixture) -> None:
-    admin = fixture["admin"]
-    game_id = fixture["game"].id
-
-    for team_key, payload_key in (
-        ("home_team", "home_batting_payload"), ("away_team", "away_batting_payload"),
-    ):
-        resp = client.put(
-            f"/api/v1/games/{game_id}/batting",
-            json={"team_id": fixture[team_key].id, "lines": fixture[payload_key]},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 200, resp.text
-
-    for team_key, payload_key in (
-        ("home_team", "home_pitching_payload"), ("away_team", "away_pitching_payload"),
-    ):
-        resp = client.put(
-            f"/api/v1/games/{game_id}/pitching",
-            json={"team_id": fixture[team_key].id, "lines": fixture[payload_key]},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 200, resp.text
-
-    resp = client.patch(
-        f"/api/v1/games/{game_id}",
-        json={"line_score": fixture["line_score"]},
-        headers=auth_headers(admin),
-    )
-    assert resp.status_code == 200, resp.text
+from tests.rtba_sample import build_rtba_game, finalize_rtba_game
 
 
 def test_rtba_sample_game_validates_and_finalizes_cleanly(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Happy")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Happy")
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -48,18 +15,15 @@ def test_rtba_sample_game_validates_and_finalizes_cleanly(client, db_session) ->
     body = validate_resp.json()
     assert body["ok"] is True
     checks_by_name = {c["name"]: c for c in body["checks"]}
-    assert checks_by_name["batting_pa_breakdown"]["ok"] is True
-    assert checks_by_name["batting_hits_consistency"]["ok"] is True
-    assert checks_by_name["pitching_er_le_r"]["ok"] is True
-    assert checks_by_name["runs_match_line_score"]["ok"] is True
-    assert checks_by_name["pitching_runs_cross_check"]["ok"] is True
-    assert checks_by_name["outs_approx_game_outs"]["ok"] is True
+    assert checks_by_name["batting_h_vs_opponent_pitching_h"]["ok"] is True
+    assert checks_by_name["batting_r_vs_opponent_pitching_r_and_innings"]["ok"] is True
+    assert checks_by_name["batting_so_vs_opponent_pitching_so"]["ok"] is True
+    assert checks_by_name["batting_bbhp_vs_opponent_pitching_bbhp"]["ok"] is True
+    # No per-player E entered -> the advisory error check is skipped, not warned (§4.4).
+    assert "per_player_errors_vs_team_errors" not in checks_by_name
 
-    finalize_resp = client.post(
-        f"/api/v1/games/{game_id}/finalize", headers=auth_headers(admin),
-    )
-    assert finalize_resp.status_code == 200
-    finalized = finalize_resp.json()
+    finalize_body = finalize_rtba_game(client, fixture)
+    finalized = finalize_body["game"]
     assert finalized["status"] == "final"
     assert finalized["finalized_at"] is not None
 
@@ -71,34 +35,69 @@ def test_rtba_sample_game_validates_and_finalizes_cleanly(client, db_session) ->
     assert audit is not None
     assert audit.after == {"status": "final"}
 
-    again = client.post(f"/api/v1/games/{game_id}/finalize", headers=auth_headers(admin))
+    # Repeating finalize with the SAME idempotency key replays the result
+    # (§6.4) rather than erroring, even though the game is already final.
+    replay = client.post(
+        f"/api/v1/games/{game_id}/finalize",
+        json={"data_version": fixture["data_version"]},
+        headers={**auth_headers(admin), "Idempotency-Key": f"rtba-{game_id}"},
+    )
+    assert replay.status_code == 200
+    assert replay.json()["needs_confirmation"] is False
+
+    # A different idempotency key against an already-final game is a real conflict.
+    again = client.post(
+        f"/api/v1/games/{game_id}/finalize",
+        json={"data_version": fixture["data_version"]},
+        headers={**auth_headers(admin), "Idempotency-Key": f"rtba-{game_id}-other"},
+    )
     assert again.status_code == 409
 
 
 def test_validate_fails_when_a_batter_run_breaks_line_score_total(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Broken")
-    # bump one home batter's r from 1 to 2 -> home batting r sums to 4, but
-    # line_score's home total stays 3
-    fixture["home_batting_payload"][0]["r"] = 2
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "Broken")
     game_id = fixture["game"].id
     admin = fixture["admin"]
+    headers = auth_headers(admin)
 
-    validate_resp = client.post(
-        f"/api/v1/games/{game_id}/validate", headers=auth_headers(admin),
+    # Bump one home batter's r by 1 -> home batting r sums to 4, but the
+    # line_score/innings home total stays 3.
+    batting = client.get(f"/api/v1/games/{game_id}/batting?team_id={fixture['home_team'].id}", headers=headers).json()
+    game_state = client.get(f"/api/v1/games/{game_id}", headers=headers).json()
+    corrected = [{**line, "r": line["r"] + 1} if line is batting[0] else line for line in batting]
+    put_resp = client.put(
+        f"/api/v1/games/{game_id}/batting/{fixture['home_team'].id}",
+        json={
+            "lines": [
+                {k: v for k, v in line.items() if k in {
+                    "lineup_id", "ab", "bb", "hp", "sh", "sf", "r", "h", "b2", "b3", "hr",
+                    "rbi", "so", "sb", "cs", "gidp", "e",
+                }}
+                for line in corrected
+            ],
+            "data_version": game_state["data_version"],
+        },
+        headers=headers,
     )
+    assert put_resp.status_code == 200, put_resp.text
+    current_version = client.get(f"/api/v1/games/{game_id}", headers=headers).json()["data_version"]
+
+    validate_resp = client.post(f"/api/v1/games/{game_id}/validate", headers=headers)
     assert validate_resp.status_code == 200
     body = validate_resp.json()
     assert body["ok"] is False
     checks_by_name = {c["name"]: c for c in body["checks"]}
-    assert checks_by_name["runs_match_line_score"]["ok"] is False
+    assert checks_by_name["batting_r_vs_opponent_pitching_r_and_innings"]["ok"] is False
 
     finalize_resp = client.post(
-        f"/api/v1/games/{game_id}/finalize", headers=auth_headers(admin),
+        f"/api/v1/games/{game_id}/finalize",
+        json={"data_version": current_version},
+        headers={**headers, "Idempotency-Key": f"broken-{game_id}"},
     )
-    assert finalize_resp.status_code == 409
+    assert finalize_resp.status_code == 200
+    assert finalize_resp.json()["needs_confirmation"] is True
 
-    get_resp = client.get(f"/api/v1/games/{game_id}", headers=auth_headers(admin))
+    get_resp = client.get(f"/api/v1/games/{game_id}", headers=headers)
     assert get_resp.json()["status"] == "scheduled"
     assert get_resp.json()["finalized_at"] is None
 
@@ -109,56 +108,70 @@ def test_validate_fails_when_a_batter_run_breaks_line_score_total(client, db_ses
     )
     assert audit_count == 0
 
+    # force=true finalizes anyway despite the warning.
+    forced = client.post(
+        f"/api/v1/games/{game_id}/finalize",
+        json={"data_version": current_version, "force": True},
+        headers={**headers, "Idempotency-Key": f"broken-force-{game_id}"},
+    )
+    assert forced.status_code == 200
+    assert forced.json()["needs_confirmation"] is False
+    assert forced.json()["game"]["status"] == "final"
+
 
 def test_power_and_user_cannot_enter_score_or_finalize(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Perm")
+    fixture = build_rtba_game(client, db_session, "Perm")
     league = fixture["league"]
     power = make_user(db_session, email="power@rtba-perm.test", role="power", league_id=league.id)
     game_id = fixture["game"].id
 
     put_resp = client.put(
-        f"/api/v1/games/{game_id}/batting",
-        json={"team_id": fixture["home_team"].id, "lines": fixture["home_batting_payload"]},
+        f"/api/v1/games/{game_id}/lineups/{fixture['home_team'].id}",
+        json={"rows": [{"number": 1, "bat_order": 1}], "data_version": fixture["data_version"]},
         headers=auth_headers(power),
     )
     assert put_resp.status_code == 403
 
-    finalize_resp = client.post(f"/api/v1/games/{game_id}/finalize", headers=auth_headers(power))
+    finalize_resp = client.post(
+        f"/api/v1/games/{game_id}/finalize",
+        json={"data_version": fixture["data_version"]},
+        headers={**auth_headers(power), "Idempotency-Key": "perm-test"},
+    )
     assert finalize_resp.status_code == 403
 
 
 def test_cross_tenant_game_write_is_404(client, db_session) -> None:
-    fixture_a = build_rtba_game(db_session, "CrossA")
-    fixture_b = build_rtba_game(db_session, "CrossB")
+    fixture_a = build_rtba_game(client, db_session, "CrossA")
+    fixture_b = build_rtba_game(client, db_session, "CrossB")
 
     resp = client.put(
-        f"/api/v1/games/{fixture_b['game'].id}/batting",
-        json={"team_id": fixture_b["home_team"].id, "lines": fixture_b["home_batting_payload"]},
+        f"/api/v1/games/{fixture_b['game'].id}/lineups/{fixture_b['home_team'].id}",
+        json={"rows": [{"number": 1, "bat_order": 1}], "data_version": fixture_b["data_version"]},
         headers=auth_headers(fixture_a["admin"]),
     )
     assert resp.status_code == 404
 
     resp2 = client.post(
-        f"/api/v1/games/{fixture_b['game'].id}/finalize", headers=auth_headers(fixture_a["admin"]),
+        f"/api/v1/games/{fixture_b['game'].id}/finalize",
+        json={"data_version": fixture_b["data_version"]},
+        headers={**auth_headers(fixture_a["admin"]), "Idempotency-Key": "cross-test"},
     )
     assert resp2.status_code == 404
 
 
-def test_batting_line_for_player_not_on_team_is_rejected(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Roster")
-    bad_payload = list(fixture["home_batting_payload"])
-    bad_payload[0] = {**bad_payload[0], "player_id": fixture["away_players"][0].id}
+def test_lineup_with_unknown_jersey_number_is_rejected(client, db_session) -> None:
+    fixture = build_rtba_game(client, db_session, "Roster")
 
     resp = client.put(
-        f"/api/v1/games/{fixture['game'].id}/batting",
-        json={"team_id": fixture["home_team"].id, "lines": bad_payload},
+        f"/api/v1/games/{fixture['game'].id}/lineups/{fixture['home_team'].id}",
+        json={"rows": [{"number": 99, "bat_order": 1}], "data_version": fixture["data_version"]},
         headers=auth_headers(fixture["admin"]),
     )
     assert resp.status_code == 422
 
 
 def test_patch_game_cannot_set_status_final_directly(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "DirectFinal")
+    fixture = build_rtba_game(client, db_session, "DirectFinal")
     resp = client.patch(
         f"/api/v1/games/{fixture['game'].id}",
         json={"status": "final"},
@@ -167,29 +180,42 @@ def test_patch_game_cannot_set_status_final_directly(client, db_session) -> None
     assert resp.status_code == 422
 
 
-def test_post_finalize_edits_are_audited(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "PostFinal")
-    _enter_full_game(client, fixture)
+def test_final_game_rejects_direct_edits_until_reopened(client, db_session) -> None:
+    fixture = build_rtba_game(client, db_session, "Reopen")
     game_id = fixture["game"].id
     admin = fixture["admin"]
+    headers = auth_headers(admin)
 
-    finalize_resp = client.post(f"/api/v1/games/{game_id}/finalize", headers=auth_headers(admin))
-    assert finalize_resp.status_code == 200
+    finalize_rtba_game(client, fixture)
+    current_version = client.get(f"/api/v1/games/{game_id}", headers=headers).json()["data_version"]
 
     patch_resp = client.patch(
-        f"/api/v1/games/{game_id}", json={"venue": "Corrected Venue"}, headers=auth_headers(admin),
+        f"/api/v1/games/{game_id}", json={"venue": "Corrected Venue"}, headers=headers,
     )
-    assert patch_resp.status_code == 200
-    assert patch_resp.json()["venue"] == "Corrected Venue"
+    assert patch_resp.status_code == 409
 
-    corrected_batting = list(fixture["home_batting_payload"])
-    corrected_batting[0] = {**corrected_batting[0], "rbi": corrected_batting[0]["rbi"] + 1}
     put_resp = client.put(
-        f"/api/v1/games/{game_id}/batting",
-        json={"team_id": fixture["home_team"].id, "lines": corrected_batting},
-        headers=auth_headers(admin),
+        f"/api/v1/games/{game_id}/lineups/{fixture['home_team'].id}",
+        json={"rows": [{"number": 1, "bat_order": 1}], "data_version": current_version},
+        headers=headers,
     )
-    assert put_resp.status_code == 200
+    assert put_resp.status_code == 409
+
+    # Reopen requires a reason and the current data_version.
+    reopen_resp = client.post(
+        f"/api/v1/games/{game_id}/reopen",
+        json={"reason": "score correction", "data_version": current_version},
+        headers=headers,
+    )
+    assert reopen_resp.status_code == 200
+    assert reopen_resp.json()["status"] == "reopened"
+
+    # Now editable again.
+    patch_resp2 = client.patch(
+        f"/api/v1/games/{game_id}", json={"venue": "Corrected Venue"}, headers=headers,
+    )
+    assert patch_resp2.status_code == 200
+    assert patch_resp2.json()["venue"] == "Corrected Venue"
 
     audit_actions = {
         row.action
@@ -197,34 +223,38 @@ def test_post_finalize_edits_are_audited(client, db_session) -> None:
             AuditLog.entity == "game", AuditLog.entity_id == game_id,
         )
     }
-    assert "post_finalize_edit" in audit_actions
-    assert "post_finalize_batting_edit" in audit_actions
+    assert "finalize" in audit_actions
+    assert "reopen" in audit_actions
 
-    venue_audit = (
+    reopen_audit = (
         db_session.query(AuditLog)
-        .filter(AuditLog.entity == "game", AuditLog.entity_id == game_id, AuditLog.action == "post_finalize_edit")
+        .filter(AuditLog.entity == "game", AuditLog.entity_id == game_id, AuditLog.action == "reopen")
         .one()
     )
-    assert venue_audit.before == {"venue": None}
-    assert venue_audit.after == {"venue": "Corrected Venue"}
-    assert venue_audit.actor_id == admin.id
+    assert reopen_audit.reason == "score correction"
+    assert reopen_audit.actor_id == admin.id
 
 
-def test_pre_finalize_edits_are_not_audited(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "PreFinal")
-    _enter_full_game(client, fixture)
+def test_void_excludes_game_but_keeps_data(client, db_session) -> None:
+    fixture = build_rtba_game(client, db_session, "Void")
     game_id = fixture["game"].id
+    headers = auth_headers(fixture["admin"])
 
-    audit_count = (
-        db_session.query(AuditLog)
-        .filter(AuditLog.entity == "game", AuditLog.entity_id == game_id)
-        .count()
+    resp = client.post(
+        f"/api/v1/games/{game_id}/void",
+        json={"reason": "rained out, rescheduled", "data_version": fixture["data_version"]},
+        headers=headers,
     )
-    assert audit_count == 0
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "void"
+
+    # Data itself is untouched — batting lines are still readable.
+    batting_resp = client.get(f"/api/v1/games/{game_id}/batting", headers=headers)
+    assert len(batting_resp.json()) == 18
 
 
 def test_create_game_and_list_filters(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "Create")
+    fixture = build_rtba_game(client, db_session, "Create")
     admin = fixture["admin"]
 
     create_resp = client.post(
@@ -250,8 +280,7 @@ def test_create_game_and_list_filters(client, db_session) -> None:
 
 
 def test_batting_and_pitching_lines_round_trip_via_get(client, db_session) -> None:
-    fixture = build_rtba_game(db_session, "ReadBack")
-    _enter_full_game(client, fixture)
+    fixture = build_rtba_game(client, db_session, "ReadBack")
     game_id = fixture["game"].id
     admin = fixture["admin"]
 
@@ -267,12 +296,13 @@ def test_batting_and_pitching_lines_round_trip_via_get(client, db_session) -> No
     assert pitching_resp.status_code == 200
     pitching_lines = pitching_resp.json()
     assert len(pitching_lines) == 2
-    assert {line["decision"] for line in pitching_lines} == {"W", "L"}
+    assert {line["is_win"] for line in pitching_lines} == {True, False}
+    assert {line["is_loss"] for line in pitching_lines} == {True, False}
 
 
 def test_get_batting_lines_cross_tenant_is_404(client, db_session) -> None:
-    fixture_a = build_rtba_game(db_session, "ReadBackA")
-    fixture_b = build_rtba_game(db_session, "ReadBackB")
+    fixture_a = build_rtba_game(client, db_session, "ReadBackA")
+    fixture_b = build_rtba_game(client, db_session, "ReadBackB")
 
     resp = client.get(
         f"/api/v1/games/{fixture_b['game'].id}/batting", headers=auth_headers(fixture_a["admin"]),

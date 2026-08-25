@@ -1,6 +1,13 @@
-from app.models import BattingLine, Game, PitchingLine, Player, Season, Team
+from app.models import Game, Player, Season, Team
 from app.services.materialized_views import refresh_leaderboard_views
-from tests.conftest import auth_headers, make_league, make_user
+from tests.conftest import (
+    auth_headers,
+    make_batting_stat_line,
+    make_league,
+    make_pitching_line,
+    make_season_roster,
+    make_user,
+)
 
 
 def _setup_league(db_session, suffix: str):
@@ -41,14 +48,11 @@ def _build_batting_scenario(db_session, suffix: str):
     g1 = _finalized_game(db_session, league, season, home, away, "2026-04-01")
     g2 = _finalized_game(db_session, league, season, home, away, "2026-04-02")
 
-    db_session.add_all([
-        BattingLine(game_id=g1.id, player_id=p1.id, pa=4, ab=4, h=2, hr=2, r=2),
-        BattingLine(game_id=g1.id, player_id=p2.id, pa=4, ab=4, h=1, hr=0, r=0),
-        BattingLine(game_id=g1.id, player_id=p3.id, pa=1, ab=1, h=1, hr=0, r=0),
-        BattingLine(game_id=g2.id, player_id=p1.id, pa=4, ab=4, h=1, hr=1, r=1),
-        BattingLine(game_id=g2.id, player_id=p2.id, pa=4, ab=4, h=1, hr=0, r=0),
-    ])
-    db_session.flush()
+    make_batting_stat_line(db_session, game=g1, season=season, team=home, player=p1, bat_order=1, ab=4, h=2, hr=2, r=2)
+    make_batting_stat_line(db_session, game=g1, season=season, team=home, player=p2, bat_order=2, ab=4, h=1, hr=0, r=0)
+    make_batting_stat_line(db_session, game=g1, season=season, team=away, player=p3, bat_order=1, ab=1, h=1, hr=0, r=0)
+    make_batting_stat_line(db_session, game=g2, season=season, team=home, player=p1, bat_order=1, ab=4, h=1, hr=1, r=1)
+    make_batting_stat_line(db_session, game=g2, season=season, team=home, player=p2, bat_order=2, ab=4, h=1, hr=0, r=0)
     refresh_leaderboard_views(db_session)
     db_session.flush()
 
@@ -139,12 +143,11 @@ def test_pitching_leaderboard_sort_era_asc(client, db_session) -> None:
     g1 = _finalized_game(db_session, league, season, home, away, "2026-04-01")
     g2 = _finalized_game(db_session, league, season, home, away, "2026-04-02")
 
-    db_session.add_all([
-        PitchingLine(game_id=g1.id, player_id=p_home.id, outs=21, er=3, r=3),
-        PitchingLine(game_id=g2.id, player_id=p_home.id, outs=21, er=3, r=3),
-        PitchingLine(game_id=g1.id, player_id=p_away.id, outs=21, er=1, r=1),
-    ])
-    db_session.flush()
+    roster_home = make_season_roster(db_session, league_id=league.id, season=season, team=home, player=p_home)
+    roster_away = make_season_roster(db_session, league_id=league.id, season=season, team=away, player=p_away)
+    make_pitching_line(db_session, game=g1, team=home, roster=roster_home, outs=21, er=3, r=3)
+    make_pitching_line(db_session, game=g2, team=home, roster=roster_home, outs=21, er=3, r=3)
+    make_pitching_line(db_session, game=g1, team=away, roster=roster_away, outs=21, er=1, r=1)
     refresh_leaderboard_views(db_session)
     db_session.flush()
 

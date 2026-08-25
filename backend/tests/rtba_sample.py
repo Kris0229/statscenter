@@ -1,17 +1,23 @@
 """RTBA sample game fixture (運動家 vs 巨人, G6) used by score-entry tests.
 
 Self-consistent 9-batter-per-team box: 運動家 (away) wins 5-3 over 巨人
-(home). Every batting line's own `pa`/`h` breakdown is DB-CHECK-valid, and
-team-level sums are engineered so the finalize-blocking checks in
+(home). Every batting line's own breakdown is DB-CHECK-valid, and
+team-level sums are engineered so the four finalize checks in
 app/services/game_validation.py pass cleanly: home batting r=3 (matches
 line_score), away batting r=5, away pitching r=3 (=home batting r), home
 pitching r=5 (=away batting r), and both pitchers go the full 7 innings
-(21 outs each, 42 total) so even the outs-approximation warning is clean.
+(21 outs each, 42 total).
+
+`build_rtba_game` drives the real API (lineups -> batting -> pitching ->
+innings -> team-totals) via `client` rather than constructing ORM rows
+directly, since season_rosters/game_lineups are meant to be created through
+that flow (see app/services/roster_snapshot.py) — using it here is also
+what keeps this fixture honest as an integration-level Golden Dataset.
 """
 from datetime import date
 
 from app.models import Game, Player, Season, Team
-from tests.conftest import make_league, make_user
+from tests.conftest import auth_headers, make_league, make_user
 
 # (number, name, ab, bb, h, b2, b3, hr, r, rbi, so)
 _HOME_BATTERS = [
@@ -42,26 +48,38 @@ _AWAY_BATTERS = [
 
 HOME_PITCHER = dict(
     outs=21, h=11, r=5, er=5, bb=2, so=7, hr=1, ab=34,
-    decision="L", cg=True, gs=True, sho=False, sv=False, svo=False, wp=0, hp=0, np=112,
+    is_win=False, is_loss=True, cg=True, gs=True, sho=False, is_save=False,
+    is_hold=False, is_blown_save=False, is_save_opportunity=False, wp=0, hp=0, np=112,
 )
 AWAY_PITCHER = dict(
     outs=21, h=9, r=3, er=3, bb=2, so=10, hr=1, ab=34,
-    decision="W", cg=True, gs=True, sho=False, sv=False, svo=False, wp=0, hp=0, np=101,
+    is_win=True, is_loss=False, cg=True, gs=True, sho=False, is_save=False,
+    is_hold=False, is_blown_save=False, is_save_opportunity=False, wp=0, hp=0, np=101,
 )
 
+INNINGS = [
+    {"inning_no": 1, "away_runs": 1, "home_runs": 0},
+    {"inning_no": 2, "away_runs": 0, "home_runs": 1},
+    {"inning_no": 3, "away_runs": 2, "home_runs": 0},
+    {"inning_no": 4, "away_runs": 0, "home_runs": 0},
+    {"inning_no": 5, "away_runs": 0, "home_runs": 2},
+    {"inning_no": 6, "away_runs": 2, "home_runs": 0},
+    {"inning_no": 7, "away_runs": 0, "home_runs": 0},
+]
 LINE_SCORE = {
-    "home": [0, 1, 0, 0, 2, 0, 0],
-    "away": [1, 0, 2, 0, 0, 2, 0],
+    "home": [i["home_runs"] for i in INNINGS],
+    "away": [i["away_runs"] for i in INNINGS],
     "home_e": 1,
     "away_e": 0,
 }
 
 
-def build_rtba_game(db_session, suffix: str = "RTBA") -> dict:
+def build_rtba_game(client, db_session, suffix: str = "RTBA") -> dict:
     league = make_league(db_session, name=f"RTBA {suffix}", slug=f"rtba-{suffix.lower()}")
     admin = make_user(
         db_session, email=f"admin@rtba-{suffix.lower()}.test", role="admin", league_id=league.id,
     )
+    headers = auth_headers(admin)
     season = Season(league_id=league.id, year=2026, name="2026", innings_per_game=7)
     home_team = Team(league_id=league.id, name="巨人")
     away_team = Team(league_id=league.id, name="運動家")
@@ -85,17 +103,48 @@ def build_rtba_game(db_session, suffix: str = "RTBA") -> dict:
         home_team_id=home_team.id, away_team_id=away_team.id, code="G6",
     )
     db_session.add(game)
-    db_session.flush()
+    db_session.commit()
 
-    def _batting_payload(rows: list[tuple], players: list[Player]) -> list[dict]:
-        lines = []
-        for player, (number, _name, ab, bb, h, b2, b3, hr, r, rbi, so) in zip(players, rows):
-            lines.append({
-                "player_id": player.id, "bat_order": number, "pos": "OF",
-                "pa": ab + bb, "ab": ab, "bb": bb, "h": h, "b2": b2, "b3": b3, "hr": hr,
-                "r": r, "rbi": rbi, "so": so,
-            })
-        return lines
+    dv = 0
+
+    def _put(path: str, body: dict) -> dict:
+        nonlocal dv
+        resp = client.put(f"/api/v1/games/{game.id}/{path}", json={**body, "data_version": dv}, headers=headers)
+        assert resp.status_code == 200, resp.text
+        dv += 1
+        return resp.json()
+
+    def _put_lineup(team: Team, rows: list[tuple]) -> dict[int, int]:
+        body = {"rows": [{"number": r[0], "bat_order": r[0], "pos": "OF"} for r in rows]}
+        result = _put(f"lineups/{team.id}", body)
+        return {row["number"]: row["id"] for row in result}  # number -> lineup_id
+
+    home_lineup_ids = _put_lineup(home_team, _HOME_BATTERS)
+    away_lineup_ids = _put_lineup(away_team, _AWAY_BATTERS)
+
+    def _put_batting(team: Team, rows: list[tuple], lineup_ids: dict[int, int]) -> None:
+        lines = [
+            {
+                "lineup_id": lineup_ids[number], "ab": ab, "bb": bb, "h": h,
+                "b2": b2, "b3": b3, "hr": hr, "r": r, "rbi": rbi, "so": so,
+            }
+            for number, _name, ab, bb, h, b2, b3, hr, r, rbi, so in rows
+        ]
+        _put(f"batting/{team.id}", {"lines": lines})
+
+    _put_batting(home_team, _HOME_BATTERS, home_lineup_ids)
+    _put_batting(away_team, _AWAY_BATTERS, away_lineup_ids)
+
+    _put(f"pitching/{home_team.id}", {"lines": [{"number": 1, "seq": 1, **HOME_PITCHER}]})
+    _put(f"pitching/{away_team.id}", {"lines": [{"number": 1, "seq": 1, **AWAY_PITCHER}]})
+
+    _put("innings", {"innings": INNINGS})
+    _put("team-totals", {
+        "home": {"errors": LINE_SCORE["home_e"], "lob": None},
+        "away": {"errors": LINE_SCORE["away_e"], "lob": None},
+    })
+
+    db_session.refresh(game)
 
     return {
         "league": league,
@@ -106,9 +155,24 @@ def build_rtba_game(db_session, suffix: str = "RTBA") -> dict:
         "home_players": home_players,
         "away_players": away_players,
         "game": game,
-        "home_batting_payload": _batting_payload(_HOME_BATTERS, home_players),
-        "away_batting_payload": _batting_payload(_AWAY_BATTERS, away_players),
-        "home_pitching_payload": [{"player_id": home_players[0].id, **HOME_PITCHER}],
-        "away_pitching_payload": [{"player_id": away_players[0].id, **AWAY_PITCHER}],
+        "data_version": dv,
         "line_score": LINE_SCORE,
     }
+
+
+def finalize_rtba_game(client, fixture: dict) -> dict:
+    """Finalize a fixture built by `build_rtba_game`. Returns the response
+    JSON ({"needs_confirmation", "checks", "game"}) and asserts it actually
+    finalized cleanly (no warnings) — callers that expect warnings/force
+    should call POST .../finalize directly instead."""
+    resp = client.post(
+        f"/api/v1/games/{fixture['game'].id}/finalize",
+        json={"data_version": fixture["data_version"]},
+        headers={
+            **auth_headers(fixture["admin"]), "Idempotency-Key": f"rtba-{fixture['game'].id}",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["needs_confirmation"] is False, body
+    return body

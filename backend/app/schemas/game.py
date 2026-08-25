@@ -13,7 +13,11 @@ class GameOut(BaseModel):
     home_team_id: int
     away_team_id: int
     status: str
-    line_score: dict | None
+    data_version: int
+    ended_early: bool
+    end_reason: str | None
+    mvp_roster_id: int | None
+    reopen_reason: str | None
     code: str | None
     finalized_at: datetime | None
 
@@ -32,9 +36,24 @@ class GameCreate(BaseModel):
 
 
 class GameUpdate(BaseModel):
-    line_score: dict | None = None
     status: str | None = None  # 'scheduled'|'in_progress'|'postponed'|'cancelled' — not 'final', use /finalize
     venue: str | None = None
     start_time: time | None = None
     game_type: str | None = None
     code: str | None = None
+    mvp_roster_id: int | None = None
+
+
+class ReopenRequest(BaseModel):
+    reason: str
+    data_version: int
+
+
+class VoidRequest(BaseModel):
+    reason: str
+    data_version: int
+
+
+class FinalizeRequest(BaseModel):
+    force: bool = False
+    data_version: int

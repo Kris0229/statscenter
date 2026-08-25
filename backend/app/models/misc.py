@@ -52,6 +52,7 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(Text, nullable=False)
     entity_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     action: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
     before: Mapped[dict | None] = mapped_column(JSONB)
     after: Mapped[dict | None] = mapped_column(JSONB)
     actor_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

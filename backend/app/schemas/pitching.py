@@ -2,9 +2,8 @@ from pydantic import BaseModel
 
 
 class PitchingLineIn(BaseModel):
-    player_id: int
+    number: int  # jersey number -> resolved to a season_rosters row server-side
     seq: int = 1
-    decision: str = "none"
     outs: int = 0
     np: int = 0
     bf: int = 0
@@ -20,17 +19,46 @@ class PitchingLineIn(BaseModel):
     gs: bool = False
     cg: bool = False
     sho: bool = False
-    sv: bool = False
-    svo: bool = False
+    is_win: bool = False
+    is_loss: bool = False
+    is_save: bool = False
+    is_hold: bool = False
+    is_blown_save: bool = False
+    is_save_opportunity: bool = False
 
 
-class PitchingLineOut(PitchingLineIn):
+class PitchingLineOut(BaseModel):
     id: int
-    game_id: int
+    roster_id: int
+    player_id: int
+    name: str
+    number: int
+    seq: int
+    outs: int
+    np: int
+    bf: int
+    ab: int
+    h: int
+    hr: int
+    bb: int
+    hp: int
+    so: int
+    r: int
+    er: int
+    wp: int
+    gs: bool
+    cg: bool
+    sho: bool
+    is_win: bool
+    is_loss: bool
+    is_save: bool
+    is_hold: bool
+    is_blown_save: bool
+    is_save_opportunity: bool
 
     model_config = {"from_attributes": True}
 
 
 class PitchingLinesUpsert(BaseModel):
-    team_id: int
     lines: list[PitchingLineIn]
+    data_version: int

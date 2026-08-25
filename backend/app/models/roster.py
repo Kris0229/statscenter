@@ -121,3 +121,41 @@ class Player(Base):
     )
 
 
+class SeasonRoster(Base):
+    """A player's team/number/positions snapshot for one season (§3, §5.2).
+
+    Never created directly by roster-admin UI — `players`/team-roster admin
+    (add player, Excel import) are unchanged and still just edit `players`.
+    A row here is lazily materialized the first time a player appears in a
+    game lineup for that season (app/services/roster_snapshot.py), capturing
+    their team/number/positions *at that moment*. That's what keeps a later
+    team transfer from silently rewriting past seasons' stats to the new
+    team — each season's games reference that season's own snapshot row,
+    which a subsequent transfer never touches.
+    """
+
+    __tablename__ = "season_rosters"
+    __table_args__ = (
+        CheckConstraint("number BETWEEN 0 AND 99", name="ck_season_rosters_number_range"),
+        UniqueConstraint("season_id", "team_id", "player_id", name="uq_season_rosters_season_team_player"),
+        Index("idx_season_rosters_season_team", "season_id", "team_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    season_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("seasons.id"), nullable=False)
+    team_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("teams.id"), nullable=False)
+    player_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("players.id"), nullable=False)
+    number: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    positions: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        entity_status_enum, nullable=False, server_default="active",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+

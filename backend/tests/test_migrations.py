@@ -5,7 +5,8 @@ from tests.conftest import alembic_config
 
 EXPECTED_TABLES = {
     "leagues", "users", "seasons", "teams", "players",
-    "games", "batting_lines", "pitching_lines",
+    "games", "season_rosters", "game_lineups", "game_innings", "game_team_totals",
+    "batting_lines", "pitching_lines",
     "media", "reports", "audit_logs",
 }
 

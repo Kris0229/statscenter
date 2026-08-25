@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.schemas.game import GameOut
+
 
 class ValidateCheck(BaseModel):
     name: str
@@ -10,3 +12,9 @@ class ValidateCheck(BaseModel):
 class ValidateResult(BaseModel):
     ok: bool
     checks: list[ValidateCheck]
+
+
+class FinalizeResponse(BaseModel):
+    needs_confirmation: bool
+    checks: list[ValidateCheck]
+    game: GameOut | None

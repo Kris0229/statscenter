@@ -1,6 +1,6 @@
-from app.models import BattingLine, Game, Player, Season, Team
+from app.models import Game, Player, Season, Team
 from app.services.materialized_views import refresh_leaderboard_views
-from tests.conftest import auth_headers, make_league, make_user
+from tests.conftest import auth_headers, make_batting_stat_line, make_league, make_user
 
 
 def _make_full_league(db_session, suffix: str) -> dict:
@@ -26,9 +26,7 @@ def _make_full_league(db_session, suffix: str) -> dict:
     db_session.add(game)
     db_session.flush()
 
-    batting = BattingLine(game_id=game.id, player_id=player.id, pa=4, ab=4, h=2, hr=1)
-    db_session.add(batting)
-    db_session.flush()
+    make_batting_stat_line(db_session, game=game, season=season, team=home, player=player, ab=4, h=2, hr=1)
 
     # This test suite creates 'final' games directly via the ORM, bypassing
     # the /finalize endpoint that normally triggers this — so the MVs backing

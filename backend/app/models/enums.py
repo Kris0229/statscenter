@@ -18,7 +18,7 @@ player_title_enum = ENUM(
     "manager", "coach", "captain", "member", name="player_title", create_type=False,
 )
 game_status_enum = ENUM(
-    "scheduled", "in_progress", "final", "postponed", "cancelled",
+    "scheduled", "in_progress", "final", "reopened", "postponed", "cancelled", "void",
     name="game_status", create_type=False,
 )
 pitch_decision_enum = ENUM(

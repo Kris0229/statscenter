@@ -1,5 +1,16 @@
-"""Boxscore payload assembly (BUILD_SPEC §6.5, Phase 5)."""
-from app.models import BattingLine, Game, PitchingLine, Player, Season, Team
+"""Boxscore payload assembly (BUILD_SPEC §6.7, Phase 5)."""
+from app.models import (
+    BattingLine,
+    Game,
+    GameInning,
+    GameLineup,
+    GameTeamTotals,
+    PitchingLine,
+    Player,
+    Season,
+    SeasonRoster,
+    Team,
+)
 from app.services import stats
 
 
@@ -12,9 +23,11 @@ def _running_avg_as_of(db, player_id: int, season_id: int, as_of_game: Game) -> 
     then id so same-date games have a deterministic cutoff."""
     lines = (
         db.query(BattingLine)
-        .join(Game, Game.id == BattingLine.game_id)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .join(Game, Game.id == GameLineup.game_id)
         .filter(
-            BattingLine.player_id == player_id,
+            SeasonRoster.player_id == player_id,
             Game.season_id == season_id,
             Game.status == "final",
             (Game.game_date < as_of_game.game_date)
@@ -28,21 +41,23 @@ def _running_avg_as_of(db, player_id: int, season_id: int, as_of_game: Game) -> 
 
 
 def _batting(db, game: Game, team_id: int) -> tuple[list[dict], list[BattingLine]]:
-    lines = (
-        db.query(BattingLine)
-        .join(Player, Player.id == BattingLine.player_id)
-        .filter(BattingLine.game_id == game.id, Player.team_id == team_id)
-        .order_by(BattingLine.bat_order, BattingLine.sub_index)
+    rows_raw = (
+        db.query(BattingLine, GameLineup, Player)
+        .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
+        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .join(Player, Player.id == SeasonRoster.player_id)
+        .filter(GameLineup.game_id == game.id, GameLineup.team_id == team_id)
+        .order_by(GameLineup.bat_order, GameLineup.sub_index)
         .all()
     )
-    players = {p.id: p for p in db.query(Player).filter(Player.id.in_({line.player_id for line in lines}))}
 
     rows = []
-    for line in lines:
-        player = players[line.player_id]
+    lines = []
+    for line, lineup, player in rows_raw:
+        lines.append(line)
         rows.append({
-            "order": line.bat_order, "sub": line.sub_index, "player_id": player.id,
-            "name": player.name, "pos": line.pos,
+            "order": lineup.bat_order, "sub": lineup.sub_index, "player_id": player.id,
+            "name": player.name, "pos": lineup.pos,
             "ab": line.ab, "r": line.r, "h": line.h, "rbi": line.rbi,
             "bb": line.bb, "so": line.so,
             "avg": _running_avg_as_of(db, player.id, game.season_id, game),
@@ -65,24 +80,30 @@ def _batting_notes(rows: list[dict], lines: list[BattingLine]) -> dict:
 
 
 def _pitching(db, game: Game, team_id: int, season: Season) -> list[dict]:
-    lines = (
-        db.query(PitchingLine)
-        .join(Player, Player.id == PitchingLine.player_id)
-        .filter(PitchingLine.game_id == game.id, Player.team_id == team_id)
+    rows_raw = (
+        db.query(PitchingLine, Player)
+        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .join(Player, Player.id == SeasonRoster.player_id)
+        .filter(PitchingLine.game_id == game.id, PitchingLine.team_id == team_id)
         .order_by(PitchingLine.seq)
         .all()
     )
-    players = {p.id: p for p in db.query(Player).filter(Player.id.in_({line.player_id for line in lines}))}
 
     rows = []
-    for line in lines:
-        player = players[line.player_id]
+    for line, player in rows_raw:
+        decision = None
+        if line.is_win:
+            decision = "W"
+        elif line.is_loss:
+            decision = "L"
+        elif line.is_save:
+            decision = "SV"
         rows.append({
             "player_id": player.id, "name": player.name,
             "ip": stats.ip_display(line.outs),
             "h": line.h, "r": line.r, "er": line.er, "bb": line.bb, "so": line.so, "hr": line.hr,
             "era": stats.format_rate2(stats.era(line.er, line.outs, season.innings_per_game)),
-            "decision": None if line.decision == "none" else line.decision,
+            "decision": decision,
         })
     return rows
 
@@ -95,29 +116,35 @@ def build_boxscore(db, game: Game) -> dict:
     home_batting_rows, home_batting_lines = _batting(db, game, home_team.id)
     away_batting_rows, away_batting_lines = _batting(db, game, away_team.id)
 
-    line_score = game.line_score or {}
+    innings = (
+        db.query(GameInning).filter(GameInning.game_id == game.id).order_by(GameInning.inning_no).all()
+    )
+    totals = {t.team_id: t for t in db.query(GameTeamTotals).filter(GameTeamTotals.game_id == game.id)}
+    home_totals = totals.get(game.home_team_id)
+    away_totals = totals.get(game.away_team_id)
+
     home_notes = _batting_notes(home_batting_rows, home_batting_lines)
     away_notes = _batting_notes(away_batting_rows, away_batting_lines)
-    home_notes["LOB"] = line_score.get("home_lob")
-    away_notes["LOB"] = line_score.get("away_lob")
+    home_notes["LOB"] = home_totals.lob if home_totals else None
+    away_notes["LOB"] = away_totals.lob if away_totals else None
 
     return {
         "game": {
             "id": game.id, "date": game.game_date.isoformat(), "venue": game.venue,
-            "code": game.code, "status": game.status,
+            "code": game.code, "status": game.status, "data_version": game.data_version,
         },
         "line_score": {
-            "home": line_score.get("home", []),
-            "away": line_score.get("away", []),
+            "home": [i.home_runs for i in innings],
+            "away": [i.away_runs for i in innings],
             "home_totals": {
                 "r": sum(line.r for line in home_batting_lines),
                 "h": sum(line.h for line in home_batting_lines),
-                "e": line_score.get("home_e", 0),
+                "e": home_totals.errors if home_totals else 0,
             },
             "away_totals": {
                 "r": sum(line.r for line in away_batting_lines),
                 "h": sum(line.h for line in away_batting_lines),
-                "e": line_score.get("away_e", 0),
+                "e": away_totals.errors if away_totals else 0,
             },
         },
         "home": {

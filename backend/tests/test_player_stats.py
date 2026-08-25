@@ -1,6 +1,6 @@
-from app.models import BattingLine, Game, Player, Season, Team
+from app.models import Game, Player, Season, Team
 from app.services.materialized_views import refresh_leaderboard_views
-from tests.conftest import auth_headers, make_league, make_user
+from tests.conftest import auth_headers, make_batting_stat_line, make_league, make_user
 
 
 def _setup(db_session, suffix: str):
@@ -35,11 +35,8 @@ def test_gamelog_returns_one_row_per_finalized_game(client, db_session) -> None:
     db_session.add_all([g1, g2, g3_not_final])
     db_session.flush()
 
-    db_session.add_all([
-        BattingLine(game_id=g1.id, player_id=player.id, pa=4, ab=4, h=2, hr=1, r=1),
-        BattingLine(game_id=g2.id, player_id=player.id, pa=4, ab=3, bb=1, h=1, r=0),
-    ])
-    db_session.flush()
+    make_batting_stat_line(db_session, game=g1, season=season, team=home, player=player, ab=4, h=2, hr=1, r=1)
+    make_batting_stat_line(db_session, game=g2, season=season, team=home, player=player, ab=3, bb=1, h=1, r=0)
 
     resp = client.get(f"/api/v1/players/{player.id}/gamelog", headers=auth_headers(admin))
     assert resp.status_code == 200
@@ -67,11 +64,8 @@ def test_gamelog_season_filter(client, db_session) -> None:
     )
     db_session.add_all([g_this, g_other])
     db_session.flush()
-    db_session.add_all([
-        BattingLine(game_id=g_this.id, player_id=player.id, pa=4, ab=4, h=1, r=0),
-        BattingLine(game_id=g_other.id, player_id=player.id, pa=4, ab=4, h=1, r=0),
-    ])
-    db_session.flush()
+    make_batting_stat_line(db_session, game=g_this, season=season, team=home, player=player, ab=4, h=1, r=0)
+    make_batting_stat_line(db_session, game=g_other, season=other_season, team=home, player=player, ab=4, h=1, r=0)
 
     resp = client.get(
         f"/api/v1/players/{player.id}/gamelog?season_id={season.id}", headers=auth_headers(admin),
@@ -95,11 +89,8 @@ def test_player_career_stats_match_hand_summed_totals(client, db_session) -> Non
     )
     db_session.add_all([g1, g2])
     db_session.flush()
-    db_session.add_all([
-        BattingLine(game_id=g1.id, player_id=player.id, pa=4, ab=4, h=2, hr=1, r=1),
-        BattingLine(game_id=g2.id, player_id=player.id, pa=4, ab=4, h=1, hr=0, r=0),
-    ])
-    db_session.flush()
+    make_batting_stat_line(db_session, game=g1, season=season, team=home, player=player, ab=4, h=2, hr=1, r=1)
+    make_batting_stat_line(db_session, game=g2, season=season, team=home, player=player, ab=4, h=1, hr=0, r=0)
     refresh_leaderboard_views(db_session)
     db_session.flush()
 
