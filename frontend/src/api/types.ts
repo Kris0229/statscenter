@@ -280,7 +280,9 @@ export interface BattingLineOut extends BattingLineIn {
   bat_order: number;
   sub_index: number;
   is_pinch: boolean;
-  pos: string | null;
+  position_id: number | null;
+  position_code: string | null;
+  position_name_zh: string | null;
 }
 
 export interface PitchingStatFields {
@@ -320,12 +322,21 @@ export interface PitchingLineOut extends PitchingLineIn {
   name: string;
 }
 
+export interface Position {
+  id: number;
+  code: string;
+  name_zh: string;
+  sort_order: number;
+  is_custom: boolean;
+  status: string;
+}
+
 export interface LineupRowIn {
   number: number;
   bat_order: number;
   sub_index: number;
   is_pinch: boolean;
-  pos: string | null;
+  position_id: number | null; // §5.2: dropdown from /positions, never free text
 }
 
 export interface LineupRowOut extends LineupRowIn {
@@ -333,6 +344,8 @@ export interface LineupRowOut extends LineupRowIn {
   roster_id: number;
   player_id: number;
   name: string;
+  position_code: string | null;
+  position_name_zh: string | null;
 }
 
 export interface InningRow {

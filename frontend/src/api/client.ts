@@ -19,6 +19,7 @@ import type {
   PitchingLineOut,
   Player,
   PlayerStats,
+  Position,
   Report,
   ReportHighlights,
   Season,
@@ -171,6 +172,10 @@ export function fetchGame(gameId: number): Promise<Game> {
 
 export function fetchSeasons(): Promise<Season[]> {
   return apiFetch<Season[]>("/seasons");
+}
+
+export function fetchPositions(): Promise<Position[]> {
+  return apiFetch<Position[]>("/positions");
 }
 
 export function fetchTeams(): Promise<Team[]> {

@@ -9,6 +9,7 @@ import {
   fetchInnings,
   fetchLineup,
   fetchPitchingLines,
+  fetchPositions,
   fetchSeasons,
   fetchTeam,
   fetchTeamPlayers,
@@ -47,10 +48,11 @@ export function ScoreEntryPage() {
     queryFn: async () => {
       const game = await fetchGame(gameId);
       const [
-        seasons, homeTeam, awayTeam, homePlayers, awayPlayers,
+        seasons, positions, homeTeam, awayTeam, homePlayers, awayPlayers,
         homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
       ] = await Promise.all([
         fetchSeasons(),
+        fetchPositions(),
         fetchTeam(game.home_team_id),
         fetchTeam(game.away_team_id),
         fetchTeamPlayers(game.home_team_id),
@@ -63,7 +65,7 @@ export function ScoreEntryPage() {
         fetchTeamTotals(gameId),
       ]);
       return {
-        game, seasons, homeTeam, awayTeam, homePlayers, awayPlayers,
+        game, seasons, positions, homeTeam, awayTeam, homePlayers, awayPlayers,
         homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
       };
     },
@@ -110,7 +112,7 @@ export function ScoreEntryPage() {
         const bl = battingByRoster.get(row.roster_id);
         const line: BattingRowLine = {
           lineup_id: row.id, bat_order: row.bat_order, sub_index: row.sub_index,
-          is_pinch: row.is_pinch, pos: row.pos,
+          is_pinch: row.is_pinch, position_id: row.position_id,
           ab: bl?.ab ?? 0, bb: bl?.bb ?? 0, hp: bl?.hp ?? 0, sh: bl?.sh ?? 0, sf: bl?.sf ?? 0,
           r: bl?.r ?? 0, h: bl?.h ?? 0, b2: bl?.b2 ?? 0, b3: bl?.b3 ?? 0, hr: bl?.hr ?? 0,
           rbi: bl?.rbi ?? 0, so: bl?.so ?? 0, sb: bl?.sb ?? 0, cs: bl?.cs ?? 0,
@@ -223,7 +225,7 @@ export function ScoreEntryPage() {
           .filter((r) => r.numberText.trim() !== "" && r.line.bat_order !== null)
           .map((r) => ({
             number: Number(r.numberText), bat_order: r.line.bat_order as number,
-            sub_index: r.line.sub_index, is_pinch: r.line.is_pinch, pos: r.line.pos,
+            sub_index: r.line.sub_index, is_pinch: r.line.is_pinch, position_id: r.line.position_id,
           }));
 
       const homeLineupResult = await putLineup(game.id, homeTeam.id, buildLineupRows(homeBatting), v);
@@ -250,7 +252,7 @@ export function ScoreEntryPage() {
         rows
           .filter((r) => r.line.lineup_id !== null)
           .map((r) => {
-            const { lineup_id, bat_order: _bo, sub_index: _si, is_pinch: _ip, pos: _pos, ...stats } = r.line;
+            const { lineup_id, bat_order: _bo, sub_index: _si, is_pinch: _ip, position_id: _pid, ...stats } = r.line;
             return { lineup_id: lineup_id as number, ...stats };
           });
 
@@ -345,7 +347,7 @@ export function ScoreEntryPage() {
     return <FormError message="無法載入比賽資料" />;
   }
 
-  const { homeTeam, awayTeam, homePlayers, awayPlayers } = initialDataQuery.data;
+  const { homeTeam, awayTeam, homePlayers, awayPlayers, positions } = initialDataQuery.data;
 
   return (
     <div>
@@ -383,6 +385,7 @@ export function ScoreEntryPage() {
       <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{awayTeam.name}（客隊）打擊</h2>
       <BattingGrid
         players={awayPlayers}
+        positions={positions}
         rows={awayBatting}
         onChange={(i, field, value) => handleBattingChange("away", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("away", i, v)}
@@ -403,6 +406,7 @@ export function ScoreEntryPage() {
       <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{homeTeam.name}（主隊）打擊</h2>
       <BattingGrid
         players={homePlayers}
+        positions={positions}
         rows={homeBatting}
         onChange={(i, field, value) => handleBattingChange("home", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("home", i, v)}

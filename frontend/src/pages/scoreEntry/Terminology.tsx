@@ -25,6 +25,7 @@ interface Term {
 const BATTING_TERMS: Term[] = [
   { term: "打序", desc: "打擊順序" },
   { term: "背號", desc: "球衣號碼" },
+  { term: "守位", desc: "從聯盟守位清單選擇（下拉選單），非自由輸入文字" },
   { term: "PA", desc: "打席（AB+BB+HP+SH+SF，系統自動計算，不可手動輸入）" },
   { term: "AB", desc: "打數" },
   { term: "SH", desc: "犧牲觸擊" },

@@ -1,4 +1,4 @@
-import type { Player } from "../../api/types";
+import type { Player, Position } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
 import { hitsInconsistent } from "./validation";
 
@@ -10,7 +10,7 @@ export interface BattingRowLine {
   bat_order: number | null;
   sub_index: number;
   is_pinch: boolean;
-  pos: string | null;
+  position_id: number | null; // §5.2: dropdown from /positions, never free text
   ab: number;
   bb: number;
   hp: number;
@@ -36,7 +36,7 @@ export interface BattingRow {
 
 export function blankBattingLine(): BattingRowLine {
   return {
-    lineup_id: null, bat_order: null, sub_index: 0, is_pinch: false, pos: null,
+    lineup_id: null, bat_order: null, sub_index: 0, is_pinch: false, position_id: null,
     ab: 0, bb: 0, hp: 0, sh: 0, sf: 0,
     r: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, so: 0, sb: 0, cs: 0, gidp: 0, e: 0,
   };
@@ -77,6 +77,7 @@ const STAT_COLUMNS: ColDef[] = [...RESULT_COLUMNS, ...PA_COLUMNS];
 
 interface BattingGridProps {
   players: Player[];
+  positions: Position[];
   rows: BattingRow[];
   onChange: (index: number, field: keyof BattingRowLine, value: number | string | boolean | null) => void;
   onNumberChange: (index: number, value: string) => void;
@@ -84,7 +85,9 @@ interface BattingGridProps {
   onAddRow: () => void;
 }
 
-export function BattingGrid({ players, rows, onChange, onNumberChange, onNumberBlur, onAddRow }: BattingGridProps) {
+export function BattingGrid({
+  players, positions, rows, onChange, onNumberChange, onNumberBlur, onAddRow,
+}: BattingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
 
   return (
@@ -97,6 +100,7 @@ export function BattingGrid({ players, rows, onChange, onNumberChange, onNumberB
             </th>
             <th rowSpan={2}>打序</th>
             <th rowSpan={2}>背號</th>
+            <th rowSpan={2}>守位</th>
             <th colSpan={RESULT_COLUMNS.length}>結果 (Results)</th>
             <th colSpan={PA_COLUMNS.length}>打席內容 (PA breakdown)</th>
           </tr>
@@ -136,6 +140,21 @@ export function BattingGrid({ players, rows, onChange, onNumberChange, onNumberB
                     onBlur={() => onNumberBlur(rowIndex)}
                     onKeyDown={handleKeyDown(rowIndex, 1)}
                   />
+                </td>
+                <td>
+                  <select
+                    value={line.position_id ?? ""}
+                    onChange={(e) =>
+                      onChange(rowIndex, "position_id", e.target.value === "" ? null : Number(e.target.value))
+                    }
+                  >
+                    <option value="">—</option>
+                    {positions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name_zh}
+                      </option>
+                    ))}
+                  </select>
                 </td>
                 {STAT_COLUMNS.map((col, i) => (
                   <td key={col.key}>
