@@ -13,6 +13,7 @@ from app.core.security import create_access_token, hash_password
 from app.db.session import get_db as get_db_dependency
 from app.main import app as fastapi_app
 from app.models import BattingLine, GameLineup, League, PitchingLine, Player, SeasonRoster, User
+from app.services.position_seed import seed_default_positions
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -89,6 +90,8 @@ def make_league(db_session, name: str = "Test League", slug: str = "test-league"
     league = League(name=name, slug=slug)
     db_session.add(league)
     db_session.flush()
+    seed_default_positions(db_session, league.id)  # mirrors POST /admin/leagues (§6.2)
+    db_session.flush()
     return league
 
 
@@ -149,12 +152,12 @@ def make_season_roster(db_session, *, league_id: int, season, team, player: Play
 
 def make_lineup(
     db_session, *, game, team, roster: SeasonRoster,
-    bat_order: int = 1, sub_index: int = 0, is_pinch: bool = False, pos: str | None = None,
+    bat_order: int = 1, sub_index: int = 0, is_pinch: bool = False, position_id: int | None = None,
 ) -> GameLineup:
     lineup = GameLineup(
         league_id=game.league_id, game_id=game.id, team_id=team.id, roster_id=roster.id,
         bat_order=bat_order, sub_index=sub_index, is_pinch=is_pinch,
-        number_snapshot=roster.number, pos=pos,
+        number_snapshot=roster.number, position_id=position_id,
     )
     db_session.add(lineup)
     db_session.flush()
@@ -182,7 +185,7 @@ def make_pitching_line(
 
 def make_batting_stat_line(
     db_session, *, game, season, team, player: Player, bat_order: int = 1, sub_index: int = 0,
-    pos: str | None = None, **stats,
+    position_id: int | None = None, **stats,
 ) -> BattingLine:
     """One-call convenience: season_roster + lineup + batting_line for a
     single player's line in `game`."""
@@ -191,6 +194,6 @@ def make_batting_stat_line(
     )
     lineup = make_lineup(
         db_session, game=game, team=team, roster=roster,
-        bat_order=bat_order, sub_index=sub_index, pos=pos,
+        bat_order=bat_order, sub_index=sub_index, position_id=position_id,
     )
     return make_batting_line(db_session, lineup=lineup, **stats)

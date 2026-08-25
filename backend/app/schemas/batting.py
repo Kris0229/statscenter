@@ -31,7 +31,9 @@ class BattingLineOut(BattingLineIn):
     bat_order: int
     sub_index: int
     is_pinch: bool
-    pos: str | None
+    position_id: int | None
+    position_code: str | None
+    position_name_zh: str | None
 
     model_config = {"from_attributes": True}
 

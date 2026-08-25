@@ -11,6 +11,7 @@ from app.api.health import router as health_router
 from app.api.leaderboards import router as leaderboards_router
 from app.api.media import router as media_router
 from app.api.players import router as players_router
+from app.api.positions import router as positions_router
 from app.api.reports import router as reports_router
 from app.api.roster_import import router as roster_import_router
 from app.api.schedule_import import router as schedule_import_router
@@ -41,6 +42,7 @@ app.include_router(roster_import_router, prefix="/api/v1")
 app.include_router(games_router, prefix="/api/v1")
 app.include_router(leaderboards_router, prefix="/api/v1")
 app.include_router(players_router, prefix="/api/v1")
+app.include_router(positions_router, prefix="/api/v1")
 app.include_router(seasons_router, prefix="/api/v1")
 app.include_router(schedule_import_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")

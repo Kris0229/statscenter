@@ -6,7 +6,7 @@ class LineupRowIn(BaseModel):
     bat_order: int
     sub_index: int = 0
     is_pinch: bool = False
-    pos: str | None = None
+    position_id: int | None = None  # §5.2: dropdown from /positions, never free text
 
 
 class LineupRowOut(BaseModel):
@@ -18,7 +18,9 @@ class LineupRowOut(BaseModel):
     bat_order: int
     sub_index: int
     is_pinch: bool
-    pos: str | None
+    position_id: int | None
+    position_code: str | None
+    position_name_zh: str | None
 
     model_config = {"from_attributes": True}
 

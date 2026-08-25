@@ -16,7 +16,7 @@ what keeps this fixture honest as an integration-level Golden Dataset.
 """
 from datetime import date
 
-from app.models import Game, Player, Season, Team
+from app.models import Game, Player, Position, Season, Team
 from tests.conftest import auth_headers, make_league, make_user
 
 # (number, name, ab, bb, h, b2, b3, hr, r, rbi, so)
@@ -98,6 +98,13 @@ def build_rtba_game(client, db_session, suffix: str = "RTBA") -> dict:
     home_players = _make_players(_HOME_BATTERS, home_team)
     away_players = _make_players(_AWAY_BATTERS, away_team)
 
+    # Batting order 1-9 maps onto the 9 standard fielding positions, just for
+    # a realistic, valid position_id per lineup row — no test asserts on it.
+    position_id_by_code = {
+        p.code: p.id for p in db_session.query(Position).filter(Position.league_id == league.id)
+    }
+    _FIELD_ORDER = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
+
     game = Game(
         league_id=league.id, season_id=season.id, game_date=date(2026, 5, 1),
         home_team_id=home_team.id, away_team_id=away_team.id, code="G6",
@@ -115,7 +122,15 @@ def build_rtba_game(client, db_session, suffix: str = "RTBA") -> dict:
         return resp.json()
 
     def _put_lineup(team: Team, rows: list[tuple]) -> dict[int, int]:
-        body = {"rows": [{"number": r[0], "bat_order": r[0], "pos": "OF"} for r in rows]}
+        body = {
+            "rows": [
+                {
+                    "number": r[0], "bat_order": r[0],
+                    "position_id": position_id_by_code[_FIELD_ORDER[(r[0] - 1) % len(_FIELD_ORDER)]],
+                }
+                for r in rows
+            ],
+        }
         result = _put(f"lineups/{team.id}", body)
         return {row["number"]: row["id"] for row in result}  # number -> lineup_id
 

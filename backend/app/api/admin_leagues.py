@@ -14,6 +14,7 @@ from app.schemas.league import (
     LeagueOut,
     LeagueUpdate,
 )
+from app.services.position_seed import seed_default_positions
 
 router = APIRouter(prefix="/admin/leagues", tags=["admin"])
 
@@ -44,6 +45,8 @@ def create_league(
     league = League(name=payload.name, slug=payload.slug, logo_url=payload.logo_url)
     db.add(league)
     try:
+        db.flush()
+        seed_default_positions(db, league.id)
         db.commit()
     except IntegrityError as exc:
         db.rollback()

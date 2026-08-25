@@ -17,6 +17,7 @@ from app.models import (
     GameTeamTotals,
     PitchingLine,
     Player,
+    Position,
     Season,
     SeasonRoster,
     Team,
@@ -173,13 +174,25 @@ def update_game(
 # need a lineup row at all; see PUT .../pitching/{team_id} below.
 # ---------------------------------------------------------------------------
 
+def _get_position_or_404(db: Session, position_id: int, league_id: int) -> Position:
+    position = db.query(Position).filter(
+        Position.id == position_id, Position.league_id == league_id,
+    ).one_or_none()
+    if position is None:
+        raise ApiError(422, f"position_id {position_id} not found in this league", "invalid_input")
+    return position
+
+
 def _lineup_row_out(db: Session, lineup: GameLineup) -> dict:
     roster = db.get(SeasonRoster, lineup.roster_id)
     player = db.get(Player, roster.player_id)
+    position = db.get(Position, lineup.position_id) if lineup.position_id else None
     return {
         "id": lineup.id, "roster_id": roster.id, "player_id": player.id, "name": player.name,
         "number": lineup.number_snapshot, "bat_order": lineup.bat_order, "sub_index": lineup.sub_index,
-        "is_pinch": lineup.is_pinch, "pos": lineup.pos,
+        "is_pinch": lineup.is_pinch, "position_id": lineup.position_id,
+        "position_code": position.code if position else None,
+        "position_name_zh": position.name_zh if position else None,
     }
 
 
@@ -229,10 +242,12 @@ def put_lineup(
             raise ApiError(
                 422, f"no active player with number {row.number} on team {team_id}", "invalid_input",
             )
+        if row.position_id is not None:
+            _get_position_or_404(db, row.position_id, league_id)
         lineup = GameLineup(
             league_id=league_id, game_id=game_id, team_id=team_id, roster_id=roster.id,
             bat_order=row.bat_order, sub_index=row.sub_index, is_pinch=row.is_pinch,
-            number_snapshot=roster.number, pos=row.pos,
+            number_snapshot=roster.number, position_id=row.position_id,
         )
         db.add(lineup)
         new_lineups.append(lineup)
@@ -359,10 +374,14 @@ def _batting_line_out(db: Session, line: BattingLine) -> dict:
     lineup = db.get(GameLineup, line.lineup_id)
     roster = db.get(SeasonRoster, lineup.roster_id)
     player = db.get(Player, roster.player_id)
+    position = db.get(Position, lineup.position_id) if lineup.position_id else None
     return {
         "id": line.id, "lineup_id": line.lineup_id, "roster_id": roster.id, "player_id": player.id,
         "name": player.name, "number": lineup.number_snapshot, "bat_order": lineup.bat_order,
-        "sub_index": lineup.sub_index, "is_pinch": lineup.is_pinch, "pos": lineup.pos,
+        "sub_index": lineup.sub_index, "is_pinch": lineup.is_pinch,
+        "position_id": lineup.position_id,
+        "position_code": position.code if position else None,
+        "position_name_zh": position.name_zh if position else None,
         "ab": line.ab, "bb": line.bb, "hp": line.hp, "sh": line.sh, "sf": line.sf, "pa": line.pa,
         "r": line.r, "h": line.h, "b2": line.b2, "b3": line.b3, "hr": line.hr, "rbi": line.rbi,
         "so": line.so, "sb": line.sb, "cs": line.cs, "gidp": line.gidp, "e": line.e,

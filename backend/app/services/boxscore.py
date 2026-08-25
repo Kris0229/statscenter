@@ -7,6 +7,7 @@ from app.models import (
     GameTeamTotals,
     PitchingLine,
     Player,
+    Position,
     Season,
     SeasonRoster,
     Team,
@@ -50,14 +51,16 @@ def _batting(db, game: Game, team_id: int) -> tuple[list[dict], list[BattingLine
         .order_by(GameLineup.bat_order, GameLineup.sub_index)
         .all()
     )
+    positions = {p.id: p for p in db.query(Position).filter(Position.league_id == game.league_id)}
 
     rows = []
     lines = []
     for line, lineup, player in rows_raw:
         lines.append(line)
+        position = positions.get(lineup.position_id) if lineup.position_id else None
         rows.append({
             "order": lineup.bat_order, "sub": lineup.sub_index, "player_id": player.id,
-            "name": player.name, "pos": lineup.pos,
+            "name": player.name, "pos": position.code if position else None,
             "ab": line.ab, "r": line.r, "h": line.h, "rbi": line.rbi,
             "bb": line.bb, "so": line.so,
             "avg": _running_avg_as_of(db, player.id, game.season_id, game),

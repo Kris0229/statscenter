@@ -25,6 +25,25 @@ from app.models.enums import (
 )
 
 
+class Position(Base):
+    """Per-league position list (§3, §5.2) — game_lineups.position_id
+    references this; lineup position entry is a dropdown, never free text.
+    10 standard positions are seeded per league (see migration 0005);
+    `is_custom` marks ones an Admin added, which are the only ones
+    PATCH/DELETE may touch."""
+
+    __tablename__ = "positions"
+    __table_args__ = (UniqueConstraint("league_id", "code", name="uq_positions_league_code"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    code: Mapped[str] = mapped_column(Text, nullable=False)
+    name_zh: Mapped[str] = mapped_column(Text, nullable=False)
+    sort_order: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    is_custom: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    status: Mapped[str] = mapped_column(entity_status_enum, nullable=False, server_default="active")
+
+
 class Season(Base):
     __tablename__ = "seasons"
     __table_args__ = (Index("idx_seasons_league", "league_id"),)

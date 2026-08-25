@@ -139,7 +139,7 @@ class GameLineup(Base):
     sub_index: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     is_pinch: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     number_snapshot: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    pos: Mapped[str | None] = mapped_column(Text)
+    position_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("positions.id"))
 
 
 class BattingLine(Base):
