@@ -22,6 +22,41 @@ def test_new_league_is_seeded_with_10_default_positions(client, db_session) -> N
     assert body[0]["code"] == "P"
 
 
+def test_softball_league_gets_the_softball_position_list(client, db_session) -> None:
+    league = make_league(db_session, name="Softball Pos", slug="pos-softball", sport="softball")
+    admin = make_user(db_session, email="admin@pos-softball.test", role="admin", league_id=league.id)
+
+    resp = client.get("/api/v1/positions", headers=auth_headers(admin))
+    assert resp.status_code == 200
+    body = resp.json()
+    codes = {p["code"] for p in body}
+    # 自由手 (SF, rover) instead of DH — no bare DH in a softball league's list
+    assert codes == {"P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "SF"}
+    assert "DH" not in codes
+    assert next(p for p in body if p["code"] == "SF")["name_zh"] == "自由手"
+
+
+def test_post_admin_leagues_seeds_the_right_sport_position_list(client, db_session) -> None:
+    super_admin = make_user(db_session, email="super@pos-create.test", role="super_admin", league_id=None)
+
+    resp = client.post(
+        "/api/v1/admin/leagues",
+        json={"name": "New Softball League", "slug": "new-softball-league", "sport": "softball"},
+        headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 201
+    league_id = resp.json()["id"]
+    assert resp.json()["sport"] == "softball"
+
+    admin = make_user(
+        db_session, email="admin@new-softball-league.test", role="admin", league_id=league_id,
+    )
+    positions_resp = client.get("/api/v1/positions", headers=auth_headers(admin))
+    codes = {p["code"] for p in positions_resp.json()}
+    assert "SF" in codes
+    assert "DH" not in codes
+
+
 def test_admin_can_create_custom_position(client, db_session) -> None:
     league, admin = _setup(db_session, "Custom")
 

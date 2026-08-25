@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.models.enums import entity_status_enum, user_role_enum
+from app.models.enums import entity_status_enum, sport_type_enum, user_role_enum
 
 
 class League(Base):
@@ -14,6 +14,7 @@ class League(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    sport: Mapped[str] = mapped_column(sport_type_enum, nullable=False, server_default="baseball")
     logo_url: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(
         entity_status_enum, nullable=False, server_default="active",

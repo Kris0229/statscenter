@@ -86,11 +86,13 @@ def client(db_session):
         fastapi_app.dependency_overrides.pop(get_db_dependency, None)
 
 
-def make_league(db_session, name: str = "Test League", slug: str = "test-league") -> League:
-    league = League(name=name, slug=slug)
+def make_league(
+    db_session, name: str = "Test League", slug: str = "test-league", sport: str = "baseball",
+) -> League:
+    league = League(name=name, slug=slug, sport=sport)
     db_session.add(league)
     db_session.flush()
-    seed_default_positions(db_session, league.id)  # mirrors POST /admin/leagues (§6.2)
+    seed_default_positions(db_session, league.id, sport)  # mirrors POST /admin/leagues (§6.2)
     db_session.flush()
     return league
 

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -6,6 +7,7 @@ from pydantic import BaseModel
 class LeagueCreate(BaseModel):
     name: str
     slug: str
+    sport: Literal["baseball", "softball"]
     logo_url: str | None = None
 
 
@@ -19,6 +21,7 @@ class LeagueOut(BaseModel):
     id: int
     name: str
     slug: str
+    sport: str
     logo_url: str | None
     status: str
     created_at: datetime

@@ -8,6 +8,9 @@ from sqlalchemy.dialects.postgresql import ENUM
 entity_status_enum = ENUM(
     "active", "inactive", name="entity_status", create_type=False,
 )
+sport_type_enum = ENUM(
+    "baseball", "softball", name="sport_type", create_type=False,
+)
 user_role_enum = ENUM(
     "super_admin", "admin", "power", "user", name="user_role", create_type=False,
 )
@@ -31,6 +34,7 @@ media_type_enum = ENUM(
 
 ALL_ENUMS = (
     entity_status_enum,
+    sport_type_enum,
     user_role_enum,
     player_status_enum,
     game_status_enum,

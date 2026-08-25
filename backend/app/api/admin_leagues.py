@@ -42,11 +42,11 @@ def create_league(
     db: Session = Depends(get_db),
     _: User = Depends(_require_super_admin),
 ) -> League:
-    league = League(name=payload.name, slug=payload.slug, logo_url=payload.logo_url)
+    league = League(name=payload.name, slug=payload.slug, sport=payload.sport, logo_url=payload.logo_url)
     db.add(league)
     try:
         db.flush()
-        seed_default_positions(db, league.id)
+        seed_default_positions(db, league.id, league.sport)
         db.commit()
     except IntegrityError as exc:
         db.rollback()

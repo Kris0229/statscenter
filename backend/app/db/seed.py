@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import League, Player, Season, Team, User
+from app.services.position_seed import seed_default_positions
 
 SEED_ADMIN_PASSWORD = "ChangeMe123!"
 
@@ -29,17 +30,20 @@ _PLAYER_TEMPLATES = [
 ]
 
 _LEAGUES = [
-    {"name": "示範聯盟 A", "slug": "demo-league-a"},
-    {"name": "示範聯盟 B", "slug": "demo-league-b"},
+    # One of each sport, so both default position lists get exercised.
+    {"name": "示範聯盟 A", "slug": "demo-league-a", "sport": "baseball"},
+    {"name": "示範聯盟 B", "slug": "demo-league-b", "sport": "softball"},
 ]
 
 
-def _get_or_create_league(db: Session, name: str, slug: str) -> League:
+def _get_or_create_league(db: Session, name: str, slug: str, sport: str) -> League:
     league = db.query(League).filter(League.slug == slug).one_or_none()
     if league is not None:
         return league
-    league = League(name=name, slug=slug)
+    league = League(name=name, slug=slug, sport=sport)
     db.add(league)
+    db.flush()
+    seed_default_positions(db, league.id, sport)
     db.flush()
     return league
 
@@ -112,7 +116,9 @@ def seed() -> None:
     db = SessionLocal()
     try:
         for league_spec in _LEAGUES:
-            league = _get_or_create_league(db, league_spec["name"], league_spec["slug"])
+            league = _get_or_create_league(
+                db, league_spec["name"], league_spec["slug"], league_spec["sport"],
+            )
             _get_or_create_admin(
                 db, league,
                 email=f"admin@{league.slug}.demo",

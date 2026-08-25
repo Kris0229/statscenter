@@ -15,12 +15,13 @@ def test_super_admin_creates_league_and_bootstraps_admin_who_can_log_in(
 
     create_resp = client.post(
         "/api/v1/admin/leagues",
-        json={"name": "League B", "slug": "league-b"},
+        json={"name": "League B", "slug": "league-b", "sport": "baseball"},
         headers=auth_headers(super_admin),
     )
     assert create_resp.status_code == 201
     league_b = create_resp.json()
     assert league_b["slug"] == "league-b"
+    assert league_b["sport"] == "baseball"
 
     bootstrap_resp = client.post(
         f"/api/v1/admin/leagues/{league_b['id']}/admins",
@@ -115,7 +116,7 @@ def test_create_league_duplicate_slug_is_409(client, db_session) -> None:
 
     resp = client.post(
         "/api/v1/admin/leagues",
-        json={"name": "Duplicate", "slug": "dup-slug"},
+        json={"name": "Duplicate", "slug": "dup-slug", "sport": "baseball"},
         headers=auth_headers(super_admin),
     )
     assert resp.status_code == 409
