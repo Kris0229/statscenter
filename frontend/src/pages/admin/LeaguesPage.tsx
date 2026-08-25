@@ -18,6 +18,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -32,6 +39,7 @@ export function LeaguesPage() {
 
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
+  const [sport, setSport] = useState<"baseball" | "softball">("baseball");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -52,9 +60,10 @@ export function LeaguesPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await createLeague({ name, slug });
+      await createLeague({ name, slug, sport });
       setName("");
       setSlug("");
+      setSport("baseball");
       refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "建立聯盟失敗");
@@ -105,6 +114,17 @@ export function LeaguesPage() {
             <FormField label="Slug（英數/連字號）" htmlFor="league-slug" required className="grid gap-1.5">
               <Input id="league-slug" value={slug} onChange={(e) => setSlug(e.target.value)} required />
             </FormField>
+            <FormField label="球種" htmlFor="league-sport" required className="grid gap-1.5">
+              <Select value={sport} onValueChange={(v) => setSport(v as "baseball" | "softball")}>
+                <SelectTrigger id="league-sport" className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="baseball">棒球</SelectItem>
+                  <SelectItem value="softball">壘球</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
             <Button type="submit" disabled={submitting}>
               {submitting ? "建立中…" : "建立"}
             </Button>
@@ -119,6 +139,7 @@ export function LeaguesPage() {
           <TableRow>
             <TableHead>名稱</TableHead>
             <TableHead>Slug</TableHead>
+            <TableHead>球種</TableHead>
             <TableHead>狀態</TableHead>
             <TableHead>管理員</TableHead>
             <TableHead></TableHead>
@@ -129,6 +150,7 @@ export function LeaguesPage() {
             <TableRow key={league.id}>
               <TableCell>{league.name}</TableCell>
               <TableCell>{league.slug}</TableCell>
+              <TableCell>{league.sport === "softball" ? "壘球" : "棒球"}</TableCell>
               <TableCell>
                 <EntityStatusBadge status={league.status} />
               </TableCell>

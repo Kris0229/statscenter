@@ -389,6 +389,7 @@ export function fetchLeagues(): Promise<League[]> {
 export interface LeagueCreateInput {
   name: string;
   slug: string;
+  sport: "baseball" | "softball";
   logo_url?: string;
 }
 

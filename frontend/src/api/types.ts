@@ -221,6 +221,7 @@ export interface League {
   id: number;
   name: string;
   slug: string;
+  sport: "baseball" | "softball";
   logo_url: string | null;
   status: string;
   created_at: string;
