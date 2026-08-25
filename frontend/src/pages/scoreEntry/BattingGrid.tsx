@@ -1,16 +1,43 @@
-import type { BattingLine, Player } from "../../api/types";
+import type { Player } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
-import { hitsInconsistent, paBreakdownMismatch } from "./validation";
+import { hitsInconsistent } from "./validation";
+
+/** Local editing shape for one batting row. `lineup_id` is null until the
+ * lineup has been saved via PUT .../lineups/{team_id} — Save always does
+ * that first, then submits batting keyed by the lineup_ids it gets back. */
+export interface BattingRowLine {
+  lineup_id: number | null;
+  bat_order: number | null;
+  sub_index: number;
+  is_pinch: boolean;
+  pos: string | null;
+  ab: number;
+  bb: number;
+  hp: number;
+  sh: number;
+  sf: number;
+  r: number;
+  h: number;
+  b2: number;
+  b3: number;
+  hr: number;
+  rbi: number;
+  so: number;
+  sb: number;
+  cs: number;
+  gidp: number;
+  e: number;
+}
 
 export interface BattingRow {
-  line: BattingLine;
+  line: BattingRowLine;
   numberText: string;
 }
 
-export function blankBattingLine(): BattingLine {
+export function blankBattingLine(): BattingRowLine {
   return {
-    player_id: 0, bat_order: null, sub_index: 0, pos: null,
-    pa: 0, ab: 0, sh: 0, sf: 0, bb: 0, hp: 0, io: 0, tie: 0,
+    lineup_id: null, bat_order: null, sub_index: 0, is_pinch: false, pos: null,
+    ab: 0, bb: 0, hp: 0, sh: 0, sf: 0,
     r: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, so: 0, sb: 0, cs: 0, gidp: 0, e: 0,
   };
 }
@@ -20,7 +47,7 @@ export function blankBattingRow(): BattingRow {
 }
 
 interface ColDef {
-  key: keyof BattingLine;
+  key: keyof BattingRowLine;
   label: string;
 }
 
@@ -39,14 +66,11 @@ const RESULT_COLUMNS: ColDef[] = [
 ];
 
 const PA_COLUMNS: ColDef[] = [
-  { key: "pa", label: "PA" },
   { key: "ab", label: "AB" },
   { key: "sh", label: "SH" },
   { key: "sf", label: "SF" },
   { key: "bb", label: "BB" },
   { key: "hp", label: "HP" },
-  { key: "io", label: "IO" },
-  { key: "tie", label: "TIE" },
 ];
 
 const STAT_COLUMNS: ColDef[] = [...RESULT_COLUMNS, ...PA_COLUMNS];
@@ -54,7 +78,7 @@ const STAT_COLUMNS: ColDef[] = [...RESULT_COLUMNS, ...PA_COLUMNS];
 interface BattingGridProps {
   players: Player[];
   rows: BattingRow[];
-  onChange: (index: number, field: keyof BattingLine, value: number | string | null) => void;
+  onChange: (index: number, field: keyof BattingRowLine, value: number | string | boolean | null) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
   onAddRow: () => void;
@@ -85,8 +109,8 @@ export function BattingGrid({ players, rows, onChange, onNumberChange, onNumberB
         <tbody>
           {rows.map((row, rowIndex) => {
             const { line } = row;
-            const player = players.find((p) => p.id === line.player_id);
-            const hasError = paBreakdownMismatch(line) || hitsInconsistent(line);
+            const player = players.find((p) => p.number === Number(row.numberText));
+            const hasError = hitsInconsistent(line);
             return (
               <tr key={rowIndex} className={hasError ? "row-error" : undefined}>
                 <td className="name-cell">{player?.name ?? ""}</td>
@@ -137,7 +161,7 @@ export function BattingGrid({ players, rows, onChange, onNumberChange, onNumberB
   );
 }
 
-function cellValue(line: BattingLine, key: keyof BattingLine): string | number {
+function cellValue(line: BattingRowLine, key: keyof BattingRowLine): string | number {
   const v = line[key];
-  return v === null || v === undefined ? "" : (v as string | number);
+  return typeof v === "number" ? v : "";
 }

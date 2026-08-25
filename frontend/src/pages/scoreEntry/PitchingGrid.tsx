@@ -1,15 +1,44 @@
-import type { PitchingLine, Player } from "../../api/types";
+import type { Player } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
 
+/** Local editing shape for one pitching row. Resolved to a season_rosters
+ * row server-side by jersey number (§5.2) — never by player_id directly. */
+export interface PitchingRowLine {
+  seq: number;
+  outs: number;
+  np: number;
+  bf: number;
+  ab: number;
+  h: number;
+  hr: number;
+  bb: number;
+  hp: number;
+  so: number;
+  r: number;
+  er: number;
+  wp: number;
+  gs: boolean;
+  cg: boolean;
+  sho: boolean;
+  is_win: boolean;
+  is_loss: boolean;
+  is_save: boolean;
+  is_hold: boolean;
+  is_blown_save: boolean;
+  is_save_opportunity: boolean;
+}
+
 export interface PitchingRowState {
-  line: PitchingLine;
+  line: PitchingRowLine;
   numberText: string;
 }
 
-export function blankPitchingLine(): PitchingLine {
+export function blankPitchingLine(): PitchingRowLine {
   return {
-    player_id: 0, seq: 1, decision: "none", outs: 0, np: 0, bf: 0, ab: 0, h: 0, hr: 0,
-    bb: 0, hp: 0, so: 0, r: 0, er: 0, wp: 0, gs: false, cg: false, sho: false, sv: false, svo: false,
+    seq: 1, outs: 0, np: 0, bf: 0, ab: 0, h: 0, hr: 0, bb: 0, hp: 0, so: 0, r: 0, er: 0, wp: 0,
+    gs: false, cg: false, sho: false,
+    is_win: false, is_loss: false, is_save: false, is_hold: false,
+    is_blown_save: false, is_save_opportunity: false,
   };
 }
 
@@ -18,7 +47,7 @@ export function blankPitchingRow(): PitchingRowState {
 }
 
 interface NumCol {
-  key: keyof PitchingLine;
+  key: keyof PitchingRowLine;
   label: string;
 }
 
@@ -37,20 +66,25 @@ const NUMERIC_COLUMNS: NumCol[] = [
   { key: "wp", label: "WP" },
 ];
 
+// Independent decision flags (§2/§5.2) — never collapsed into one
+// mutually-exclusive "decision" field; a pitcher can hold a blown save and a
+// later win in the same appearance.
 const FLAG_COLUMNS: NumCol[] = [
   { key: "gs", label: "GS" },
   { key: "cg", label: "CG" },
   { key: "sho", label: "SHO" },
-  { key: "sv", label: "SV" },
-  { key: "svo", label: "SVO" },
+  { key: "is_win", label: "勝" },
+  { key: "is_loss", label: "敗" },
+  { key: "is_save", label: "救援成功" },
+  { key: "is_hold", label: "中繼成功" },
+  { key: "is_blown_save", label: "救援失敗" },
+  { key: "is_save_opportunity", label: "救援機會" },
 ];
-
-const DECISIONS = ["none", "W", "L", "SV", "BS", "HLD", "SVO"];
 
 interface PitchingGridProps {
   players: Player[];
   rows: PitchingRowState[];
-  onChange: (index: number, field: keyof PitchingLine, value: number | string | boolean) => void;
+  onChange: (index: number, field: keyof PitchingRowLine, value: number | boolean) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
   onAddPitcher: () => void;
@@ -61,8 +95,6 @@ export function PitchingGrid({
   players, rows, onChange, onNumberChange, onNumberBlur, onAddPitcher, onRemovePitcher,
 }: PitchingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
-  // numeric columns start after the 背號 input (col 0); the decision <select>
-  // sits between them in DOM order but, like before, isn't part of arrow-key nav.
   const numericColOffset = 1;
   const flagColOffset = numericColOffset + NUMERIC_COLUMNS.length;
 
@@ -73,7 +105,6 @@ export function PitchingGrid({
           <tr>
             <th className="name-cell">投手</th>
             <th>背號</th>
-            <th>勝敗</th>
             {NUMERIC_COLUMNS.map((c) => (
               <th key={c.key}>{c.label}</th>
             ))}
@@ -86,7 +117,7 @@ export function PitchingGrid({
         <tbody>
           {rows.map((row, rowIndex) => {
             const { line } = row;
-            const player = players.find((p) => p.id === line.player_id);
+            const player = players.find((p) => p.number === Number(row.numberText));
             return (
               <tr key={rowIndex}>
                 <td className="name-cell">{player?.name ?? ""}</td>
@@ -100,18 +131,6 @@ export function PitchingGrid({
                     onBlur={() => onNumberBlur(rowIndex)}
                     onKeyDown={handleKeyDown(rowIndex, 0)}
                   />
-                </td>
-                <td>
-                  <select
-                    value={line.decision}
-                    onChange={(e) => onChange(rowIndex, "decision", e.target.value)}
-                  >
-                    {DECISIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
                 </td>
                 {NUMERIC_COLUMNS.map((col, i) => (
                   <td key={col.key}>

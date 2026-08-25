@@ -6,36 +6,36 @@ import {
   ApiError,
   fetchBattingLines,
   fetchGame,
+  fetchInnings,
+  fetchLineup,
   fetchPitchingLines,
   fetchSeasons,
   fetchTeam,
   fetchTeamPlayers,
+  fetchTeamTotals,
   finalizeGame,
-  patchGameLineScore,
   putBattingLines,
+  putInnings,
+  putLineup,
   putPitchingLines,
+  putTeamTotals,
+  reopenGame,
   validateGame,
 } from "@/api/client";
-import type { BattingLine, GameLineScore, PitchingLine, ValidateResult } from "@/api/types";
+import type { InningRow, LineupRowIn, TeamTotalsSide, ValidateResult } from "@/api/types";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { BattingRow } from "./scoreEntry/BattingGrid";
+import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
 import { BattingGrid, blankBattingRow } from "./scoreEntry/BattingGrid";
 import { LineScoreEntry } from "./scoreEntry/LineScoreEntry";
-import type { PitchingRowState } from "./scoreEntry/PitchingGrid";
+import type { PitchingRowLine, PitchingRowState } from "./scoreEntry/PitchingGrid";
 import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/PitchingGrid";
 import "./scoreEntry/ScoreEntryPage.css";
 import { TerminologyDialog } from "./scoreEntry/Terminology";
-import { computeRLobPo } from "./scoreEntry/validation";
 
 const DEFAULT_BATTING_ROWS = 10;
-
-const emptyLineScore: GameLineScore = {
-  home: [], away: [], home_e: 0, away_e: 0, home_lob: 0, away_lob: 0,
-};
 
 export function ScoreEntryPage() {
   const params = useParams<{ gameId: string }>();
@@ -46,81 +46,105 @@ export function ScoreEntryPage() {
     queryKey: ["score-entry-init", gameId],
     queryFn: async () => {
       const game = await fetchGame(gameId);
-      const [seasons, homeTeam, awayTeam, homePlayers, awayPlayers, battingLines, pitchingLines] =
-        await Promise.all([
-          fetchSeasons(),
-          fetchTeam(game.home_team_id),
-          fetchTeam(game.away_team_id),
-          fetchTeamPlayers(game.home_team_id),
-          fetchTeamPlayers(game.away_team_id),
-          fetchBattingLines(gameId),
-          fetchPitchingLines(gameId),
-        ]);
-      return { game, seasons, homeTeam, awayTeam, homePlayers, awayPlayers, battingLines, pitchingLines };
+      const [
+        seasons, homeTeam, awayTeam, homePlayers, awayPlayers,
+        homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
+      ] = await Promise.all([
+        fetchSeasons(),
+        fetchTeam(game.home_team_id),
+        fetchTeam(game.away_team_id),
+        fetchTeamPlayers(game.home_team_id),
+        fetchTeamPlayers(game.away_team_id),
+        fetchLineup(gameId, game.home_team_id),
+        fetchLineup(gameId, game.away_team_id),
+        fetchBattingLines(gameId),
+        fetchPitchingLines(gameId),
+        fetchInnings(gameId),
+        fetchTeamTotals(gameId),
+      ]);
+      return {
+        game, seasons, homeTeam, awayTeam, homePlayers, awayPlayers,
+        homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
+      };
     },
     enabled: Number.isFinite(gameId),
   });
 
   const [seeded, setSeeded] = useState(false);
   const [innings, setInnings] = useState(7);
+  const [dataVersion, setDataVersion] = useState(0);
   const [homeBatting, setHomeBatting] = useState<BattingRow[]>([]);
   const [awayBatting, setAwayBatting] = useState<BattingRow[]>([]);
   const [homePitching, setHomePitching] = useState<PitchingRowState[]>([]);
   const [awayPitching, setAwayPitching] = useState<PitchingRowState[]>([]);
-  const [lineScore, setLineScore] = useState<GameLineScore>(emptyLineScore);
+  const [awayRuns, setAwayRuns] = useState<number[]>([]);
+  const [homeRuns, setHomeRuns] = useState<(number | null)[]>([]);
+  const [homeTotals, setHomeTotals] = useState<TeamTotalsSide>({ errors: 0, lob: null });
+  const [awayTotals, setAwayTotals] = useState<TeamTotalsSide>({ errors: 0, lob: null });
 
   const [validateResult, setValidateResult] = useState<ValidateResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState<ValidateResult["checks"] | null>(null);
 
   useEffect(() => {
     if (seeded || !initialDataQuery.data) return;
-    const { game, seasons, homePlayers, awayPlayers, battingLines, pitchingLines } = initialDataQuery.data;
+    const {
+      game, seasons, homePlayers, awayPlayers, homeLineup, awayLineup,
+      battingLines, pitchingLines, innings: inningsData, teamTotals,
+    } = initialDataQuery.data;
 
     const season = seasons.find((s) => s.id === game.season_id);
     const inn = season?.innings_per_game ?? 7;
     setInnings(inn);
+    setDataVersion(game.data_version);
 
-    const homeIds = new Set(homePlayers.map((p) => p.id));
-    const awayIds = new Set(awayPlayers.map((p) => p.id));
+    const battingByRoster = new Map(battingLines.map((l) => [l.roster_id, l]));
 
-    const seedBattingTeam = (roster: typeof homePlayers, teamIds: Set<number>) => {
-      const existing = battingLines
-        .filter((l) => teamIds.has(l.player_id))
-        .slice()
-        .sort((a, b) => (a.bat_order ?? 999) - (b.bat_order ?? 999));
-      const rows: BattingRow[] = existing.map((line) => ({
-        line,
-        numberText: roster.find((p) => p.id === line.player_id)?.number?.toString() ?? "",
-      }));
+    const seedBattingTeam = (lineup: typeof homeLineup): BattingRow[] => {
+      const sorted = [...lineup].sort((a, b) => a.bat_order - b.bat_order);
+      const rows: BattingRow[] = sorted.map((row) => {
+        const bl = battingByRoster.get(row.roster_id);
+        const line: BattingRowLine = {
+          lineup_id: row.id, bat_order: row.bat_order, sub_index: row.sub_index,
+          is_pinch: row.is_pinch, pos: row.pos,
+          ab: bl?.ab ?? 0, bb: bl?.bb ?? 0, hp: bl?.hp ?? 0, sh: bl?.sh ?? 0, sf: bl?.sf ?? 0,
+          r: bl?.r ?? 0, h: bl?.h ?? 0, b2: bl?.b2 ?? 0, b3: bl?.b3 ?? 0, hr: bl?.hr ?? 0,
+          rbi: bl?.rbi ?? 0, so: bl?.so ?? 0, sb: bl?.sb ?? 0, cs: bl?.cs ?? 0,
+          gidp: bl?.gidp ?? 0, e: bl?.e ?? 0,
+        };
+        return { line, numberText: String(row.number) };
+      });
       while (rows.length < DEFAULT_BATTING_ROWS) rows.push(blankBattingRow());
       return rows;
     };
-    setHomeBatting(seedBattingTeam(homePlayers, homeIds));
-    setAwayBatting(seedBattingTeam(awayPlayers, awayIds));
+    setHomeBatting(seedBattingTeam(homeLineup));
+    setAwayBatting(seedBattingTeam(awayLineup));
 
-    const seedPitchingTeam = (roster: typeof homePlayers, teamIds: Set<number>) => {
-      const existing = pitchingLines.filter((l) => teamIds.has(l.player_id));
-      const rows: PitchingRowState[] = existing.map((line) => ({
-        line,
-        numberText: roster.find((p) => p.id === line.player_id)?.number?.toString() ?? "",
-      }));
+    const seedPitchingTeam = (teamPitching: typeof pitchingLines): PitchingRowState[] => {
+      const rows: PitchingRowState[] = teamPitching.map((pl) => {
+        const line: PitchingRowLine = {
+          seq: pl.seq, outs: pl.outs, np: pl.np, bf: pl.bf, ab: pl.ab, h: pl.h, hr: pl.hr,
+          bb: pl.bb, hp: pl.hp, so: pl.so, r: pl.r, er: pl.er, wp: pl.wp,
+          gs: pl.gs, cg: pl.cg, sho: pl.sho,
+          is_win: pl.is_win, is_loss: pl.is_loss, is_save: pl.is_save, is_hold: pl.is_hold,
+          is_blown_save: pl.is_blown_save, is_save_opportunity: pl.is_save_opportunity,
+        };
+        return { line, numberText: String(pl.number) };
+      });
       return rows.length > 0 ? rows : [blankPitchingRow()];
     };
-    setHomePitching(seedPitchingTeam(homePlayers, homeIds));
-    setAwayPitching(seedPitchingTeam(awayPlayers, awayIds));
+    setHomePitching(seedPitchingTeam(pitchingLines.filter((p) => homePlayers.some((hp) => hp.id === p.player_id))));
+    setAwayPitching(seedPitchingTeam(pitchingLines.filter((p) => awayPlayers.some((ap) => ap.id === p.player_id))));
 
-    const ls = (game.line_score ?? {}) as Partial<GameLineScore>;
-    setLineScore({
-      home: ls.home ?? Array(inn).fill(0),
-      away: ls.away ?? Array(inn).fill(0),
-      home_e: ls.home_e ?? 0,
-      away_e: ls.away_e ?? 0,
-      home_lob: ls.home_lob ?? 0,
-      away_lob: ls.away_lob ?? 0,
-    });
+    const byInning = new Map(inningsData.map((i) => [i.inning_no, i]));
+    setAwayRuns(Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.away_runs ?? 0));
+    setHomeRuns(Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.home_runs ?? null));
+    setHomeTotals(teamTotals.home);
+    setAwayTotals(teamTotals.away);
 
     setSeeded(true);
   }, [initialDataQuery.data, seeded]);
@@ -128,8 +152,8 @@ export function ScoreEntryPage() {
   function handleBattingChange(
     team: "home" | "away",
     index: number,
-    field: keyof BattingLine,
-    value: number | string | null,
+    field: keyof BattingRowLine,
+    value: number | string | boolean | null,
   ) {
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, line: { ...row.line, [field]: value } } : row)));
@@ -140,40 +164,6 @@ export function ScoreEntryPage() {
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, numberText: value } : row)));
   }
 
-  function resolvePlayerByNumber(roster: { id: number; number: number }[], typed: string) {
-    const typedNum = Number(typed);
-    return roster.find((p) => p.number === typedNum) ?? null;
-  }
-
-  function handleBattingNumberBlur(team: "home" | "away", index: number) {
-    const data = initialDataQuery.data;
-    if (!data) return;
-    const roster = team === "home" ? data.homePlayers : data.awayPlayers;
-    const rows = team === "home" ? homeBatting : awayBatting;
-    const setter = team === "home" ? setHomeBatting : setAwayBatting;
-    const typed = rows[index].numberText.trim();
-
-    if (typed === "") {
-      setter((prev) => prev.map((r, i) => (i === index ? { ...r, line: { ...r.line, player_id: 0 } } : r)));
-      return;
-    }
-    const match = resolvePlayerByNumber(roster, typed);
-    if (match) {
-      setter((prev) => prev.map((r, i) => (i === index ? { ...r, line: { ...r.line, player_id: match.id } } : r)));
-      return;
-    }
-    const proceed = window.confirm(`找不到背號 ${typed} 的球員，確定要繼續嗎？`);
-    setter((prev) =>
-      prev.map((r, i) =>
-        i === index
-          ? proceed
-            ? { ...r, line: { ...r.line, player_id: 0 } }
-            : { ...r, numberText: "", line: { ...r.line, player_id: 0 } }
-          : r,
-      ),
-    );
-  }
-
   function handleAddBattingRow(team: "home" | "away") {
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
     setter((prev) => [...prev, blankBattingRow()]);
@@ -182,8 +172,8 @@ export function ScoreEntryPage() {
   function handlePitchingChange(
     team: "home" | "away",
     index: number,
-    field: keyof PitchingLine,
-    value: number | string | boolean,
+    field: keyof PitchingRowLine,
+    value: number | boolean,
   ) {
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, line: { ...row.line, [field]: value } } : row)));
@@ -192,35 +182,6 @@ export function ScoreEntryPage() {
   function handlePitchingNumberChange(team: "home" | "away", index: number, value: string) {
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, numberText: value } : row)));
-  }
-
-  function handlePitchingNumberBlur(team: "home" | "away", index: number) {
-    const data = initialDataQuery.data;
-    if (!data) return;
-    const roster = team === "home" ? data.homePlayers : data.awayPlayers;
-    const rows = team === "home" ? homePitching : awayPitching;
-    const setter = team === "home" ? setHomePitching : setAwayPitching;
-    const typed = rows[index].numberText.trim();
-
-    if (typed === "") {
-      setter((prev) => prev.map((r, i) => (i === index ? { ...r, line: { ...r.line, player_id: 0 } } : r)));
-      return;
-    }
-    const match = resolvePlayerByNumber(roster, typed);
-    if (match) {
-      setter((prev) => prev.map((r, i) => (i === index ? { ...r, line: { ...r.line, player_id: match.id } } : r)));
-      return;
-    }
-    const proceed = window.confirm(`找不到背號 ${typed} 的球員，確定要繼續嗎？`);
-    setter((prev) =>
-      prev.map((r, i) =>
-        i === index
-          ? proceed
-            ? { ...r, line: { ...r.line, player_id: 0 } }
-            : { ...r, numberText: "", line: { ...r.line, player_id: 0 } }
-          : r,
-      ),
-    );
   }
 
   function handleAddPitcher(team: "home" | "away") {
@@ -233,45 +194,100 @@ export function ScoreEntryPage() {
     setter((prev) => prev.filter((_, i) => i !== index));
   }
 
-  function handleLineScoreChange(
-    side: "home" | "away",
-    field: "runs" | "e" | "lob",
-    value: number,
-    inningIndex?: number,
-  ) {
-    setLineScore((prev) => {
-      if (field === "runs" && inningIndex !== undefined) {
-        const arr = [...(prev[side] ?? [])];
-        arr[inningIndex] = value;
-        return { ...prev, [side]: arr };
-      }
-      if (field === "e") return { ...prev, [`${side}_e`]: value };
-      if (field === "lob") return { ...prev, [`${side}_lob`]: value };
-      return prev;
-    });
+  function handleRunsChange(side: "home" | "away", inningIndex: number, value: number | null) {
+    if (side === "away") {
+      setAwayRuns((prev) => prev.map((v, i) => (i === inningIndex ? value ?? 0 : v)));
+    } else {
+      setHomeRuns((prev) => prev.map((v, i) => (i === inningIndex ? value : v)));
+    }
+  }
+
+  function handleTotalsChange(side: "home" | "away", field: "errors" | "lob", value: number | null) {
+    const setter = side === "home" ? setHomeTotals : setAwayTotals;
+    setter((prev) => ({ ...prev, [field]: field === "errors" ? value ?? 0 : value }));
   }
 
   async function handleSave() {
     if (!initialDataQuery.data) return;
-    const { game } = initialDataQuery.data;
+    const { game, homeTeam, awayTeam } = initialDataQuery.data;
     setSaving(true);
     setActionError(null);
+    setConflict(false);
     try {
-      const homeLines = homeBatting.map((r) => r.line).filter((l) => l.player_id > 0 && l.pa > 0);
-      const awayLines = awayBatting.map((r) => r.line).filter((l) => l.player_id > 0 && l.pa > 0);
-      const homeP = homePitching.map((r) => r.line).filter((l) => l.player_id > 0);
-      const awayP = awayPitching.map((r) => r.line).filter((l) => l.player_id > 0);
+      let v = dataVersion;
 
-      await Promise.all([
-        putBattingLines(game.id, game.home_team_id, homeLines),
-        putBattingLines(game.id, game.away_team_id, awayLines),
-        putPitchingLines(game.id, game.home_team_id, homeP),
-        putPitchingLines(game.id, game.away_team_id, awayP),
-        patchGameLineScore(game.id, lineScore),
-      ]);
+      // Step 1: save lineups (only rows with a resolvable jersey number) —
+      // this is what creates/updates the game_lineups the batting PUT keys off.
+      const buildLineupRows = (rows: BattingRow[]): LineupRowIn[] =>
+        rows
+          .filter((r) => r.numberText.trim() !== "" && r.line.bat_order !== null)
+          .map((r) => ({
+            number: Number(r.numberText), bat_order: r.line.bat_order as number,
+            sub_index: r.line.sub_index, is_pinch: r.line.is_pinch, pos: r.line.pos,
+          }));
+
+      const homeLineupResult = await putLineup(game.id, homeTeam.id, buildLineupRows(homeBatting), v);
+      v += 1;
+      const awayLineupResult = await putLineup(game.id, awayTeam.id, buildLineupRows(awayBatting), v);
+      v += 1;
+
+      // Re-attach the lineup_ids the server just assigned/reassigned.
+      const reattach = (rows: BattingRow[], lineupResult: typeof homeLineupResult): BattingRow[] =>
+        rows.map((row) => {
+          if (row.numberText.trim() === "" || row.line.bat_order === null) return row;
+          const match = lineupResult.find(
+            (l) => l.number === Number(row.numberText) && l.bat_order === row.line.bat_order,
+          );
+          return match ? { ...row, line: { ...row.line, lineup_id: match.id } } : row;
+        });
+      const homeBattingReattached = reattach(homeBatting, homeLineupResult);
+      const awayBattingReattached = reattach(awayBatting, awayLineupResult);
+      setHomeBatting(homeBattingReattached);
+      setAwayBatting(awayBattingReattached);
+
+      // Step 2: batting stats, keyed by the lineup_ids from step 1.
+      const buildBattingLines = (rows: BattingRow[]) =>
+        rows
+          .filter((r) => r.line.lineup_id !== null)
+          .map((r) => {
+            const { lineup_id, bat_order: _bo, sub_index: _si, is_pinch: _ip, pos: _pos, ...stats } = r.line;
+            return { lineup_id: lineup_id as number, ...stats };
+          });
+
+      await putBattingLines(game.id, homeTeam.id, buildBattingLines(homeBattingReattached), v);
+      v += 1;
+      await putBattingLines(game.id, awayTeam.id, buildBattingLines(awayBattingReattached), v);
+      v += 1;
+
+      // Step 3: pitching, resolved by jersey number directly (no lineup dependency).
+      const buildPitchingLines = (rows: PitchingRowState[]) =>
+        rows
+          .filter((r) => r.numberText.trim() !== "")
+          .map((r) => ({ number: Number(r.numberText), ...r.line }));
+
+      await putPitchingLines(game.id, homeTeam.id, buildPitchingLines(homePitching), v);
+      v += 1;
+      await putPitchingLines(game.id, awayTeam.id, buildPitchingLines(awayPitching), v);
+      v += 1;
+
+      // Step 4: innings + team totals.
+      const inningRows: InningRow[] = Array.from({ length: innings }, (_, i) => ({
+        inning_no: i + 1, away_runs: awayRuns[i] ?? 0, home_runs: homeRuns[i] ?? null,
+      }));
+      await putInnings(game.id, inningRows, v);
+      v += 1;
+      await putTeamTotals(game.id, homeTotals, awayTotals, v);
+      v += 1;
+
+      setDataVersion(v);
       setValidateResult(null);
+      setNeedsConfirmation(null);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "儲存失敗");
+      if (err instanceof ApiError && err.status === 409) {
+        setConflict(true);
+      } else {
+        setActionError(err instanceof ApiError ? err.message : "儲存失敗");
+      }
     } finally {
       setSaving(false);
     }
@@ -290,19 +306,38 @@ export function ScoreEntryPage() {
     }
   }
 
-  async function handleFinalize() {
+  async function handleFinalize(force = false) {
     if (!initialDataQuery.data) return;
     setFinalizing(true);
     setActionError(null);
     try {
       const { game } = initialDataQuery.data;
-      await finalizeGame(game.id);
+      const idempotencyKey = `web-${game.id}-${Date.now()}`;
+      const result = await finalizeGame(game.id, dataVersion, { force, idempotencyKey });
+      if (result.needs_confirmation) {
+        setNeedsConfirmation(result.checks);
+        return;
+      }
       navigate(`/games/${game.id}/boxscore`);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "完賽失敗");
+      if (err instanceof ApiError && err.status === 409) {
+        setConflict(true);
+      } else {
+        setActionError(err instanceof ApiError ? err.message : "完賽失敗");
+      }
     } finally {
       setFinalizing(false);
     }
+  }
+
+  async function handleReopenAndReload() {
+    if (!initialDataQuery.data) return;
+    try {
+      await reopenGame(initialDataQuery.data.game.id, "資料版本衝突，重新載入修正", dataVersion);
+    } catch {
+      // ignore — even if reopen itself races, the reload below picks up whatever is current
+    }
+    window.location.reload();
   }
 
   if (initialDataQuery.isLoading || !seeded) return <LoadingBlock />;
@@ -311,13 +346,6 @@ export function ScoreEntryPage() {
   }
 
   const { homeTeam, awayTeam, homePlayers, awayPlayers } = initialDataQuery.data;
-
-  const homeBattingArr = homeBatting.map((r) => r.line);
-  const awayBattingArr = awayBatting.map((r) => r.line);
-  const awayPitchingOuts = awayPitching.reduce((s, r) => s + (r.line.outs || 0), 0);
-  const homePitchingOuts = homePitching.reduce((s, r) => s + (r.line.outs || 0), 0);
-  const homeCheck = computeRLobPo(homeBattingArr, lineScore.home_lob ?? 0, awayPitchingOuts);
-  const awayCheck = computeRLobPo(awayBattingArr, lineScore.away_lob ?? 0, homePitchingOuts);
 
   return (
     <div>
@@ -328,18 +356,27 @@ export function ScoreEntryPage() {
         <TerminologyDialog />
       </div>
 
+      {conflict && (
+        <div className="mt-4 rounded-md border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
+          <p className="font-semibold">資料已被其他人更新，無法直接儲存。</p>
+          <p className="mt-1">請重新載入最新資料後再繼續（未儲存的輸入可能需要重新輸入）。</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={handleReopenAndReload}>
+            重新載入最新資料
+          </Button>
+        </div>
+      )}
+
       <div className="mt-4">
         <LineScoreEntry
           innings={innings}
           awayName={awayTeam.name}
           homeName={homeTeam.name}
-          awayRuns={lineScore.away}
-          homeRuns={lineScore.home}
-          awayE={lineScore.away_e ?? 0}
-          homeE={lineScore.home_e ?? 0}
-          awayLob={lineScore.away_lob ?? 0}
-          homeLob={lineScore.home_lob ?? 0}
-          onChange={handleLineScoreChange}
+          awayRuns={awayRuns}
+          homeRuns={homeRuns}
+          awayTotals={awayTotals}
+          homeTotals={homeTotals}
+          onRunsChange={handleRunsChange}
+          onTotalsChange={handleTotalsChange}
         />
       </div>
 
@@ -349,7 +386,7 @@ export function ScoreEntryPage() {
         rows={awayBatting}
         onChange={(i, field, value) => handleBattingChange("away", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("away", i, v)}
-        onNumberBlur={(i) => handleBattingNumberBlur("away", i)}
+        onNumberBlur={() => {}}
         onAddRow={() => handleAddBattingRow("away")}
       />
       <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{awayTeam.name} 投手</h2>
@@ -358,7 +395,7 @@ export function ScoreEntryPage() {
         rows={awayPitching}
         onChange={(i, field, value) => handlePitchingChange("away", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("away", i, v)}
-        onNumberBlur={(i) => handlePitchingNumberBlur("away", i)}
+        onNumberBlur={() => {}}
         onAddPitcher={() => handleAddPitcher("away")}
         onRemovePitcher={(i) => handleRemovePitcher("away", i)}
       />
@@ -369,7 +406,7 @@ export function ScoreEntryPage() {
         rows={homeBatting}
         onChange={(i, field, value) => handleBattingChange("home", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("home", i, v)}
-        onNumberBlur={(i) => handleBattingNumberBlur("home", i)}
+        onNumberBlur={() => {}}
         onAddRow={() => handleAddBattingRow("home")}
       />
       <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{homeTeam.name} 投手</h2>
@@ -378,23 +415,10 @@ export function ScoreEntryPage() {
         rows={homePitching}
         onChange={(i, field, value) => handlePitchingChange("home", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("home", i, v)}
-        onNumberBlur={(i) => handlePitchingNumberBlur("home", i)}
+        onNumberBlur={() => {}}
         onAddPitcher={() => handleAddPitcher("home")}
         onRemovePitcher={(i) => handleRemovePitcher("home", i)}
       />
-
-      <Card className="mt-6">
-        <CardContent className="grid gap-1 text-sm">
-          <p className={awayCheck.ok ? "text-success" : "text-destructive"}>
-            {awayCheck.ok ? "✓" : "✗"} {awayTeam.name} R+LOB+PO 檢查:R{awayCheck.r} + LOB{awayCheck.lob}{" "}
-            + PO{awayCheck.po} {awayCheck.ok ? "=" : "≠"} PA{awayCheck.pa}
-          </p>
-          <p className={homeCheck.ok ? "text-success" : "text-destructive"}>
-            {homeCheck.ok ? "✓" : "✗"} {homeTeam.name} R+LOB+PO 檢查:R{homeCheck.r} + LOB{homeCheck.lob}{" "}
-            + PO{homeCheck.po} {homeCheck.ok ? "=" : "≠"} PA{homeCheck.pa}
-          </p>
-        </CardContent>
-      </Card>
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
@@ -403,7 +427,7 @@ export function ScoreEntryPage() {
         <Button type="button" variant="outline" onClick={handleValidate} disabled={validating}>
           {validating ? "驗證中…" : "伺服器驗證"}
         </Button>
-        <Button type="button" onClick={handleFinalize} disabled={finalizing || !validateResult?.ok}>
+        <Button type="button" onClick={() => handleFinalize(false)} disabled={finalizing || !validateResult?.ok}>
           {finalizing ? "完賽中…" : "完賽"}
         </Button>
       </div>
@@ -418,6 +442,33 @@ export function ScoreEntryPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {needsConfirmation && (
+        <div className="mt-4 rounded-md border border-warning bg-warning/10 p-4 text-sm">
+          <p className="font-semibold">定稿前有以下項目雙方數字不一致，請確認：</p>
+          <ul className="mt-2 grid gap-1">
+            {needsConfirmation.map((c) => (
+              <li key={c.name} className={c.ok ? "text-success" : "text-destructive"}>
+                {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setNeedsConfirmation(null)}>
+              返回修改
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => handleFinalize(true)}
+              disabled={finalizing}
+            >
+              已知悉，仍要定稿
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

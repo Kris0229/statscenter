@@ -1,23 +1,20 @@
+import type { TeamTotalsSide } from "@/api/types";
+
 interface LineScoreEntryProps {
   innings: number;
   awayName: string;
   homeName: string;
   awayRuns: number[];
-  homeRuns: number[];
-  awayE: number;
-  homeE: number;
-  awayLob: number;
-  homeLob: number;
-  onChange: (
-    side: "home" | "away",
-    field: "runs" | "e" | "lob",
-    value: number,
-    inningIndex?: number,
-  ) => void;
+  homeRuns: (number | null)[]; // null = bottom half not played (§4.3) — never conflate with 0
+  awayTotals: TeamTotalsSide;
+  homeTotals: TeamTotalsSide;
+  onRunsChange: (side: "home" | "away", inningIndex: number, value: number | null) => void;
+  onTotalsChange: (side: "home" | "away", field: "errors" | "lob", value: number | null) => void;
 }
 
 export function LineScoreEntry({
-  innings, awayName, homeName, awayRuns, homeRuns, awayE, homeE, awayLob, homeLob, onChange,
+  innings, awayName, homeName, awayRuns, homeRuns, awayTotals, homeTotals,
+  onRunsChange, onTotalsChange,
 }: LineScoreEntryProps) {
   const inningNumbers = Array.from({ length: innings }, (_, i) => i + 1);
 
@@ -29,8 +26,8 @@ export function LineScoreEntry({
           {inningNumbers.map((n) => (
             <th key={n}>{n}</th>
           ))}
-          <th>E</th>
-          <th>LOB</th>
+          <th>失誤</th>
+          <th>殘壘</th>
         </tr>
       </thead>
       <tbody>
@@ -38,19 +35,19 @@ export function LineScoreEntry({
           name={awayName}
           side="away"
           runs={awayRuns}
-          e={awayE}
-          lob={awayLob}
+          totals={awayTotals}
           innings={innings}
-          onChange={onChange}
+          onRunsChange={onRunsChange}
+          onTotalsChange={onTotalsChange}
         />
         <LineScoreRow
           name={homeName}
           side="home"
           runs={homeRuns}
-          e={homeE}
-          lob={homeLob}
+          totals={homeTotals}
           innings={innings}
-          onChange={onChange}
+          onRunsChange={onRunsChange}
+          onTotalsChange={onTotalsChange}
         />
       </tbody>
     </table>
@@ -58,15 +55,15 @@ export function LineScoreEntry({
 }
 
 function LineScoreRow({
-  name, side, runs, e, lob, innings, onChange,
+  name, side, runs, totals, innings, onRunsChange, onTotalsChange,
 }: {
   name: string;
   side: "home" | "away";
-  runs: number[];
-  e: number;
-  lob: number;
+  runs: (number | null)[];
+  totals: TeamTotalsSide;
   innings: number;
-  onChange: LineScoreEntryProps["onChange"];
+  onRunsChange: LineScoreEntryProps["onRunsChange"];
+  onTotalsChange: LineScoreEntryProps["onTotalsChange"];
 }) {
   return (
     <tr>
@@ -76,8 +73,11 @@ function LineScoreRow({
           <input
             type="number"
             className="grid-cell"
-            value={runs[i] ?? 0}
-            onChange={(ev) => onChange(side, "runs", Number(ev.target.value) || 0, i)}
+            placeholder="/"
+            value={runs[i] ?? ""}
+            onChange={(ev) =>
+              onRunsChange(side, i, ev.target.value === "" ? null : Number(ev.target.value) || 0)
+            }
           />
         </td>
       ))}
@@ -85,16 +85,16 @@ function LineScoreRow({
         <input
           type="number"
           className="grid-cell"
-          value={e}
-          onChange={(ev) => onChange(side, "e", Number(ev.target.value) || 0)}
+          value={totals.errors}
+          onChange={(ev) => onTotalsChange(side, "errors", Number(ev.target.value) || 0)}
         />
       </td>
       <td>
         <input
           type="number"
           className="grid-cell"
-          value={lob}
-          onChange={(ev) => onChange(side, "lob", Number(ev.target.value) || 0)}
+          value={totals.lob ?? ""}
+          onChange={(ev) => onTotalsChange(side, "lob", ev.target.value === "" ? null : Number(ev.target.value) || 0)}
         />
       </td>
     </tr>

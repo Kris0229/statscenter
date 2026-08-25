@@ -1,23 +1,29 @@
 import type {
   BattingLeaderboardRow,
-  BattingLine,
+  BattingLineIn,
+  BattingLineOut,
   Boxscore,
+  FinalizeResponse,
   Game,
   GameCreateInput,
-  GameLineScore,
   ImportResult,
+  InningRow,
   League,
   LeagueAdmin,
   LeaderboardQuery,
+  LineupRowIn,
+  LineupRowOut,
   Media,
   PitchingLeaderboardRow,
-  PitchingLine,
+  PitchingLineIn,
+  PitchingLineOut,
   Player,
   PlayerStats,
   Report,
   ReportHighlights,
   Season,
   Team,
+  TeamTotalsSide,
   ValidateResult,
 } from "./types";
 
@@ -183,40 +189,84 @@ export function createGame(input: GameCreateInput): Promise<Game> {
   return apiFetch<Game>("/games", { method: "POST", body: JSON.stringify(input) });
 }
 
-export function patchGameLineScore(gameId: number, lineScore: GameLineScore): Promise<Game> {
-  return apiFetch<Game>(`/games/${gameId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ line_score: lineScore }),
+export function fetchLineup(gameId: number, teamId: number): Promise<LineupRowOut[]> {
+  return apiFetch<LineupRowOut[]>(`/games/${gameId}/lineups/${teamId}`);
+}
+
+export function putLineup(
+  gameId: number,
+  teamId: number,
+  rows: LineupRowIn[],
+  dataVersion: number,
+): Promise<LineupRowOut[]> {
+  return apiFetch<LineupRowOut[]>(`/games/${gameId}/lineups/${teamId}`, {
+    method: "PUT",
+    body: JSON.stringify({ rows, data_version: dataVersion }),
   });
 }
 
-export function fetchBattingLines(gameId: number): Promise<BattingLine[]> {
-  return apiFetch<BattingLine[]>(`/games/${gameId}/batting`);
+export function fetchInnings(gameId: number): Promise<InningRow[]> {
+  return apiFetch<InningRow[]>(`/games/${gameId}/innings`);
 }
 
-export function fetchPitchingLines(gameId: number): Promise<PitchingLine[]> {
-  return apiFetch<PitchingLine[]>(`/games/${gameId}/pitching`);
+export function putInnings(
+  gameId: number,
+  innings: InningRow[],
+  dataVersion: number,
+): Promise<InningRow[]> {
+  return apiFetch<InningRow[]>(`/games/${gameId}/innings`, {
+    method: "PUT",
+    body: JSON.stringify({ innings, data_version: dataVersion }),
+  });
+}
+
+export function fetchTeamTotals(gameId: number): Promise<{ home: TeamTotalsSide; away: TeamTotalsSide }> {
+  return apiFetch(`/games/${gameId}/team-totals`);
+}
+
+export function putTeamTotals(
+  gameId: number,
+  home: TeamTotalsSide,
+  away: TeamTotalsSide,
+  dataVersion: number,
+): Promise<{ home: { team_id: number } & TeamTotalsSide; away: { team_id: number } & TeamTotalsSide }> {
+  return apiFetch(`/games/${gameId}/team-totals`, {
+    method: "PUT",
+    body: JSON.stringify({ home, away, data_version: dataVersion }),
+  });
+}
+
+export function fetchBattingLines(gameId: number, teamId?: number): Promise<BattingLineOut[]> {
+  const qs = teamId != null ? `?team_id=${teamId}` : "";
+  return apiFetch<BattingLineOut[]>(`/games/${gameId}/batting${qs}`);
+}
+
+export function fetchPitchingLines(gameId: number, teamId?: number): Promise<PitchingLineOut[]> {
+  const qs = teamId != null ? `?team_id=${teamId}` : "";
+  return apiFetch<PitchingLineOut[]>(`/games/${gameId}/pitching${qs}`);
 }
 
 export function putBattingLines(
   gameId: number,
   teamId: number,
-  lines: BattingLine[],
-): Promise<BattingLine[]> {
-  return apiFetch<BattingLine[]>(`/games/${gameId}/batting`, {
+  lines: BattingLineIn[],
+  dataVersion: number,
+): Promise<BattingLineOut[]> {
+  return apiFetch<BattingLineOut[]>(`/games/${gameId}/batting/${teamId}`, {
     method: "PUT",
-    body: JSON.stringify({ team_id: teamId, lines }),
+    body: JSON.stringify({ lines, data_version: dataVersion }),
   });
 }
 
 export function putPitchingLines(
   gameId: number,
   teamId: number,
-  lines: PitchingLine[],
-): Promise<PitchingLine[]> {
-  return apiFetch<PitchingLine[]>(`/games/${gameId}/pitching`, {
+  lines: PitchingLineIn[],
+  dataVersion: number,
+): Promise<PitchingLineOut[]> {
+  return apiFetch<PitchingLineOut[]>(`/games/${gameId}/pitching/${teamId}`, {
     method: "PUT",
-    body: JSON.stringify({ team_id: teamId, lines }),
+    body: JSON.stringify({ lines, data_version: dataVersion }),
   });
 }
 
@@ -224,8 +274,30 @@ export function validateGame(gameId: number): Promise<ValidateResult> {
   return apiFetch<ValidateResult>(`/games/${gameId}/validate`, { method: "POST" });
 }
 
-export function finalizeGame(gameId: number): Promise<Game> {
-  return apiFetch<Game>(`/games/${gameId}/finalize`, { method: "POST" });
+export function finalizeGame(
+  gameId: number,
+  dataVersion: number,
+  options: { force?: boolean; idempotencyKey: string },
+): Promise<FinalizeResponse> {
+  return apiFetch<FinalizeResponse>(`/games/${gameId}/finalize`, {
+    method: "POST",
+    headers: { "Idempotency-Key": options.idempotencyKey },
+    body: JSON.stringify({ data_version: dataVersion, force: options.force ?? false }),
+  });
+}
+
+export function reopenGame(gameId: number, reason: string, dataVersion: number): Promise<Game> {
+  return apiFetch<Game>(`/games/${gameId}/reopen`, {
+    method: "POST",
+    body: JSON.stringify({ reason, data_version: dataVersion }),
+  });
+}
+
+export function voidGame(gameId: number, reason: string, dataVersion: number): Promise<Game> {
+  return apiFetch<Game>(`/games/${gameId}/void`, {
+    method: "POST",
+    body: JSON.stringify({ reason, data_version: dataVersion }),
+  });
 }
 
 export function fetchGameMedia(gameId: number): Promise<Media[]> {

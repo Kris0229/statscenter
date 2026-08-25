@@ -25,14 +25,12 @@ interface Term {
 const BATTING_TERMS: Term[] = [
   { term: "打序", desc: "打擊順序" },
   { term: "背號", desc: "球衣號碼" },
-  { term: "PA", desc: "打席" },
+  { term: "PA", desc: "打席（AB+BB+HP+SH+SF，系統自動計算，不可手動輸入）" },
   { term: "AB", desc: "打數" },
   { term: "SH", desc: "犧牲觸擊" },
   { term: "SF", desc: "高飛犧牲打" },
   { term: "BB", desc: "四壞球保送" },
   { term: "HP", desc: "觸身球" },
-  { term: "IO", desc: "妨礙上壘／非打數上壘（依協會定義）" },
-  { term: "TIE", desc: "其他特殊上壘（依協會定義）" },
   { term: "R", desc: "得分" },
   { term: "H", desc: "安打" },
   { term: "2B", desc: "二壘打" },
@@ -48,7 +46,6 @@ const BATTING_TERMS: Term[] = [
 
 const PITCHING_TERMS: Term[] = [
   { term: "背號", desc: "球衣號碼" },
-  { term: "勝敗", desc: "決勝結果：W 勝／L 敗／SV 救援成功／BS 救援失敗／HLD 中繼成功／SVO 救援機會" },
   { term: "局數(outs)", desc: "投球局數，以出局數輸入（3 出局 = 1 局）" },
   { term: "NP", desc: "投球數" },
   { term: "BF", desc: "面對打者數" },
@@ -64,8 +61,12 @@ const PITCHING_TERMS: Term[] = [
   { term: "GS", desc: "先發" },
   { term: "CG", desc: "完投" },
   { term: "SHO", desc: "完封" },
-  { term: "SV", desc: "救援成功" },
-  { term: "SVO", desc: "救援機會" },
+  { term: "勝", desc: "勝投——與其他決定標記各自獨立勾選，非單一下拉選單" },
+  { term: "敗", desc: "敗投" },
+  { term: "救援成功", desc: "SV" },
+  { term: "中繼成功", desc: "HLD" },
+  { term: "救援失敗", desc: "BS——同一次出賽仍可能之後再拿到勝投，兩者不互斥" },
+  { term: "救援機會", desc: "SVO" },
 ];
 
 const LINE_SCORE_TERMS: Term[] = [

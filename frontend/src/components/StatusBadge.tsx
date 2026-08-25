@@ -5,8 +5,10 @@ const GAME_STATUS: Record<string, { label: string; className: string }> = {
   scheduled: { label: "未開賽", className: "border-border bg-transparent text-muted-foreground" },
   in_progress: { label: "進行中", className: "border-transparent bg-warning text-warning-foreground" },
   final: { label: "已完成", className: "border-transparent bg-success text-success-foreground" },
+  reopened: { label: "修訂中", className: "border-transparent bg-warning text-warning-foreground" },
   postponed: { label: "延賽", className: "border-transparent bg-muted text-muted-foreground" },
   cancelled: { label: "取消", className: "border-transparent bg-destructive text-white" },
+  void: { label: "已作廢", className: "border-transparent bg-destructive text-white" },
 };
 
 const ENTITY_STATUS: Record<string, { label: string; className: string }> = {

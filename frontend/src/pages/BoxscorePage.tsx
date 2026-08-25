@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 
-import { createReport, fetchBoxscore, fetchReportsForGame } from "@/api/client";
+import { ApiError, createReport, fetchBoxscore, fetchReportsForGame, reopenGame, voidGame } from "@/api/client";
 import type { Boxscore, BoxscoreBattingNotes, BoxscoreTeamSide } from "@/api/types";
 import { MediaWall } from "@/components/MediaWall";
 import { useMe } from "@/hooks/useMe";
@@ -70,8 +71,63 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
       <BattingNotesView notes={boxscore.home.batting_notes} />
       <PitchingTable side={boxscore.home} />
 
+      <GameLifecycleActions game={boxscore.game} />
       <ReportSection gameId={boxscore.game.id} />
       <MediaWall gameId={boxscore.game.id} />
+    </div>
+  );
+}
+
+function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
+  const meQuery = useMe();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (meQuery.data?.role !== "admin") return null;
+  if (game.status !== "final") return null;
+
+  async function handleReopen() {
+    const reason = window.prompt("重開修訂原因（必填）：");
+    if (!reason || !reason.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await reopenGame(game.id, reason.trim(), game.data_version);
+      navigate(`/games/${game.id}/score-entry`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "重新開放失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVoid() {
+    const reason = window.prompt("作廢原因（必填，資料仍會保留但不列入排行榜）：");
+    if (!reason || !reason.trim()) return;
+    if (!window.confirm("確定要將這場比賽作廢嗎？")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await voidGame(game.id, reason.trim(), game.data_version);
+      queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "作廢失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="no-print mb-6 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+      <Button type="button" variant="outline" onClick={handleReopen} disabled={busy}>
+        重新開放修訂
+      </Button>
+      <Button type="button" variant="destructive" onClick={handleVoid} disabled={busy}>
+        作廢比賽
+      </Button>
+      <FormError message={error} />
     </div>
   );
 }

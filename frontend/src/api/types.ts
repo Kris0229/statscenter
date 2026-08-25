@@ -16,7 +16,11 @@ export interface Game {
   home_team_id: number;
   away_team_id: number;
   status: string;
-  line_score: Record<string, unknown> | null;
+  data_version: number;
+  ended_early: boolean;
+  end_reason: string | null;
+  mvp_roster_id: number | null;
+  reopen_reason: string | null;
   code: string | null;
   finalized_at: string | null;
 }
@@ -66,7 +70,10 @@ export interface BoxscoreTeamSide {
 }
 
 export interface Boxscore {
-  game: { id: number; date: string; venue: string | null; code: string | null; status: string };
+  game: {
+    id: number; date: string; venue: string | null; code: string | null; status: string;
+    data_version: number;
+  };
   line_score: {
     home: number[];
     away: number[];
@@ -239,19 +246,12 @@ export interface ImportResult {
   committed: boolean;
 }
 
-export interface BattingLine {
-  player_id: number;
-  bat_order: number | null;
-  sub_index: number;
-  pos: string | null;
-  pa: number;
+export interface BattingStatFields {
   ab: number;
-  sh: number;
-  sf: number;
   bb: number;
   hp: number;
-  io: number;
-  tie: number;
+  sh: number;
+  sf: number;
   r: number;
   h: number;
   b2: number;
@@ -265,10 +265,25 @@ export interface BattingLine {
   e: number;
 }
 
-export interface PitchingLine {
+/** Server payload for PUT .../batting/{team_id} — keyed by lineup_id, not player_id. */
+export interface BattingLineIn extends BattingStatFields {
+  lineup_id: number;
+}
+
+export interface BattingLineOut extends BattingLineIn {
+  id: number;
+  pa: number; // server-computed (ab+bb+hp+sh+sf), read-only
+  roster_id: number;
   player_id: number;
-  seq: number;
-  decision: string;
+  name: string;
+  number: number;
+  bat_order: number;
+  sub_index: number;
+  is_pinch: boolean;
+  pos: string | null;
+}
+
+export interface PitchingStatFields {
   outs: number;
   np: number;
   bf: number;
@@ -284,8 +299,51 @@ export interface PitchingLine {
   gs: boolean;
   cg: boolean;
   sho: boolean;
-  sv: boolean;
-  svo: boolean;
+  is_win: boolean;
+  is_loss: boolean;
+  is_save: boolean;
+  is_hold: boolean;
+  is_blown_save: boolean;
+  is_save_opportunity: boolean;
+}
+
+/** Server payload for PUT .../pitching/{team_id} — resolved by jersey number, not player_id. */
+export interface PitchingLineIn extends PitchingStatFields {
+  number: number;
+  seq: number;
+}
+
+export interface PitchingLineOut extends PitchingLineIn {
+  id: number;
+  roster_id: number;
+  player_id: number;
+  name: string;
+}
+
+export interface LineupRowIn {
+  number: number;
+  bat_order: number;
+  sub_index: number;
+  is_pinch: boolean;
+  pos: string | null;
+}
+
+export interface LineupRowOut extends LineupRowIn {
+  id: number; // game_lineups.id — this is the lineup_id batting lines key off
+  roster_id: number;
+  player_id: number;
+  name: string;
+}
+
+export interface InningRow {
+  inning_no: number;
+  away_runs: number;
+  home_runs: number | null; // null = bottom half not played
+}
+
+export interface TeamTotalsSide {
+  errors: number;
+  lob: number | null;
 }
 
 export interface ValidateCheck {
@@ -299,13 +357,10 @@ export interface ValidateResult {
   checks: ValidateCheck[];
 }
 
-export interface GameLineScore {
-  home: number[];
-  away: number[];
-  home_e?: number;
-  away_e?: number;
-  home_lob?: number;
-  away_lob?: number;
+export interface FinalizeResponse {
+  needs_confirmation: boolean;
+  checks: ValidateCheck[];
+  game: Game | null;
 }
 
 export interface GameCreateInput {
