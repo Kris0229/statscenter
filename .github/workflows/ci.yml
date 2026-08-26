@@ -34,6 +34,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -e ".[dev]"
+      - run: ruff check app tests
       - run: pytest -q
 
   frontend:
@@ -47,5 +48,6 @@ jobs:
         with:
           node-version: "20"
       - run: npm install
+      - run: npm run lint
       - run: npm run build
       - run: npm test
