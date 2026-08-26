@@ -47,7 +47,7 @@ export function LoginPage() {
     >
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <h1 className="text-2xl font-bold tracking-tight text-primary">登入</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">登入</h1>
           <CardDescription>棒壘聯盟成績管理系統</CardDescription>
         </CardHeader>
         <CardContent>

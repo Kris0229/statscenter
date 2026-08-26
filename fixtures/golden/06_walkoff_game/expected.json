@@ -26,7 +26,7 @@
   },
   "boxscore": {
     "game": {
-      "id": 19,
+      "id": 1,
       "date": "2026-05-01",
       "venue": null,
       "code": "G1",
@@ -66,7 +66,7 @@
     },
     "home": {
       "team": {
-        "id": 35,
+        "id": 1,
         "name": "Golden06主隊",
         "logo_url": null
       },
@@ -74,7 +74,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 206,
+          "player_id": 1,
           "name": "主1",
           "pos": "P",
           "ab": 2,
@@ -88,7 +88,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 207,
+          "player_id": 2,
           "name": "主2",
           "pos": "C",
           "ab": 2,
@@ -102,7 +102,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 208,
+          "player_id": 3,
           "name": "主3",
           "pos": "1B",
           "ab": 3,
@@ -123,7 +123,7 @@
       },
       "pitching": [
         {
-          "player_id": 206,
+          "player_id": 1,
           "name": "主1",
           "ip": "7.0",
           "h": 2,
@@ -139,7 +139,7 @@
     },
     "away": {
       "team": {
-        "id": 36,
+        "id": 2,
         "name": "Golden06客隊",
         "logo_url": null
       },
@@ -147,7 +147,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 209,
+          "player_id": 4,
           "name": "客1",
           "pos": "P",
           "ab": 3,
@@ -161,7 +161,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 210,
+          "player_id": 5,
           "name": "客2",
           "pos": "C",
           "ab": 2,
@@ -175,7 +175,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 211,
+          "player_id": 6,
           "name": "客3",
           "pos": "1B",
           "ab": 2,
@@ -196,7 +196,7 @@
       },
       "pitching": [
         {
-          "player_id": 209,
+          "player_id": 4,
           "name": "客1",
           "ip": "6.0",
           "h": 3,
@@ -214,9 +214,9 @@
   "leaderboard_batting": [
     {
       "rank": 1,
-      "player_id": 206,
+      "player_id": 1,
       "player_name": "主1",
-      "team_id": 35,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -241,9 +241,9 @@
     },
     {
       "rank": 1,
-      "player_id": 207,
+      "player_id": 2,
       "player_name": "主2",
-      "team_id": 35,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -268,9 +268,9 @@
     },
     {
       "rank": 1,
-      "player_id": 208,
+      "player_id": 3,
       "player_name": "主3",
-      "team_id": 35,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -295,9 +295,9 @@
     },
     {
       "rank": 1,
-      "player_id": 209,
+      "player_id": 4,
       "player_name": "客1",
-      "team_id": 36,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -322,9 +322,9 @@
     },
     {
       "rank": 1,
-      "player_id": 210,
+      "player_id": 5,
       "player_name": "客2",
-      "team_id": 36,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -349,9 +349,9 @@
     },
     {
       "rank": 1,
-      "player_id": 211,
+      "player_id": 6,
       "player_name": "客3",
-      "team_id": 36,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -378,9 +378,9 @@
   "leaderboard_pitching": [
     {
       "rank": 1,
-      "player_id": 206,
+      "player_id": 1,
       "player_name": "主1",
-      "team_id": 35,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "gs": 1,
@@ -405,9 +405,9 @@
     },
     {
       "rank": 2,
-      "player_id": 209,
+      "player_id": 4,
       "player_name": "客1",
-      "team_id": 36,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "gs": 1,

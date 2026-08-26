@@ -206,6 +206,47 @@ def get_leaderboard(client, fixture: dict, mode: str) -> list:
     return resp.json()
 
 
+_VOLATILE_KEYS = {"generated_at"}
+_VOLATILE_URL_KEYS = {"url"}  # LocalStorageBackend keys on uuid4 — never stable across runs
+
+
+def _canonicalize(value, id_counters: dict, parent_key: str | None = None):
+    """Replaces DB-assigned primary/foreign key values and other
+    run-specific fields (storage URLs, generated_at timestamps) with stable
+    placeholders, so `expected.json` reproduces byte-for-byte on a full
+    from-scratch regeneration instead of drifting with whatever sequence
+    values and wall-clock time happened to be current when it was written.
+    "*_id" keys are remapped per field-name (all "player_id" occurrences
+    share one counter, "team_id" another, ...) so cross-references within
+    one fixture — e.g. the same player's id in both the boxscore and the
+    leaderboard — stay internally consistent after remapping. A bare "id"
+    is ambiguous on its own (a game's id and a team's id are unrelated
+    sequences that can coincidentally land on the same raw number), so
+    it's bucketed by its parent key instead (game.id vs team.id) —
+    otherwise two such coincidentally-equal ids collide into one bucket
+    and the whole file's numbering shifts depending on incidental DB state.
+    """
+    if isinstance(value, dict):
+        result = {}
+        for k, v in value.items():
+            if k in _VOLATILE_KEYS:
+                result[k] = "<generated_at>"
+            elif k in _VOLATILE_URL_KEYS and isinstance(v, str):
+                result[k] = "<generated_url>"
+            elif k == "id" and isinstance(v, int):
+                bucket = id_counters.setdefault(f"{parent_key}.id", {})
+                result[k] = bucket.setdefault(v, len(bucket) + 1)
+            elif k.endswith("_id") and isinstance(v, int):
+                bucket = id_counters.setdefault(k, {})
+                result[k] = bucket.setdefault(v, len(bucket) + 1)
+            else:
+                result[k] = _canonicalize(v, id_counters, parent_key=k)
+        return result
+    if isinstance(value, list):
+        return [_canonicalize(item, id_counters, parent_key=parent_key) for item in value]
+    return value
+
+
 def write_golden_fixture(
     fixture_id: str, description: str, spec_ref: str,
     input_payload: dict, expected_payload: dict, *, png_bytes: bytes | None = None,
@@ -216,7 +257,10 @@ def write_golden_fixture(
     four-check results, leaderboard rows, report payload) rather than
     hand-computed numbers — the system under test is the source of truth,
     this just pins today's correct behavior against future regressions.
+    DB-assigned ids and run-specific timestamps/URLs are canonicalized
+    first (see `_canonicalize`) so the file is actually reproducible.
     """
+    expected_payload = _canonicalize(expected_payload, {})
     out_dir = FIXTURES_DIR / fixture_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "input.json").write_text(

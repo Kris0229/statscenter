@@ -1,9 +1,9 @@
 {
   "season_2025_leaderboard_row": {
     "rank": 1,
-    "player_id": 244,
+    "player_id": 1,
     "player_name": "轉隊球員",
-    "team_id": 43,
+    "team_id": 1,
     "qualified": true,
     "g": 1,
     "pa": 3,
@@ -28,9 +28,9 @@
   },
   "season_2026_leaderboard_row": {
     "rank": 1,
-    "player_id": 244,
+    "player_id": 1,
     "player_name": "轉隊球員",
-    "team_id": 44,
+    "team_id": 2,
     "qualified": true,
     "g": 1,
     "pa": 3,
@@ -53,6 +53,6 @@
     "slg": 0.667,
     "ops": 1.334
   },
-  "season_2025_boxscore_home_team_id": 43,
+  "season_2025_boxscore_home_team_id": 1,
   "image_layout_snapshot": "not_applicable — this fixture spans two seasons/games"
 }

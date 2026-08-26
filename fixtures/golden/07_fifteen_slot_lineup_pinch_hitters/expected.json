@@ -26,7 +26,7 @@
   },
   "boxscore": {
     "game": {
-      "id": 20,
+      "id": 1,
       "date": "2026-05-01",
       "venue": null,
       "code": "G1",
@@ -66,7 +66,7 @@
     },
     "home": {
       "team": {
-        "id": 37,
+        "id": 1,
         "name": "Golden07主隊",
         "logo_url": null
       },
@@ -74,7 +74,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 212,
+          "player_id": 1,
           "name": "主1",
           "pos": "P",
           "ab": 3,
@@ -88,7 +88,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 213,
+          "player_id": 2,
           "name": "主2先發",
           "pos": "C",
           "ab": 1,
@@ -102,7 +102,7 @@
         {
           "order": 2,
           "sub": 1,
-          "player_id": 214,
+          "player_id": 3,
           "name": "代打A",
           "pos": "C",
           "ab": 1,
@@ -116,7 +116,7 @@
         {
           "order": 2,
           "sub": 2,
-          "player_id": 215,
+          "player_id": 4,
           "name": "代打B",
           "pos": "C",
           "ab": 1,
@@ -130,7 +130,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 216,
+          "player_id": 5,
           "name": "主3",
           "pos": "1B",
           "ab": 3,
@@ -144,7 +144,7 @@
         {
           "order": 4,
           "sub": 0,
-          "player_id": 217,
+          "player_id": 6,
           "name": "主4",
           "pos": "2B",
           "ab": 3,
@@ -158,7 +158,7 @@
         {
           "order": 5,
           "sub": 0,
-          "player_id": 218,
+          "player_id": 7,
           "name": "主5先發",
           "pos": "3B",
           "ab": 1,
@@ -172,7 +172,7 @@
         {
           "order": 5,
           "sub": 1,
-          "player_id": 219,
+          "player_id": 8,
           "name": "代打C",
           "pos": "3B",
           "ab": 1,
@@ -186,7 +186,7 @@
         {
           "order": 5,
           "sub": 2,
-          "player_id": 220,
+          "player_id": 9,
           "name": "代打D",
           "pos": "3B",
           "ab": 1,
@@ -200,7 +200,7 @@
         {
           "order": 6,
           "sub": 0,
-          "player_id": 221,
+          "player_id": 10,
           "name": "主6",
           "pos": "SS",
           "ab": 2,
@@ -214,7 +214,7 @@
         {
           "order": 7,
           "sub": 0,
-          "player_id": 222,
+          "player_id": 11,
           "name": "主7",
           "pos": "LF",
           "ab": 2,
@@ -228,7 +228,7 @@
         {
           "order": 8,
           "sub": 0,
-          "player_id": 223,
+          "player_id": 12,
           "name": "主8",
           "pos": "CF",
           "ab": 2,
@@ -242,7 +242,7 @@
         {
           "order": 9,
           "sub": 0,
-          "player_id": 224,
+          "player_id": 13,
           "name": "主9先發",
           "pos": "RF",
           "ab": 1,
@@ -256,7 +256,7 @@
         {
           "order": 9,
           "sub": 1,
-          "player_id": 225,
+          "player_id": 14,
           "name": "代打E",
           "pos": "RF",
           "ab": 1,
@@ -270,7 +270,7 @@
         {
           "order": 9,
           "sub": 2,
-          "player_id": 226,
+          "player_id": 15,
           "name": "代打F",
           "pos": "RF",
           "ab": 1,
@@ -291,7 +291,7 @@
       },
       "pitching": [
         {
-          "player_id": 212,
+          "player_id": 1,
           "name": "主1",
           "ip": "7.0",
           "h": 5,
@@ -307,7 +307,7 @@
     },
     "away": {
       "team": {
-        "id": 38,
+        "id": 2,
         "name": "Golden07客隊",
         "logo_url": null
       },
@@ -315,7 +315,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 227,
+          "player_id": 16,
           "name": "客1",
           "pos": "P",
           "ab": 3,
@@ -329,7 +329,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 228,
+          "player_id": 17,
           "name": "客2",
           "pos": "C",
           "ab": 3,
@@ -343,7 +343,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 229,
+          "player_id": 18,
           "name": "客3",
           "pos": "1B",
           "ab": 3,
@@ -357,7 +357,7 @@
         {
           "order": 4,
           "sub": 0,
-          "player_id": 230,
+          "player_id": 19,
           "name": "客4",
           "pos": "2B",
           "ab": 3,
@@ -371,7 +371,7 @@
         {
           "order": 5,
           "sub": 0,
-          "player_id": 231,
+          "player_id": 20,
           "name": "客5",
           "pos": "3B",
           "ab": 3,
@@ -392,7 +392,7 @@
       },
       "pitching": [
         {
-          "player_id": 227,
+          "player_id": 16,
           "name": "客1",
           "ip": "7.0",
           "h": 7,
@@ -410,9 +410,9 @@
   "leaderboard_batting": [
     {
       "rank": 1,
-      "player_id": 212,
+      "player_id": 1,
       "player_name": "主1",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -437,9 +437,9 @@
     },
     {
       "rank": 1,
-      "player_id": 213,
+      "player_id": 2,
       "player_name": "主2先發",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -464,9 +464,9 @@
     },
     {
       "rank": 1,
-      "player_id": 214,
+      "player_id": 3,
       "player_name": "代打A",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -491,9 +491,9 @@
     },
     {
       "rank": 1,
-      "player_id": 215,
+      "player_id": 4,
       "player_name": "代打B",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -518,9 +518,9 @@
     },
     {
       "rank": 1,
-      "player_id": 216,
+      "player_id": 5,
       "player_name": "主3",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -545,9 +545,9 @@
     },
     {
       "rank": 1,
-      "player_id": 217,
+      "player_id": 6,
       "player_name": "主4",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -572,9 +572,9 @@
     },
     {
       "rank": 1,
-      "player_id": 218,
+      "player_id": 7,
       "player_name": "主5先發",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -599,9 +599,9 @@
     },
     {
       "rank": 1,
-      "player_id": 219,
+      "player_id": 8,
       "player_name": "代打C",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -626,9 +626,9 @@
     },
     {
       "rank": 1,
-      "player_id": 220,
+      "player_id": 9,
       "player_name": "代打D",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -653,9 +653,9 @@
     },
     {
       "rank": 1,
-      "player_id": 221,
+      "player_id": 10,
       "player_name": "主6",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -680,9 +680,9 @@
     },
     {
       "rank": 1,
-      "player_id": 222,
+      "player_id": 11,
       "player_name": "主7",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -707,9 +707,9 @@
     },
     {
       "rank": 1,
-      "player_id": 223,
+      "player_id": 12,
       "player_name": "主8",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 2,
@@ -734,9 +734,9 @@
     },
     {
       "rank": 1,
-      "player_id": 224,
+      "player_id": 13,
       "player_name": "主9先發",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -761,9 +761,9 @@
     },
     {
       "rank": 1,
-      "player_id": 225,
+      "player_id": 14,
       "player_name": "代打E",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -788,9 +788,9 @@
     },
     {
       "rank": 1,
-      "player_id": 226,
+      "player_id": 15,
       "player_name": "代打F",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": false,
       "g": 1,
       "pa": 1,
@@ -815,9 +815,9 @@
     },
     {
       "rank": 1,
-      "player_id": 227,
+      "player_id": 16,
       "player_name": "客1",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -842,9 +842,9 @@
     },
     {
       "rank": 1,
-      "player_id": 228,
+      "player_id": 17,
       "player_name": "客2",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -869,9 +869,9 @@
     },
     {
       "rank": 1,
-      "player_id": 229,
+      "player_id": 18,
       "player_name": "客3",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -896,9 +896,9 @@
     },
     {
       "rank": 1,
-      "player_id": 230,
+      "player_id": 19,
       "player_name": "客4",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -923,9 +923,9 @@
     },
     {
       "rank": 1,
-      "player_id": 231,
+      "player_id": 20,
       "player_name": "客5",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 3,
@@ -952,9 +952,9 @@
   "leaderboard_pitching": [
     {
       "rank": 1,
-      "player_id": 212,
+      "player_id": 1,
       "player_name": "主1",
-      "team_id": 37,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "gs": 1,
@@ -979,9 +979,9 @@
     },
     {
       "rank": 2,
-      "player_id": 227,
+      "player_id": 16,
       "player_name": "客1",
-      "team_id": 38,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "gs": 1,

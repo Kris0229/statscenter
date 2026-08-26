@@ -26,7 +26,7 @@
   },
   "boxscore": {
     "game": {
-      "id": 14,
+      "id": 1,
       "date": "2026-05-01",
       "venue": null,
       "code": "G6",
@@ -66,7 +66,7 @@
     },
     "home": {
       "team": {
-        "id": 25,
+        "id": 1,
         "name": "巨人",
         "logo_url": null
       },
@@ -74,7 +74,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 166,
+          "player_id": 1,
           "name": "巨人先發",
           "pos": "P",
           "ab": 4,
@@ -88,7 +88,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 167,
+          "player_id": 2,
           "name": "巨人2",
           "pos": "C",
           "ab": 4,
@@ -102,7 +102,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 168,
+          "player_id": 3,
           "name": "巨人3",
           "pos": "1B",
           "ab": 4,
@@ -116,7 +116,7 @@
         {
           "order": 4,
           "sub": 0,
-          "player_id": 169,
+          "player_id": 4,
           "name": "巨人4",
           "pos": "2B",
           "ab": 3,
@@ -130,7 +130,7 @@
         {
           "order": 5,
           "sub": 0,
-          "player_id": 170,
+          "player_id": 5,
           "name": "巨人5",
           "pos": "3B",
           "ab": 4,
@@ -144,7 +144,7 @@
         {
           "order": 6,
           "sub": 0,
-          "player_id": 171,
+          "player_id": 6,
           "name": "巨人6",
           "pos": "SS",
           "ab": 4,
@@ -158,7 +158,7 @@
         {
           "order": 7,
           "sub": 0,
-          "player_id": 172,
+          "player_id": 7,
           "name": "巨人7",
           "pos": "LF",
           "ab": 4,
@@ -172,7 +172,7 @@
         {
           "order": 8,
           "sub": 0,
-          "player_id": 173,
+          "player_id": 8,
           "name": "巨人8",
           "pos": "CF",
           "ab": 4,
@@ -186,7 +186,7 @@
         {
           "order": 9,
           "sub": 0,
-          "player_id": 174,
+          "player_id": 9,
           "name": "巨人9",
           "pos": "RF",
           "ab": 3,
@@ -211,7 +211,7 @@
       },
       "pitching": [
         {
-          "player_id": 166,
+          "player_id": 1,
           "name": "巨人先發",
           "ip": "7.0",
           "h": 11,
@@ -227,7 +227,7 @@
     },
     "away": {
       "team": {
-        "id": 26,
+        "id": 2,
         "name": "運動家",
         "logo_url": null
       },
@@ -235,7 +235,7 @@
         {
           "order": 1,
           "sub": 0,
-          "player_id": 175,
+          "player_id": 10,
           "name": "李耀明",
           "pos": "P",
           "ab": 4,
@@ -249,7 +249,7 @@
         {
           "order": 2,
           "sub": 0,
-          "player_id": 176,
+          "player_id": 11,
           "name": "運動家2",
           "pos": "C",
           "ab": 4,
@@ -263,7 +263,7 @@
         {
           "order": 3,
           "sub": 0,
-          "player_id": 177,
+          "player_id": 12,
           "name": "運動家3",
           "pos": "1B",
           "ab": 4,
@@ -277,7 +277,7 @@
         {
           "order": 4,
           "sub": 0,
-          "player_id": 178,
+          "player_id": 13,
           "name": "運動家4",
           "pos": "2B",
           "ab": 4,
@@ -291,7 +291,7 @@
         {
           "order": 5,
           "sub": 0,
-          "player_id": 179,
+          "player_id": 14,
           "name": "運動家5",
           "pos": "3B",
           "ab": 3,
@@ -305,7 +305,7 @@
         {
           "order": 6,
           "sub": 0,
-          "player_id": 180,
+          "player_id": 15,
           "name": "運動家6",
           "pos": "SS",
           "ab": 4,
@@ -319,7 +319,7 @@
         {
           "order": 7,
           "sub": 0,
-          "player_id": 181,
+          "player_id": 16,
           "name": "運動家7",
           "pos": "LF",
           "ab": 4,
@@ -333,7 +333,7 @@
         {
           "order": 8,
           "sub": 0,
-          "player_id": 182,
+          "player_id": 17,
           "name": "運動家8",
           "pos": "CF",
           "ab": 4,
@@ -347,7 +347,7 @@
         {
           "order": 9,
           "sub": 0,
-          "player_id": 183,
+          "player_id": 18,
           "name": "運動家9",
           "pos": "RF",
           "ab": 3,
@@ -372,7 +372,7 @@
       },
       "pitching": [
         {
-          "player_id": 175,
+          "player_id": 10,
           "name": "李耀明",
           "ip": "7.0",
           "h": 9,
@@ -390,9 +390,9 @@
   "leaderboard_batting": [
     {
       "rank": 1,
-      "player_id": 169,
+      "player_id": 4,
       "player_name": "巨人4",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -417,9 +417,9 @@
     },
     {
       "rank": 1,
-      "player_id": 177,
+      "player_id": 12,
       "player_name": "運動家3",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -444,9 +444,9 @@
     },
     {
       "rank": 3,
-      "player_id": 166,
+      "player_id": 1,
       "player_name": "巨人先發",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -471,9 +471,9 @@
     },
     {
       "rank": 3,
-      "player_id": 167,
+      "player_id": 2,
       "player_name": "巨人2",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -498,9 +498,9 @@
     },
     {
       "rank": 3,
-      "player_id": 168,
+      "player_id": 3,
       "player_name": "巨人3",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -525,9 +525,9 @@
     },
     {
       "rank": 3,
-      "player_id": 170,
+      "player_id": 5,
       "player_name": "巨人5",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -552,9 +552,9 @@
     },
     {
       "rank": 3,
-      "player_id": 171,
+      "player_id": 6,
       "player_name": "巨人6",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -579,9 +579,9 @@
     },
     {
       "rank": 3,
-      "player_id": 172,
+      "player_id": 7,
       "player_name": "巨人7",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -606,9 +606,9 @@
     },
     {
       "rank": 3,
-      "player_id": 173,
+      "player_id": 8,
       "player_name": "巨人8",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -633,9 +633,9 @@
     },
     {
       "rank": 3,
-      "player_id": 174,
+      "player_id": 9,
       "player_name": "巨人9",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -660,9 +660,9 @@
     },
     {
       "rank": 3,
-      "player_id": 175,
+      "player_id": 10,
       "player_name": "李耀明",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -687,9 +687,9 @@
     },
     {
       "rank": 3,
-      "player_id": 176,
+      "player_id": 11,
       "player_name": "運動家2",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -714,9 +714,9 @@
     },
     {
       "rank": 3,
-      "player_id": 178,
+      "player_id": 13,
       "player_name": "運動家4",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -741,9 +741,9 @@
     },
     {
       "rank": 3,
-      "player_id": 179,
+      "player_id": 14,
       "player_name": "運動家5",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -768,9 +768,9 @@
     },
     {
       "rank": 3,
-      "player_id": 180,
+      "player_id": 15,
       "player_name": "運動家6",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -795,9 +795,9 @@
     },
     {
       "rank": 3,
-      "player_id": 181,
+      "player_id": 16,
       "player_name": "運動家7",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -822,9 +822,9 @@
     },
     {
       "rank": 3,
-      "player_id": 182,
+      "player_id": 17,
       "player_name": "運動家8",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -849,9 +849,9 @@
     },
     {
       "rank": 3,
-      "player_id": 183,
+      "player_id": 18,
       "player_name": "運動家9",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "pa": 4,
@@ -878,9 +878,9 @@
   "leaderboard_pitching": [
     {
       "rank": 1,
-      "player_id": 175,
+      "player_id": 10,
       "player_name": "李耀明",
-      "team_id": 26,
+      "team_id": 2,
       "qualified": true,
       "g": 1,
       "gs": 1,
@@ -905,9 +905,9 @@
     },
     {
       "rank": 2,
-      "player_id": 166,
+      "player_id": 1,
       "player_name": "巨人先發",
-      "team_id": 25,
+      "team_id": 1,
       "qualified": true,
       "g": 1,
       "gs": 1,
