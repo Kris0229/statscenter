@@ -137,7 +137,10 @@ A:Supabase 免費專案閒置會暫停。登入 Supabase 控制台點一下專�
 A:確認步驟 1 的 `media` bucket 已建立且為 Public,且 Render 環境變數 `STORAGE_BACKEND=supabase` 與金鑰正確。
 
 **Q:戰報圖(計分板 PNG)產不出來或很慢?**
-A:產圖需在後端跑無頭瀏覽器(Playwright),免費方案記憶體吃緊。請確認建置指令有執行 `playwright install --with-deps chromium`,並採「首次請求才產生並快取」策略。若仍不穩,先只在需要時手動產圖,正式化後移至付費方案或獨立 worker。
+A:產圖需在後端跑無頭瀏覽器(Playwright),免費方案記憶體吃緊。`render.yaml` 的 `buildCommand` 已包含 `playwright install --with-deps chromium`;系統採「首次請求才產生並快取」策略(快取依 `data_version` 自動失效,重開修訂後會重新產圖),多數情況不需要手動處理。若仍不穩,可先只在需要時手動產圖,正式化後移至付費方案或獨立 worker。
+
+**Q:戰報圖裡的中文變成方框(豆腐字)?**
+A:Render 免費方案的建置環境預設沒有中文字型。`playwright install --with-deps` 只會裝 Chromium 執行所需的系統函式庫,不含中文字型檔。若遇到這個問題,最穩定的做法是改用 Docker 部署(`backend/Dockerfile` 已內建 `apt-get install fonts-noto-cjk`);若仍要用 Render 原生 Python 環境,需另外想辦法讓建置流程裝上中文字型(例如透過有 root 權限的 apt 安裝步驟),或改用本機/獨立 worker 產圖。
 
 **Q:改了程式碼要怎麼更新線上版?**
 A:push 到 GitHub 的主分支,Render 和 Vercel 都會自動重新部署,不用手動操作。

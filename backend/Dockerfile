@@ -9,6 +9,12 @@ WORKDIR /app
 COPY pyproject.toml ./
 RUN pip install --upgrade pip && pip install -e ".[dev]"
 
+# Report-image rendering (§4.7): headless Chromium + CJK fonts, so 繁體中文
+# renders correctly instead of as tofu boxes on a font-less base image.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+RUN playwright install --with-deps chromium
+
 COPY . .
 
 EXPOSE 8000

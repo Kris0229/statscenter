@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,6 +43,26 @@ class Report(Base):
         BigInteger, ForeignKey("users.id"), nullable=False,
     )
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReportImage(Base):
+    """Cache row for a rendered report scoreboard PNG (§4.7). One row per
+    (game, variant) — regenerated whenever `data_version` no longer matches
+    the game's current version (reopen/re-finalize bumps it)."""
+
+    __tablename__ = "report_images"
+    __table_args__ = (UniqueConstraint("game_id", "variant", name="uq_report_images_game_variant"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    game_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("games.id"), nullable=False)
+    variant: Mapped[str] = mapped_column(Text, nullable=False, server_default="template")
+    template_version: Mapped[str] = mapped_column(Text, nullable=False, server_default="1")
+    data_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
 
 
 class AuditLog(Base):

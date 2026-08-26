@@ -3,7 +3,7 @@
 Alembic env.py imports this package; adding a new model file → also add it here.
 """
 from app.models.game import BattingLine, Game, GameInning, GameLineup, GameTeamTotals, PitchingLine
-from app.models.misc import AuditLog, Media, Report
+from app.models.misc import AuditLog, Media, Report, ReportImage
 from app.models.roster import Player, Position, Season, SeasonRoster, Team
 from app.models.tenancy import League, User
 
@@ -20,6 +20,7 @@ __all__ = [
     "Player",
     "Position",
     "Report",
+    "ReportImage",
     "Season",
     "SeasonRoster",
     "Team",

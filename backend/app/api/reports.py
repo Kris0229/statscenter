@@ -1,5 +1,7 @@
-"""Admin report editor + publish (§7). Not in BUILD_SPEC §6's contract —
-designed here following the rest of the API's tenant-scoping/role patterns.
+"""Admin report editor + publish (§7), plus the report scoreboard image
+(§4.7, §6.6). Report CRUD paths (/reports) are not in BUILD_SPEC §6's exact
+contract — designed here following the rest of the API's tenant-scoping/
+role patterns; the image path (/games/{id}/report/image) does match §6.6.
 """
 from datetime import datetime, timezone
 
@@ -9,9 +11,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_league_id, get_current_user, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Game, Report, User
+from app.models import Game, Report, ReportImage, User
 from app.schemas.report import ReportCreate, ReportHighlights, ReportOut, ReportUpdate
+from app.schemas.report_image import ReportImageOut
+from app.services.report_render import render_html_to_png
+from app.services.report_template import TEMPLATE_VERSION, build_report_data, render_report_html
 from app.services.reports import build_report_highlights, default_report_title, render_auto_content
+from app.services.storage import get_storage_backend
 
 router = APIRouter(tags=["reports"])
 
@@ -44,6 +50,69 @@ def get_report_highlights(
 ) -> dict:
     game = _get_game_or_404(db, game_id, league_id)
     return build_report_highlights(db, game)
+
+
+@router.get("/games/{game_id}/report/image", response_model=ReportImageOut)
+def get_report_image(
+    game_id: int,
+    variant: str = Query("template"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+    league_id: int = Depends(get_current_league_id),
+) -> dict:
+    # Read-only and open to every league role, like the boxscore — the image
+    # is meant to be shareable, not admin-only. Template generation is
+    # rate-limited in spirit by the cache below (§6.6); an actual request
+    # throttle is a deployment-level concern, not implemented here.
+    game = _get_game_or_404(db, game_id, league_id)
+    if game.status != "final":
+        raise ApiError(422, "report image is only available for a final game", "invalid_input")
+    if variant != "template":
+        raise ApiError(422, f"unsupported variant: {variant!r}", "invalid_input")
+
+    cached = db.query(ReportImage).filter(
+        ReportImage.game_id == game_id, ReportImage.variant == variant,
+    ).one_or_none()
+    if (
+        cached is not None
+        and cached.data_version == game.data_version
+        and cached.template_version == TEMPLATE_VERSION
+    ):
+        return {**_report_image_dict(cached), "cached": True}
+
+    data = build_report_data(db, game)
+    html = render_report_html(data)
+    png_bytes = render_html_to_png(html)
+
+    storage = get_storage_backend()
+    old_url = cached.url if cached is not None else None
+    url = storage.save(filename=f"report-{game_id}.png", content=png_bytes, content_type="image/png")
+
+    if cached is None:
+        cached = ReportImage(
+            league_id=league_id, game_id=game_id, variant=variant,
+            template_version=TEMPLATE_VERSION, data_version=game.data_version, url=url,
+        )
+        db.add(cached)
+    else:
+        cached.template_version = TEMPLATE_VERSION
+        cached.data_version = game.data_version
+        cached.url = url
+        cached.generated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(cached)
+
+    if old_url is not None:
+        storage.delete(old_url)  # best-effort; stale cache row already replaced above
+
+    return {**_report_image_dict(cached), "cached": False}
+
+
+def _report_image_dict(row: ReportImage) -> dict:
+    return {
+        "url": row.url, "variant": row.variant, "template_version": row.template_version,
+        "data_version": row.data_version, "generated_at": row.generated_at,
+    }
 
 
 @router.post("/reports", response_model=ReportOut, status_code=201)
