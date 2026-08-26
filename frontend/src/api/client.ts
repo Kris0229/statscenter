@@ -22,6 +22,7 @@ import type {
   Position,
   Report,
   ReportHighlights,
+  ReportImage,
   Season,
   Team,
   TeamTotalsSide,
@@ -342,6 +343,10 @@ export function deleteMedia(mediaId: number): Promise<void> {
 
 export function fetchReportHighlights(gameId: number): Promise<ReportHighlights> {
   return apiFetch<ReportHighlights>(`/games/${gameId}/report-highlights`);
+}
+
+export function fetchReportImage(gameId: number): Promise<ReportImage> {
+  return apiFetch<ReportImage>(`/games/${gameId}/report/image`);
 }
 
 export function fetchReportsForGame(gameId: number): Promise<Report[]> {

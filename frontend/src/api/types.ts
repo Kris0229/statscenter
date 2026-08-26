@@ -427,3 +427,12 @@ export interface Report {
   author_id: number;
   published_at: string | null;
 }
+
+export interface ReportImage {
+  url: string;
+  variant: string;
+  template_version: string;
+  data_version: number;
+  generated_at: string;
+  cached: boolean;
+}

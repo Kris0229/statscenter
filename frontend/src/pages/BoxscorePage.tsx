@@ -1,9 +1,18 @@
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 
-import { ApiError, createReport, fetchBoxscore, fetchReportsForGame, reopenGame, voidGame } from "@/api/client";
+import {
+  ApiError,
+  createReport,
+  fetchBoxscore,
+  fetchReportImage,
+  fetchReportsForGame,
+  reopenGame,
+  resolveMediaUrl,
+  voidGame,
+} from "@/api/client";
 import type { Boxscore, BoxscoreBattingNotes, BoxscoreTeamSide } from "@/api/types";
 import { MediaWall } from "@/components/MediaWall";
 import { useMe } from "@/hooks/useMe";
@@ -72,6 +81,7 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
       <PitchingTable side={boxscore.home} />
 
       <GameLifecycleActions game={boxscore.game} />
+      <ReportImageSection game={boxscore.game} />
       <ReportSection gameId={boxscore.game.id} />
       <MediaWall gameId={boxscore.game.id} />
     </div>
@@ -128,6 +138,54 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
         作廢比賽
       </Button>
       <FormError message={error} />
+    </div>
+  );
+}
+
+function ReportImageSection({ game }: { game: Boxscore["game"] }) {
+  const imageQuery = useQuery({
+    queryKey: ["report-image", game.id, game.data_version],
+    queryFn: () => fetchReportImage(game.id),
+    enabled: game.status === "final",
+    retry: false,
+  });
+
+  if (game.status !== "final") return null;
+
+  return (
+    <div className="no-print mt-8">
+      <h2 className="mb-3 text-lg font-semibold text-foreground">戰報計分板</h2>
+      <Card>
+        <CardContent>
+          {imageQuery.isLoading ? (
+            <div className="flex flex-col items-center gap-2 py-8">
+              <LoadingBlock rows={1} />
+              <p className="text-sm text-muted-foreground">
+                首次產生戰報圖需要幾秒鐘，請稍候…
+              </p>
+            </div>
+          ) : imageQuery.isError || !imageQuery.data ? (
+            <FormError message="戰報圖產生失敗，請稍後再試。" />
+          ) : (
+            <div className="grid gap-3">
+              <img
+                src={resolveMediaUrl(imageQuery.data.url)}
+                alt="戰報計分板"
+                className="w-full rounded-lg border border-border"
+              />
+              <a
+                href={resolveMediaUrl(imageQuery.data.url)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex w-fit items-center gap-1 text-sm text-primary hover:underline"
+              >
+                <Download className="size-4" />
+                在新分頁開啟／下載
+              </a>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

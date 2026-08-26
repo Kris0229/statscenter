@@ -36,7 +36,15 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4">
+    <div
+      className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(244,239,226,.85), rgba(244,239,226,.85)), url(/assets/dawn-field.jpg)",
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }}
+    >
       <Card className="w-full max-w-sm">
         <CardHeader>
           <h1 className="text-2xl font-bold tracking-tight text-primary">登入</h1>
