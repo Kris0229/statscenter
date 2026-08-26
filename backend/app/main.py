@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.admin_leagues import router as admin_leagues_router
 from app.api.auth import router as auth_router
+from app.api.exports import router as exports_router
 from app.api.games import router as games_router
 from app.api.health import router as health_router
 from app.api.leaderboards import router as leaderboards_router
@@ -47,6 +48,7 @@ app.include_router(seasons_router, prefix="/api/v1")
 app.include_router(schedule_import_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
+app.include_router(exports_router, prefix="/api/v1")
 
 # Local-disk media (STORAGE_BACKEND=local only; harmless no-op otherwise —
 # nothing ever gets written there so the mount just serves an empty dir).

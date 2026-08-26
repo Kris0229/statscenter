@@ -1,0 +1,20 @@
+{
+  "report_image_before_correction": {
+    "url": "/media/aec4c04724f04bdab1790b720a1855f6.png",
+    "variant": "template",
+    "template_version": "1",
+    "data_version": 9,
+    "generated_at": "2026-08-26T22:13:21.013391+08:00",
+    "cached": false
+  },
+  "report_image_after_correction": {
+    "url": "/media/c487677299214322a63cbf345bb646a5.png",
+    "variant": "template",
+    "template_version": "1",
+    "data_version": 11,
+    "generated_at": "2026-08-26T22:13:23.239178+08:00",
+    "cached": false
+  },
+  "boxscore_after_refinalize_away_batter_3_h": 3,
+  "image_layout_snapshot": "not_applicable — regression is about cache/version, not layout"
+}

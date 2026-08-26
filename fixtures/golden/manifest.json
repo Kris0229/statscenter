@@ -1,0 +1,19 @@
+{
+  "spec_ref": "BUILD_SPEC.md §9 Golden Dataset and acceptance fixtures",
+  "generated_by": "backend/tests/test_golden_dataset.py (pytest -q tests/test_golden_dataset.py)",
+  "note": "Each scenario directory's expected.json is a golden-master snapshot of the real API's own responses (four-check results, Boxscore JSON, leaderboard rows, report payload), not hand-computed numbers — re-running the generating test is how these files get regenerated and verified together.",
+  "scenarios": [
+    { "id": "01_standard_7inning_game", "spec_item": 1, "description": "Standard 7-inning completed game (RTBA sample scoresheet)." },
+    { "id": "02_five_inning_time_limit_game", "spec_item": 2, "description": "5-inning time-limit game." },
+    { "id": "03_home_does_not_bat_bottom_final", "spec_item": 3, "description": "Home team does not bat bottom of the final inning." },
+    { "id": "04_extra_inning_game", "spec_item": 4, "description": "Extra-inning game." },
+    { "id": "05_time_limit_tie_no_decision", "spec_item": 5, "description": "Time-limit tie with no W/L pitchers." },
+    { "id": "06_walkoff_game", "spec_item": 6, "description": "Walk-off game." },
+    { "id": "07_fifteen_slot_lineup_pinch_hitters", "spec_item": 7, "description": "15-slot lineup with multiple pinch hitters." },
+    { "id": "08_player_in_two_leagues", "spec_item": 8, "description": "Player in two leagues under one user account — adapted to the shipped per-league identity schema; see the fixture's own description for why." },
+    { "id": "09_player_transfer_preserves_past_totals", "spec_item": 9, "description": "Player transfers next season; past team totals remain unchanged." },
+    { "id": "10_reopen_correction_refinalize", "spec_item": 10, "description": "Final -> reopen -> correction -> re-finalize; report cache/version updates." },
+    { "id": "11_excel_import_edge_cases", "spec_item": 11, "description": "Excel append/replace, duplicate number, minimal name+number row." },
+    { "id": "12_cross_league_read_write_attempts", "spec_item": 12, "description": "Cross-league read/write attempts." }
+  ]
+}

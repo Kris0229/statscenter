@@ -1,0 +1,39 @@
+{
+  "id": "11_excel_import_edge_cases",
+  "description": "Three roster-import edge cases against one team: a minimal name+number-only row, a duplicate jersey number within one batch (nothing committed), and replace-mode's preview-then-confirm two-step flow.",
+  "spec_ref": "BUILD_SPEC §9 item 11",
+  "minimal_row": [
+    1,
+    "最簡球員",
+    null,
+    null,
+    "",
+    ""
+  ],
+  "duplicate_number_rows": [
+    [
+      2,
+      "玩家A",
+      "OF",
+      "R/R",
+      "",
+      ""
+    ],
+    [
+      2,
+      "玩家B",
+      "1B",
+      "L/L",
+      "",
+      ""
+    ]
+  ],
+  "replace_mode_row": [
+    3,
+    "取代球員",
+    "SS",
+    "R/R",
+    "",
+    ""
+  ]
+}

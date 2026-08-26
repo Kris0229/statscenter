@@ -1,0 +1,331 @@
+{
+  "id": "01_standard_7inning_game",
+  "description": "Standard 7-inning completed game (RTBA sample scoresheet).",
+  "spec_ref": "BUILD_SPEC §9 item 1",
+  "innings_per_game": 7,
+  "home_batters": [
+    {
+      "number": 1,
+      "name": "巨人先發",
+      "ab": 4,
+      "bb": 0,
+      "h": 2,
+      "b2": 1,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    },
+    {
+      "number": 2,
+      "name": "巨人2",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 1
+    },
+    {
+      "number": 3,
+      "name": "巨人3",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 1,
+      "so": 0
+    },
+    {
+      "number": 4,
+      "name": "巨人4",
+      "ab": 3,
+      "bb": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 1,
+      "r": 1,
+      "rbi": 2,
+      "so": 1
+    },
+    {
+      "number": 5,
+      "name": "巨人5",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 2
+    },
+    {
+      "number": 6,
+      "name": "巨人6",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 1
+    },
+    {
+      "number": 7,
+      "name": "巨人7",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 2
+    },
+    {
+      "number": 8,
+      "name": "巨人8",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 1
+    },
+    {
+      "number": 9,
+      "name": "巨人9",
+      "ab": 3,
+      "bb": 1,
+      "h": 0,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 1
+    }
+  ],
+  "away_batters": [
+    {
+      "number": 1,
+      "name": "李耀明",
+      "ab": 4,
+      "bb": 0,
+      "h": 2,
+      "b2": 1,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    },
+    {
+      "number": 2,
+      "name": "運動家2",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 0,
+      "so": 0
+    },
+    {
+      "number": 3,
+      "name": "運動家3",
+      "ab": 4,
+      "bb": 0,
+      "h": 2,
+      "b2": 0,
+      "b3": 0,
+      "hr": 1,
+      "r": 1,
+      "rbi": 2,
+      "so": 1
+    },
+    {
+      "number": 4,
+      "name": "運動家4",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 1,
+      "so": 1
+    },
+    {
+      "number": 5,
+      "name": "運動家5",
+      "ab": 3,
+      "bb": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 0,
+      "so": 0
+    },
+    {
+      "number": 6,
+      "name": "運動家6",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 2
+    },
+    {
+      "number": 7,
+      "name": "運動家7",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 1
+    },
+    {
+      "number": 8,
+      "name": "運動家8",
+      "ab": 4,
+      "bb": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    },
+    {
+      "number": 9,
+      "name": "運動家9",
+      "ab": 3,
+      "bb": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "r": 0,
+      "rbi": 0,
+      "so": 0
+    }
+  ],
+  "home_pitcher": {
+    "number": 1,
+    "outs": 21,
+    "h": 11,
+    "r": 5,
+    "er": 5,
+    "bb": 2,
+    "so": 7,
+    "hr": 1,
+    "ab": 34,
+    "is_win": false,
+    "is_loss": true,
+    "cg": true,
+    "gs": true,
+    "sho": false,
+    "is_save": false,
+    "is_hold": false,
+    "is_blown_save": false,
+    "is_save_opportunity": false,
+    "wp": 0,
+    "hp": 0,
+    "np": 112
+  },
+  "away_pitcher": {
+    "number": 1,
+    "outs": 21,
+    "h": 9,
+    "r": 3,
+    "er": 3,
+    "bb": 2,
+    "so": 10,
+    "hr": 1,
+    "ab": 34,
+    "is_win": true,
+    "is_loss": false,
+    "cg": true,
+    "gs": true,
+    "sho": false,
+    "is_save": false,
+    "is_hold": false,
+    "is_blown_save": false,
+    "is_save_opportunity": false,
+    "wp": 0,
+    "hp": 0,
+    "np": 101
+  },
+  "innings": [
+    {
+      "inning_no": 1,
+      "away_runs": 1,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 2,
+      "away_runs": 0,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 3,
+      "away_runs": 2,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 4,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 5,
+      "away_runs": 0,
+      "home_runs": 2
+    },
+    {
+      "inning_no": 6,
+      "away_runs": 2,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 7,
+      "away_runs": 0,
+      "home_runs": 0
+    }
+  ],
+  "line_score_errors": {
+    "home": 1,
+    "away": 0
+  }
+}

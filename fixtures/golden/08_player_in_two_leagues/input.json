@@ -1,0 +1,11 @@
+{
+  "id": "08_player_in_two_leagues",
+  "description": "A same-named player (陳大文) exists independently in two leagues. BUILD_SPEC's original wording assumed one user account spanning leagues; the shipped schema gives every league its own User/Player identity (see project memory: spec/code drift), so this fixture instead pins the isolation guarantee that matters under that schema — no stat or read bleeds across the two identities.",
+  "spec_ref": "BUILD_SPEC §9 item 8 (adapted — see description)",
+  "shared_player_name": "陳大文",
+  "innings_per_game": 2,
+  "leagues": [
+    "A",
+    "B"
+  ]
+}

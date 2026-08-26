@@ -1,0 +1,13 @@
+/* DESIGN_SPEC §8 A4 列印版: the admin edit form has no printed equivalent, so
+ * a plain formatted article renders in its place — invisible on screen,
+ * shown only when printing. The global @media print reset (index.css)
+ * already handles the page background/text-color swap and .no-print. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  .print-only {
+    display: block;
+  }
+}

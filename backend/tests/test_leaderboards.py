@@ -8,6 +8,7 @@ from tests.conftest import (
     make_season_roster,
     make_user,
 )
+from tests.rtba_sample import build_rtba_game, finalize_rtba_game
 
 
 def _setup_league(db_session, suffix: str):
@@ -184,3 +185,23 @@ def test_leaderboard_explicit_season_id_overrides_current(client, db_session) ->
     )
     assert resp.status_code == 200
     assert resp.json() == []
+
+
+def test_leaderboard_reflects_a_game_finalized_via_the_real_api_immediately(client, db_session) -> None:
+    """Regression: the MV refresh inside finalize/reopen/void ran on raw SQL
+    before the game's own status change was flushed, so a freshly-finalized
+    game's stats didn't show up in the leaderboard until some *later* event
+    happened to trigger another refresh. Every other leaderboard test here
+    builds an already-'final' Game directly via the ORM, which never
+    exercised this ordering bug — this one goes through POST /finalize
+    itself, like a real scorer would."""
+    fixture = build_rtba_game(client, db_session, "RealFinalize")
+    finalize_rtba_game(client, fixture)
+
+    resp = client.get(
+        f"/api/v1/leaderboards/batting?season_id={fixture['season'].id}&sort=hr&qualified=false",
+        headers=auth_headers(fixture["admin"]),
+    )
+    assert resp.status_code == 200
+    player_ids = {row["player_id"] for row in resp.json()}
+    assert {p.id for p in fixture["home_players"]} | {p.id for p in fixture["away_players"]} <= player_ids

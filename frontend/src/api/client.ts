@@ -171,6 +171,18 @@ export function fetchGame(gameId: number): Promise<Game> {
   return apiFetch<Game>(`/games/${gameId}`);
 }
 
+export interface GameUpdateInput {
+  venue?: string;
+  start_time?: string;
+  game_type?: string;
+  code?: string;
+  mvp_roster_id?: number | null;
+}
+
+export function patchGame(gameId: number, updates: GameUpdateInput): Promise<Game> {
+  return apiFetch<Game>(`/games/${gameId}`, { method: "PATCH", body: JSON.stringify(updates) });
+}
+
 export function fetchSeasons(): Promise<Season[]> {
   return apiFetch<Season[]>("/seasons");
 }
@@ -486,6 +498,17 @@ export function fetchPitchingLeaderboard(
 
 export function downloadRosterTemplate(teamId: number): Promise<void> {
   return downloadFile(`/teams/${teamId}/roster/template.xlsx`, "roster_template.xlsx");
+}
+
+export function downloadLeaderboardsExport(query: { season_id?: number; team_id?: number }): Promise<void> {
+  const params = new URLSearchParams();
+  if (query.season_id != null) params.set("season_id", String(query.season_id));
+  if (query.team_id != null) params.set("team_id", String(query.team_id));
+  return downloadFile(`/exports/leaderboards.xlsx?${params.toString()}`, "leaderboards.xlsx");
+}
+
+export function downloadBoxscoreExport(gameId: number): Promise<void> {
+  return downloadFile(`/games/${gameId}/boxscore.xlsx`, `boxscore-${gameId}.xlsx`);
 }
 
 export function importRoster(

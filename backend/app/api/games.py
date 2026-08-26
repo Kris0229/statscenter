@@ -1,7 +1,9 @@
 """Games, lineups, score entry, validation, and finalize lifecycle (BUILD_SPEC §6.4, §4.4, §4.5)."""
+import io
 from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,6 +33,7 @@ from app.schemas.lineup import LineupRowOut, LineupUpsert
 from app.schemas.pitching import PitchingLineOut, PitchingLinesUpsert
 from app.schemas.validate import FinalizeResponse, ValidateCheck, ValidateResult
 from app.services.boxscore import build_boxscore
+from app.services.exports import build_boxscore_workbook
 from app.services.game_validation import overall_ok, run_validation_checks
 from app.services.materialized_views import refresh_leaderboard_views
 from app.services.roster_snapshot import resolve_roster_by_number
@@ -154,8 +157,22 @@ def update_game(
     updates = payload.model_dump(exclude_unset=True)
     if updates.get("status") == "final":
         raise ApiError(422, "use POST /games/{id}/finalize to mark a game final", "invalid_input")
-    if game.status not in _EDITABLE_STATUSES and updates:
+
+    # MVP is decided once the game is over, so it's exempt from the
+    # editable-status gate that protects the score data itself — everything
+    # else still requires reopening a final game first.
+    non_mvp_updates = {k: v for k, v in updates.items() if k != "mvp_roster_id"}
+    if game.status not in _EDITABLE_STATUSES and non_mvp_updates:
         raise ApiError(409, f"game status '{game.status}' cannot be edited directly", "conflict")
+
+    if "mvp_roster_id" in updates and updates["mvp_roster_id"] is not None:
+        roster = db.query(SeasonRoster).filter(
+            SeasonRoster.id == updates["mvp_roster_id"], SeasonRoster.league_id == league_id,
+        ).one_or_none()
+        if roster is None or roster.team_id not in (game.home_team_id, game.away_team_id):
+            raise ApiError(
+                422, "mvp_roster_id must belong to one of this game's teams", "invalid_input",
+            )
 
     for field, value in updates.items():
         setattr(game, field, value)
@@ -578,6 +595,10 @@ def finalize_game(
             before={"status": before_status}, after={"status": "final"}, actor_id=admin.id,
         ),
     )
+    # The MV refresh below is raw SQL that reads the tables directly — it
+    # must see this transaction's own pending status change, which requires
+    # flushing it first (ORM writes aren't sent to Postgres until flush/commit).
+    db.flush()
     refresh_leaderboard_views(db)
     db.commit()
     db.refresh(game)
@@ -608,6 +629,7 @@ def reopen_game(
             before=before, after={"status": "reopened"}, actor_id=admin.id,
         ),
     )
+    db.flush()  # see finalize_game's comment — MV refresh needs the pending status change flushed first
     refresh_leaderboard_views(db)  # game no longer counts toward leaderboards until re-finalized
     db.commit()
     db.refresh(game)
@@ -635,6 +657,7 @@ def void_game(
             before=before, after={"status": "void"}, actor_id=admin.id,
         ),
     )
+    db.flush()  # see finalize_game's comment — MV refresh needs the pending status change flushed first
     refresh_leaderboard_views(db)
     db.commit()
     db.refresh(game)
@@ -651,3 +674,24 @@ def get_boxscore(
     # unlike score entry/finalize, viewing a boxscore isn't admin-only.
     game = _get_game_or_404(db, game_id, league_id)
     return build_boxscore(db, game)
+
+
+@router.get("/games/{game_id}/boxscore.xlsx")
+def get_boxscore_xlsx(
+    game_id: int,
+    db: Session = Depends(get_db),
+    league_id: int = Depends(get_current_league_id),
+) -> StreamingResponse:
+    game = _get_game_or_404(db, game_id, league_id)
+    boxscore = build_boxscore(db, game)
+    wb = build_boxscore_workbook(boxscore)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    filename = f"boxscore-{game.code or game.id}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )

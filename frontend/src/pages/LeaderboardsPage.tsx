@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Download } from "lucide-react";
 
 import {
+  downloadLeaderboardsExport,
   fetchBattingLeaderboard,
   fetchPitchingLeaderboard,
   fetchSeasons,
@@ -13,6 +14,7 @@ import type { BattingLeaderboardRow, PitchingLeaderboardRow } from "@/api/types"
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingBlock } from "@/components/Loading";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -138,7 +140,21 @@ export function LeaderboardsPage() {
 
   return (
     <div>
-      <PageHeader title="排行榜" description="全聯盟打擊與投手成績排行" />
+      <PageHeader
+        title="排行榜"
+        description="全聯盟打擊與投手成績排行"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => downloadLeaderboardsExport({ season_id: effectiveSeasonId, team_id: teamId })}
+            disabled={effectiveSeasonId === undefined}
+          >
+            <Download />
+            匯出 Excel
+          </Button>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="inline-flex rounded-md border border-border bg-card p-0.5">
@@ -228,7 +244,7 @@ export function LeaderboardsPage() {
                       aria-sort={
                         sort === col.key ? (order === "asc" ? "ascending" : "descending") : "none"
                       }
-                      className="text-center"
+                      className={cn("text-center", col.key !== sort && "hidden md:table-cell")}
                     >
                       {col.sortable ? (
                         <button
@@ -269,7 +285,10 @@ export function LeaderboardsPage() {
                       {teamNameById.get(row.team_id) ?? ""}
                     </TableCell>
                     {columns.map((col) => (
-                      <TableCell key={col.key} className="stat-figure text-center">
+                      <TableCell
+                        key={col.key}
+                        className={cn("stat-figure text-center", col.key !== sort && "hidden md:table-cell")}
+                      >
                         {col.render(row as never)}
                       </TableCell>
                     ))}

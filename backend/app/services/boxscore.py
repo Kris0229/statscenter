@@ -135,6 +135,7 @@ def build_boxscore(db, game: Game) -> dict:
         "game": {
             "id": game.id, "date": game.game_date.isoformat(), "venue": game.venue,
             "code": game.code, "status": game.status, "data_version": game.data_version,
+            "mvp_roster_id": game.mvp_roster_id,
         },
         "line_score": {
             "home": [i.home_runs for i in innings],

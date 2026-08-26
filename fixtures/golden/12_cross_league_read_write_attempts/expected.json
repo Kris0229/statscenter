@@ -1,0 +1,7 @@
+{
+  "read_boxscore_status": 404,
+  "read_lineup_status": 404,
+  "write_batting_status": 404,
+  "finalize_status": 404,
+  "image_layout_snapshot": "not_applicable — every attempt is rejected before rendering applies"
+}

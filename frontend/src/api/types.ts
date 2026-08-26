@@ -72,7 +72,7 @@ export interface BoxscoreTeamSide {
 export interface Boxscore {
   game: {
     id: number; date: string; venue: string | null; code: string | null; status: string;
-    data_version: number;
+    data_version: number; mvp_roster_id: number | null;
   };
   line_score: {
     home: number[];

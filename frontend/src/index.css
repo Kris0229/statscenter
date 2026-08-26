@@ -81,6 +81,12 @@
 }
 
 @theme inline {
+  /* DESIGN_SPEC §6 breakpoints: mobile <768, tablet 768–1199, desktop >=1200.
+   * `md:` (768, default) covers the tablet cutover; `desktop:` names the
+   * 1200 cutover explicitly since Tailwind's default `lg` (1024) doesn't
+   * match the spec's number and repurposing it would be confusing to read. */
+  --breakpoint-desktop: 1200px;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -164,6 +170,30 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* DESIGN_SPEC §8: A4 白底黑字列印版 — shared across every page so any screen
+ * can be printed sanely, not just Boxscore/戰報 which get their own refinements
+ * on top of this base. `.no-print` hides interactive chrome (buttons, nav,
+ * forms) that has no meaning on paper. */
+@page {
+  size: A4;
+  margin: 18mm;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  a {
+    color: #000000 !important;
+    text-decoration: none !important;
   }
 }
 

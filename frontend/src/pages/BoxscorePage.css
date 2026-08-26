@@ -1,8 +1,20 @@
+.boxscore-scroll {
+  overflow-x: auto;
+}
+
 .boxscore-table {
   border-collapse: collapse;
   width: 100%;
   margin-bottom: 1rem;
   font-size: 0.9rem;
+}
+
+/* DESIGN_SPEC §7: mobile keeps only the key columns, so most stat cells
+ * hide below the tablet breakpoint instead of relying on horizontal scroll. */
+@media (max-width: 767px) {
+  .boxscore-table .col-secondary {
+    display: none;
+  }
 }
 
 .boxscore-table th,
@@ -40,13 +52,8 @@
 }
 
 @media print {
-  .no-print {
-    display: none !important;
-  }
-  body {
-    padding: 0;
-    background: #ffffff !important;
-    color: #000000 !important;
+  .boxscore-scroll {
+    overflow: visible;
   }
   .boxscore-table {
     font-size: 11pt;
@@ -56,5 +63,8 @@
     border-color: #000000 !important;
     background: #ffffff !important;
     color: #000000 !important;
+  }
+  .boxscore-table .col-secondary {
+    display: table-cell !important;
   }
 }

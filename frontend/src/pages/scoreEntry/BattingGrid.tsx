@@ -1,6 +1,7 @@
 import type { Player, Position } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
-import { hitsInconsistent } from "./validation";
+import { CELL_STATE_CLASS, cellState, hitsInconsistent } from "./validation";
+import type { CellState } from "./validation";
 
 /** Local editing shape for one batting row. `lineup_id` is null until the
  * lineup has been saved via PUT .../lineups/{team_id} — Save always does
@@ -79,14 +80,18 @@ interface BattingGridProps {
   players: Player[];
   positions: Position[];
   rows: BattingRow[];
+  savedRows: BattingRow[];
+  readOnly: boolean;
   onChange: (index: number, field: keyof BattingRowLine, value: number | string | boolean | null) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
   onAddRow: () => void;
 }
 
+const ERROR_STAT_KEYS: (keyof BattingRowLine)[] = ["h", "b2", "b3", "hr"];
+
 export function BattingGrid({
-  players, positions, rows, onChange, onNumberChange, onNumberBlur, onAddRow,
+  players, positions, rows, savedRows, readOnly, onChange, onNumberChange, onNumberBlur, onAddRow,
 }: BattingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
 
@@ -103,6 +108,7 @@ export function BattingGrid({
             <th rowSpan={2}>守位</th>
             <th colSpan={RESULT_COLUMNS.length}>結果 (Results)</th>
             <th colSpan={PA_COLUMNS.length}>打席內容 (PA breakdown)</th>
+            <th rowSpan={2}>狀態</th>
           </tr>
           <tr>
             {STAT_COLUMNS.map((col) => (
@@ -115,6 +121,26 @@ export function BattingGrid({
             const { line } = row;
             const player = players.find((p) => p.number === Number(row.numberText));
             const hasError = hitsInconsistent(line);
+            const savedRow = savedRows[rowIndex];
+            const hasSnapshot = savedRow !== undefined;
+
+            const batOrderState = cellState(
+              line.bat_order, savedRow?.line.bat_order, hasSnapshot, null, false, readOnly,
+            );
+            const numberState = cellState(
+              row.numberText, savedRow?.numberText, hasSnapshot, "", false, readOnly,
+            );
+            const positionState = cellState(
+              line.position_id, savedRow?.line.position_id, hasSnapshot, null, false, readOnly,
+            );
+            const statStates = STAT_COLUMNS.map((col) =>
+              cellState(
+                line[col.key], savedRow?.line[col.key], hasSnapshot, 0,
+                hasError && ERROR_STAT_KEYS.includes(col.key), readOnly,
+              ),
+            );
+            const rowStatus = aggregateRowState([batOrderState, numberState, positionState, ...statStates]);
+
             return (
               <tr key={rowIndex} className={hasError ? "row-error" : undefined}>
                 <td className="name-cell">{player?.name ?? ""}</td>
@@ -122,8 +148,9 @@ export function BattingGrid({
                   <input
                     ref={registerCell(rowIndex, 0)}
                     type="number"
-                    className="grid-cell"
+                    className={cellClass(batOrderState)}
                     value={line.bat_order ?? ""}
+                    disabled={readOnly}
                     onChange={(e) =>
                       onChange(rowIndex, "bat_order", e.target.value === "" ? null : Number(e.target.value))
                     }
@@ -134,8 +161,9 @@ export function BattingGrid({
                   <input
                     ref={registerCell(rowIndex, 1)}
                     type="number"
-                    className="grid-cell"
+                    className={cellClass(numberState)}
                     value={row.numberText}
+                    disabled={readOnly}
                     onChange={(e) => onNumberChange(rowIndex, e.target.value)}
                     onBlur={() => onNumberBlur(rowIndex)}
                     onKeyDown={handleKeyDown(rowIndex, 1)}
@@ -143,7 +171,9 @@ export function BattingGrid({
                 </td>
                 <td>
                   <select
+                    className={CELL_STATE_CLASS[positionState]}
                     value={line.position_id ?? ""}
+                    disabled={readOnly}
                     onChange={(e) =>
                       onChange(rowIndex, "position_id", e.target.value === "" ? null : Number(e.target.value))
                     }
@@ -161,19 +191,23 @@ export function BattingGrid({
                     <input
                       ref={registerCell(rowIndex, i + 2)}
                       type="number"
-                      className="grid-cell"
+                      className={cellClass(statStates[i])}
                       value={cellValue(line, col.key)}
+                      disabled={readOnly}
                       onChange={(e) => onChange(rowIndex, col.key, e.target.value === "" ? 0 : Number(e.target.value))}
                       onKeyDown={handleKeyDown(rowIndex, i + 2)}
                     />
                   </td>
                 ))}
+                <td>
+                  <RowStatusPill state={rowStatus} />
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <button type="button" onClick={onAddRow} className="text-sm text-primary hover:underline">
+      <button type="button" onClick={onAddRow} className="text-sm text-primary hover:underline" disabled={readOnly}>
         + 新增打者
       </button>
     </div>
@@ -183,4 +217,49 @@ export function BattingGrid({
 function cellValue(line: BattingRowLine, key: keyof BattingRowLine): string | number {
   const v = line[key];
   return typeof v === "number" ? v : "";
+}
+
+function cellClass(state: CellState): string {
+  const stateClass = CELL_STATE_CLASS[state];
+  return stateClass ? `grid-cell ${stateClass}` : "grid-cell";
+}
+
+function aggregateRowState(states: CellState[]): CellState {
+  if (states.some((s) => s === "readonly")) return "readonly";
+  if (states.some((s) => s === "error")) return "error";
+  if (states.some((s) => s === "dirty")) return "dirty";
+  if (states.some((s) => s === "saved")) return "saved";
+  return "neutral";
+}
+
+const ROW_STATUS_LABEL: Record<CellState, string> = {
+  error: "有誤",
+  readonly: "唯讀",
+  dirty: "未儲存",
+  saved: "已儲存",
+  neutral: "—",
+};
+
+export function RowStatusPill({ state }: { state: CellState }) {
+  const modifier = state === "neutral" ? "is-neutral" : `is-${state === "readonly" ? "neutral" : state}`;
+  return <span className={`row-status-pill ${modifier}`}>{ROW_STATUS_LABEL[state]}</span>;
+}
+
+export function ScoreEntryLegend() {
+  return (
+    <div className="score-entry-legend">
+      <span>
+        <span className="legend-swatch" style={{ background: "var(--amber)" }} /> 未儲存
+      </span>
+      <span>
+        <span className="legend-swatch" style={{ background: "var(--mint)" }} /> 已儲存
+      </span>
+      <span>
+        <span className="legend-swatch" style={{ background: "var(--red)" }} /> 錯誤
+      </span>
+      <span>
+        <span className="legend-swatch" style={{ background: "var(--card-2)" }} /> 唯讀
+      </span>
+    </div>
+  );
 }

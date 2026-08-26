@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 
 import {
   ApiError,
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import "./ReportPage.css";
 
 export function ReportPage() {
   const params = useParams<{ reportId: string }>();
@@ -95,55 +96,69 @@ export function ReportPage() {
 
   return (
     <div className="max-w-2xl">
-      <Link
-        to={`/games/${report.game_id}/boxscore`}
-        className="mb-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
-      >
-        <ArrowLeft className="size-4" />
-        回比賽紀錄表
-      </Link>
+      <div className="no-print mb-4 flex items-center justify-between gap-3">
+        <Link
+          to={`/games/${report.game_id}/boxscore`}
+          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+        >
+          <ArrowLeft className="size-4" />
+          回比賽紀錄表
+        </Link>
+        <Button type="button" variant="outline" onClick={() => window.print()}>
+          <Printer />
+          列印
+        </Button>
+      </div>
 
       {cover && cover.type === "photo" && (
         <img src={resolveMediaUrl(cover.url)} alt="" className="mb-4 w-full rounded-lg object-cover" />
       )}
 
       {isAdmin ? (
-        <Card>
-          <CardContent className="grid gap-4">
-            <div className="flex items-center gap-2">
-              <ReportStatusBadge publishedAt={report.published_at} />
-            </div>
-            <FormField label="標題" htmlFor="report-title">
-              <Input
-                id="report-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="text-lg font-semibold"
-              />
-            </FormField>
-            <FormField label="內容" htmlFor="report-content">
-              <Textarea
-                id="report-content"
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={12}
-              />
-            </FormField>
-            <FormError message={error} />
-            <div className="flex gap-3">
-              <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
-                {saving ? "儲存中…" : "儲存"}
-              </Button>
-              <Button
-                type="button"
-                onClick={() => setConfirmPublishOpen(true)}
-                disabled={publishing || !!report.published_at}
-              >
-                {report.published_at ? "已發布" : publishing ? "發布中…" : "發布"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <>
+          {/* Admin sees the edit form on screen; on paper that form is
+           * meaningless, so a plain formatted article prints instead. */}
+          <div className="print-only">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+            <div className="mt-4 whitespace-pre-wrap text-foreground">{content}</div>
+          </div>
+          <Card className="no-print">
+            <CardContent className="grid gap-4">
+              <div className="flex items-center gap-2">
+                <ReportStatusBadge publishedAt={report.published_at} />
+              </div>
+              <FormField label="標題" htmlFor="report-title">
+                <Input
+                  id="report-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="text-lg font-semibold"
+                />
+              </FormField>
+              <FormField label="內容" htmlFor="report-content">
+                <Textarea
+                  id="report-content"
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  rows={12}
+                />
+              </FormField>
+              <FormError message={error} />
+              <div className="flex gap-3">
+                <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
+                  {saving ? "儲存中…" : "儲存"}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmPublishOpen(true)}
+                  disabled={publishing || !!report.published_at}
+                >
+                  {report.published_at ? "已發布" : publishing ? "發布中…" : "發布"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </>
       ) : (
         <>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{report.title}</h1>

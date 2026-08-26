@@ -6,9 +6,13 @@ import { Download, Printer } from "lucide-react";
 import {
   ApiError,
   createReport,
+  downloadBoxscoreExport,
   fetchBoxscore,
+  fetchLineup,
+  fetchPitchingLines,
   fetchReportImage,
   fetchReportsForGame,
+  patchGame,
   reopenGame,
   resolveMediaUrl,
   voidGame,
@@ -22,6 +26,13 @@ import { LoadingBlock } from "@/components/Loading";
 import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import "./BoxscorePage.css";
 
 export function BoxscorePage() {
@@ -43,10 +54,14 @@ export function BoxscorePage() {
 function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
   return (
     <div>
-      <div className="no-print mb-4">
+      <div className="no-print mb-4 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => window.print()}>
           <Printer />
           列印
+        </Button>
+        <Button type="button" variant="outline" onClick={() => downloadBoxscoreExport(boxscore.game.id)}>
+          <Download />
+          匯出 Excel
         </Button>
       </div>
 
@@ -62,28 +77,110 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
         <GameStatusBadge status={boxscore.game.status} />
       </p>
 
-      <div className="mt-4">
+      <div className="mt-4 boxscore-scroll">
         <LineScoreTable boxscore={boxscore} />
       </div>
 
       <h2 className="boxscore-team-heading text-lg font-semibold text-foreground">
         {boxscore.away.team.name}（客隊）
       </h2>
-      <BattingTable side={boxscore.away} />
+      <div className="boxscore-scroll">
+        <BattingTable side={boxscore.away} />
+      </div>
       <BattingNotesView notes={boxscore.away.batting_notes} />
-      <PitchingTable side={boxscore.away} />
+      <div className="boxscore-scroll">
+        <PitchingTable side={boxscore.away} />
+      </div>
 
       <h2 className="boxscore-team-heading text-lg font-semibold text-foreground">
         {boxscore.home.team.name}（主隊）
       </h2>
-      <BattingTable side={boxscore.home} />
+      <div className="boxscore-scroll">
+        <BattingTable side={boxscore.home} />
+      </div>
       <BattingNotesView notes={boxscore.home.batting_notes} />
-      <PitchingTable side={boxscore.home} />
+      <div className="boxscore-scroll">
+        <PitchingTable side={boxscore.home} />
+      </div>
 
+      <MvpSection game={boxscore.game} home={boxscore.home} away={boxscore.away} />
       <GameLifecycleActions game={boxscore.game} />
       <ReportImageSection game={boxscore.game} />
       <ReportSection gameId={boxscore.game.id} />
       <MediaWall gameId={boxscore.game.id} />
+    </div>
+  );
+}
+
+function MvpSection({
+  game, home, away,
+}: { game: Boxscore["game"]; home: BoxscoreTeamSide; away: BoxscoreTeamSide }) {
+  const meQuery = useMe();
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const candidatesQuery = useQuery({
+    queryKey: ["mvp-candidates", game.id],
+    queryFn: async () => {
+      const [homeLineup, awayLineup, homePitching, awayPitching] = await Promise.all([
+        fetchLineup(game.id, home.team.id),
+        fetchLineup(game.id, away.team.id),
+        fetchPitchingLines(game.id, home.team.id),
+        fetchPitchingLines(game.id, away.team.id),
+      ]);
+      const byRosterId = new Map<number, string>();
+      for (const row of [...homeLineup, ...awayLineup]) byRosterId.set(row.roster_id, row.name);
+      for (const row of [...homePitching, ...awayPitching]) byRosterId.set(row.roster_id, row.name);
+      return Array.from(byRosterId, ([roster_id, name]) => ({ roster_id, name }));
+    },
+    enabled: game.status === "final" || game.status === "reopened",
+  });
+
+  if (game.status !== "final" && game.status !== "reopened") return null;
+
+  const isAdmin = meQuery.data?.role === "admin";
+  const candidates = candidatesQuery.data ?? [];
+  const mvpName = candidates.find((c) => c.roster_id === game.mvp_roster_id)?.name;
+
+  async function handleChange(value: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      await patchGame(game.id, { mvp_roster_id: value === "none" ? null : Number(value) });
+      queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "設定 MVP 失敗");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="no-print mt-6 flex flex-wrap items-center gap-3">
+      <span className="highlight-pill">MVP</span>
+      {isAdmin ? (
+        <Select
+          value={game.mvp_roster_id ? String(game.mvp_roster_id) : "none"}
+          onValueChange={handleChange}
+          disabled={saving || candidatesQuery.isLoading}
+        >
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="選擇 MVP" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">未設定</SelectItem>
+            {candidates.map((c) => (
+              <SelectItem key={c.roster_id} value={String(c.roster_id)}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span className="font-semibold text-foreground">{mvpName ?? "尚未設定"}</span>
+      )}
+      <FormError message={error} />
     </div>
   );
 }
@@ -252,9 +349,9 @@ function LineScoreTable({ boxscore }: { boxscore: Boxscore }) {
           {inningNumbers.map((n) => (
             <th key={n}>{n}</th>
           ))}
-          <th>R</th>
-          <th>H</th>
-          <th>E</th>
+          <th>得分</th>
+          <th>安打</th>
+          <th>失誤</th>
         </tr>
       </thead>
       <tbody>
@@ -306,34 +403,34 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
     <table className="boxscore-table">
       <thead>
         <tr>
-          <th>打序</th>
+          <th className="col-secondary">打序</th>
           <th className="name-cell">姓名</th>
-          <th>守位</th>
-          <th>AB</th>
-          <th>R</th>
-          <th>H</th>
-          <th>RBI</th>
-          <th>BB</th>
-          <th>SO</th>
-          <th>AVG</th>
+          <th className="col-secondary">守位</th>
+          <th>打數</th>
+          <th className="col-secondary">得分</th>
+          <th>安打</th>
+          <th>打點</th>
+          <th className="col-secondary">保送</th>
+          <th className="col-secondary">三振</th>
+          <th>打擊率</th>
         </tr>
       </thead>
       <tbody>
         {side.batting.map((row) => (
           <tr key={`${row.player_id}-${row.sub}`}>
-            <td>{row.sub > 0 ? `${row.order ?? ""}-${row.sub}` : row.order ?? ""}</td>
+            <td className="col-secondary">{row.sub > 0 ? `${row.order ?? ""}-${row.sub}` : row.order ?? ""}</td>
             <td className="name-cell">
               <Link to={`/players/${row.player_id}`} className="hover:underline">
                 {row.name}
               </Link>
             </td>
-            <td>{row.pos ?? ""}</td>
+            <td className="col-secondary">{row.pos ?? ""}</td>
             <td>{row.ab}</td>
-            <td>{row.r}</td>
+            <td className="col-secondary">{row.r}</td>
             <td>{row.h}</td>
             <td>{row.rbi}</td>
-            <td>{row.bb}</td>
-            <td>{row.so}</td>
+            <td className="col-secondary">{row.bb}</td>
+            <td className="col-secondary">{row.so}</td>
             <td>{row.avg}</td>
           </tr>
         ))}
@@ -344,11 +441,11 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
 
 function BattingNotesView({ notes }: { notes: BoxscoreBattingNotes }) {
   const lines: string[] = [];
-  if (notes["2B"].length > 0) lines.push(`2B:${notes["2B"].join(", ")}`);
-  if (notes["3B"].length > 0) lines.push(`3B:${notes["3B"].join(", ")}`);
-  if (notes.HR.length > 0) lines.push(`HR:${notes.HR.join(", ")}`);
-  if (notes.SB.length > 0) lines.push(`SB:${notes.SB.join(", ")}`);
-  if (notes.LOB !== null) lines.push(`LOB:${notes.LOB}`);
+  if (notes["2B"].length > 0) lines.push(`二壘打:${notes["2B"].join(", ")}`);
+  if (notes["3B"].length > 0) lines.push(`三壘打:${notes["3B"].join(", ")}`);
+  if (notes.HR.length > 0) lines.push(`全壘打:${notes.HR.join(", ")}`);
+  if (notes.SB.length > 0) lines.push(`盜壘:${notes.SB.join(", ")}`);
+  if (notes.LOB !== null) lines.push(`殘壘:${notes.LOB}`);
 
   if (lines.length === 0) return null;
   return (
@@ -367,14 +464,14 @@ function PitchingTable({ side }: { side: BoxscoreTeamSide }) {
       <thead>
         <tr>
           <th className="name-cell">投手</th>
-          <th>IP</th>
-          <th>H</th>
-          <th>R</th>
-          <th>ER</th>
-          <th>BB</th>
-          <th>SO</th>
-          <th>HR</th>
-          <th>ERA</th>
+          <th>投球局數</th>
+          <th className="col-secondary">被安打</th>
+          <th className="col-secondary">失分</th>
+          <th>自責分</th>
+          <th className="col-secondary">保送</th>
+          <th>三振</th>
+          <th className="col-secondary">被全壘打</th>
+          <th>防禦率</th>
           <th>勝敗</th>
         </tr>
       </thead>
@@ -387,12 +484,12 @@ function PitchingTable({ side }: { side: BoxscoreTeamSide }) {
               </Link>
             </td>
             <td>{row.ip}</td>
-            <td>{row.h}</td>
-            <td>{row.r}</td>
+            <td className="col-secondary">{row.h}</td>
+            <td className="col-secondary">{row.r}</td>
             <td>{row.er}</td>
-            <td>{row.bb}</td>
+            <td className="col-secondary">{row.bb}</td>
             <td>{row.so}</td>
-            <td>{row.hr}</td>
+            <td className="col-secondary">{row.hr}</td>
             <td>{row.era}</td>
             <td>{row.decision ?? ""}</td>
           </tr>

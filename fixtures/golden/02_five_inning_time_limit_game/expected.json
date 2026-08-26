@@ -1,0 +1,448 @@
+{
+  "four_checks": {
+    "ok": true,
+    "checks": [
+      {
+        "name": "batting_h_vs_opponent_pitching_h",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_r_vs_opponent_pitching_r_and_innings",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_so_vs_opponent_pitching_so",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_bbhp_vs_opponent_pitching_bbhp",
+        "ok": true,
+        "detail": "ok"
+      }
+    ]
+  },
+  "boxscore": {
+    "game": {
+      "id": 15,
+      "date": "2026-05-01",
+      "venue": null,
+      "code": "G1",
+      "status": "final",
+      "data_version": 9,
+      "mvp_roster_id": null
+    },
+    "line_score": {
+      "home": [
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      "away": [
+        1,
+        1,
+        0,
+        1,
+        1
+      ],
+      "home_totals": {
+        "r": 1,
+        "h": 2,
+        "e": 0
+      },
+      "away_totals": {
+        "r": 4,
+        "h": 3,
+        "e": 0
+      }
+    },
+    "home": {
+      "team": {
+        "id": 27,
+        "name": "Golden02主隊",
+        "logo_url": null
+      },
+      "batting": [
+        {
+          "order": 1,
+          "sub": 0,
+          "player_id": 184,
+          "name": "主1",
+          "pos": "P",
+          "ab": 3,
+          "r": 1,
+          "h": 1,
+          "rbi": 1,
+          "bb": 0,
+          "so": 1,
+          "avg": ".333"
+        },
+        {
+          "order": 2,
+          "sub": 0,
+          "player_id": 185,
+          "name": "主2",
+          "pos": "C",
+          "ab": 3,
+          "r": 0,
+          "h": 1,
+          "rbi": 0,
+          "bb": 0,
+          "so": 1,
+          "avg": ".333"
+        },
+        {
+          "order": 3,
+          "sub": 0,
+          "player_id": 186,
+          "name": "主3",
+          "pos": "1B",
+          "ab": 2,
+          "r": 0,
+          "h": 0,
+          "rbi": 0,
+          "bb": 0,
+          "so": 0,
+          "avg": ".000"
+        }
+      ],
+      "batting_notes": {
+        "2B": [],
+        "3B": [],
+        "HR": [],
+        "SB": [],
+        "LOB": null
+      },
+      "pitching": [
+        {
+          "player_id": 184,
+          "name": "主1",
+          "ip": "5.0",
+          "h": 3,
+          "r": 4,
+          "er": 4,
+          "bb": 1,
+          "so": 1,
+          "hr": 0,
+          "era": "4.00",
+          "decision": "L"
+        }
+      ]
+    },
+    "away": {
+      "team": {
+        "id": 28,
+        "name": "Golden02客隊",
+        "logo_url": null
+      },
+      "batting": [
+        {
+          "order": 1,
+          "sub": 0,
+          "player_id": 187,
+          "name": "客1",
+          "pos": "P",
+          "ab": 3,
+          "r": 2,
+          "h": 2,
+          "rbi": 2,
+          "bb": 0,
+          "so": 0,
+          "avg": ".667"
+        },
+        {
+          "order": 2,
+          "sub": 0,
+          "player_id": 188,
+          "name": "客2",
+          "pos": "C",
+          "ab": 3,
+          "r": 1,
+          "h": 1,
+          "rbi": 1,
+          "bb": 0,
+          "so": 1,
+          "avg": ".333"
+        },
+        {
+          "order": 3,
+          "sub": 0,
+          "player_id": 189,
+          "name": "客3",
+          "pos": "1B",
+          "ab": 2,
+          "r": 1,
+          "h": 0,
+          "rbi": 0,
+          "bb": 1,
+          "so": 0,
+          "avg": ".000"
+        }
+      ],
+      "batting_notes": {
+        "2B": [],
+        "3B": [],
+        "HR": [],
+        "SB": [],
+        "LOB": null
+      },
+      "pitching": [
+        {
+          "player_id": 187,
+          "name": "客1",
+          "ip": "5.0",
+          "h": 2,
+          "r": 1,
+          "er": 1,
+          "bb": 0,
+          "so": 2,
+          "hr": 0,
+          "era": "1.00",
+          "decision": "W"
+        }
+      ]
+    }
+  },
+  "leaderboard_batting": [
+    {
+      "rank": 1,
+      "player_id": 184,
+      "player_name": "主1",
+      "team_id": 27,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.333,
+      "obp": 0.333,
+      "slg": 0.333,
+      "ops": 0.666
+    },
+    {
+      "rank": 1,
+      "player_id": 185,
+      "player_name": "主2",
+      "team_id": 27,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 0,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 0,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.333,
+      "obp": 0.333,
+      "slg": 0.333,
+      "ops": 0.666
+    },
+    {
+      "rank": 1,
+      "player_id": 186,
+      "player_name": "主3",
+      "team_id": 27,
+      "qualified": true,
+      "g": 1,
+      "pa": 2,
+      "ab": 2,
+      "r": 0,
+      "h": 0,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 0,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.0,
+      "obp": 0.0,
+      "slg": 0.0,
+      "ops": 0.0
+    },
+    {
+      "rank": 1,
+      "player_id": 187,
+      "player_name": "客1",
+      "team_id": 28,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 2,
+      "h": 2,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 2,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.667,
+      "obp": 0.667,
+      "slg": 0.667,
+      "ops": 1.334
+    },
+    {
+      "rank": 1,
+      "player_id": 188,
+      "player_name": "客2",
+      "team_id": 28,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.333,
+      "obp": 0.333,
+      "slg": 0.333,
+      "ops": 0.666
+    },
+    {
+      "rank": 1,
+      "player_id": 189,
+      "player_name": "客3",
+      "team_id": 28,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 2,
+      "r": 1,
+      "h": 0,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 0,
+      "bb": 1,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.0,
+      "obp": 0.333,
+      "slg": 0.0,
+      "ops": 0.333
+    }
+  ],
+  "leaderboard_pitching": [
+    {
+      "rank": 1,
+      "player_id": 187,
+      "player_name": "客1",
+      "team_id": 28,
+      "qualified": true,
+      "g": 1,
+      "gs": 1,
+      "w": 1,
+      "l": 0,
+      "cg": 1,
+      "sho": 0,
+      "outs": 15,
+      "np": 0,
+      "bf": 0,
+      "ab": 8,
+      "h": 2,
+      "hr": 0,
+      "bb": 0,
+      "hp": 0,
+      "so": 2,
+      "r": 1,
+      "er": 1,
+      "era": 1.0,
+      "whip": 0.4,
+      "oppavg": 0.25
+    },
+    {
+      "rank": 2,
+      "player_id": 184,
+      "player_name": "主1",
+      "team_id": 27,
+      "qualified": true,
+      "g": 1,
+      "gs": 1,
+      "w": 0,
+      "l": 1,
+      "cg": 1,
+      "sho": 0,
+      "outs": 15,
+      "np": 0,
+      "bf": 0,
+      "ab": 8,
+      "h": 3,
+      "hr": 0,
+      "bb": 1,
+      "hp": 0,
+      "so": 1,
+      "r": 4,
+      "er": 4,
+      "era": 4.0,
+      "whip": 0.8,
+      "oppavg": 0.375
+    }
+  ],
+  "report_highlights": {
+    "home_team_name": "Golden02主隊",
+    "away_team_name": "Golden02客隊",
+    "home_score": 1,
+    "away_score": 4,
+    "winning_pitcher": "客1",
+    "losing_pitcher": "主1",
+    "save_pitcher": null,
+    "home_runs": [],
+    "multi_hit_batters": [
+      {
+        "player": "客1",
+        "hits": 2
+      }
+    ],
+    "big_strikeout_pitchers": []
+  },
+  "image_layout_snapshot": "not_applicable — same renderer/layout as scenario 01"
+}

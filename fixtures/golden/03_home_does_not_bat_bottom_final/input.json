@@ -1,0 +1,214 @@
+{
+  "id": "03_home_does_not_bat_bottom_final",
+  "description": "Home leads after top of the final inning, so the bottom half isn't played (inning 7 home_runs=null, never conflated with a played-but-scoreless 0).",
+  "spec_ref": "BUILD_SPEC §9 item 3",
+  "innings_per_game": 7,
+  "away_batters": [
+    {
+      "number": 1,
+      "name": "客1",
+      "bat_order": 1,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 2,
+      "name": "客2",
+      "bat_order": 2,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 3,
+      "name": "客3",
+      "bat_order": 3,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 0,
+      "h": 0,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 0,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    }
+  ],
+  "home_batters": [
+    {
+      "number": 1,
+      "name": "主1",
+      "bat_order": 1,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 2,
+      "name": "主2",
+      "bat_order": 2,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 3,
+      "name": "主3",
+      "bat_order": 3,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 2,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    }
+  ],
+  "away_pitchers": [
+    {
+      "number": 1,
+      "name": "客投",
+      "outs": 21,
+      "h": 3,
+      "r": 3,
+      "er": 3,
+      "ab": 6,
+      "is_loss": true,
+      "gs": true,
+      "cg": true
+    }
+  ],
+  "home_pitchers": [
+    {
+      "number": 1,
+      "name": "主投",
+      "outs": 18,
+      "h": 2,
+      "r": 2,
+      "er": 2,
+      "so": 1,
+      "ab": 6,
+      "is_win": true,
+      "gs": true,
+      "cg": true
+    }
+  ],
+  "innings": [
+    {
+      "inning_no": 1,
+      "away_runs": 1,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 2,
+      "away_runs": 0,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 3,
+      "away_runs": 1,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 4,
+      "away_runs": 0,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 5,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 6,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 7,
+      "away_runs": 0,
+      "home_runs": null
+    }
+  ]
+}

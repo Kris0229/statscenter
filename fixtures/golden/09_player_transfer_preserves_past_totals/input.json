@@ -1,0 +1,8 @@
+{
+  "id": "09_player_transfer_preserves_past_totals",
+  "description": "轉隊球員 plays for Team A in season 2025, transfers to Team B (Player.team_id, no transfer endpoint exists yet — tracked gap), then plays for Team B in season 2026. Season 2025's leaderboard/boxscore still attribute the player to Team A.",
+  "spec_ref": "BUILD_SPEC §9 item 9",
+  "season_2025_home_team": "Team A",
+  "season_2026_home_team": "Team B",
+  "transferred_player": "轉隊球員"
+}

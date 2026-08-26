@@ -1,0 +1,159 @@
+{
+  "id": "05_time_limit_tie_no_decision",
+  "description": "5-inning time-limit game ends 2-2; no pitcher is marked win/loss/save.",
+  "spec_ref": "BUILD_SPEC §9 item 5",
+  "innings_per_game": 5,
+  "ended_early": true,
+  "end_reason": "time_limit",
+  "away_batters": [
+    {
+      "number": 1,
+      "name": "客1",
+      "bat_order": 1,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 3,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 2,
+      "name": "客2",
+      "bat_order": 2,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 3,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    }
+  ],
+  "home_batters": [
+    {
+      "number": 1,
+      "name": "主1",
+      "bat_order": 1,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 3,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    },
+    {
+      "number": 2,
+      "name": "主2",
+      "bat_order": 2,
+      "sub_index": 0,
+      "is_pinch": false,
+      "ab": 3,
+      "bb": 0,
+      "hp": 0,
+      "sh": 0,
+      "sf": 0,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "gidp": 0,
+      "e": 0
+    }
+  ],
+  "away_pitchers": [
+    {
+      "number": 1,
+      "name": "客投",
+      "outs": 15,
+      "h": 2,
+      "r": 2,
+      "er": 2,
+      "so": 1,
+      "ab": 6,
+      "gs": true,
+      "cg": true
+    }
+  ],
+  "home_pitchers": [
+    {
+      "number": 1,
+      "name": "主投",
+      "outs": 15,
+      "h": 2,
+      "r": 2,
+      "er": 2,
+      "so": 1,
+      "ab": 6,
+      "gs": true,
+      "cg": true
+    }
+  ],
+  "innings": [
+    {
+      "inning_no": 1,
+      "away_runs": 1,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 2,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 3,
+      "away_runs": 1,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 4,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 5,
+      "away_runs": 0,
+      "home_runs": 0
+    }
+  ]
+}

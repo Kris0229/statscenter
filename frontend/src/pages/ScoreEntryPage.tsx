@@ -29,7 +29,7 @@ import { LoadingBlock } from "@/components/Loading";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
-import { BattingGrid, blankBattingRow } from "./scoreEntry/BattingGrid";
+import { BattingGrid, ScoreEntryLegend, blankBattingRow } from "./scoreEntry/BattingGrid";
 import { LineScoreEntry } from "./scoreEntry/LineScoreEntry";
 import type { PitchingRowLine, PitchingRowState } from "./scoreEntry/PitchingGrid";
 import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/PitchingGrid";
@@ -37,6 +37,10 @@ import "./scoreEntry/ScoreEntryPage.css";
 import { TerminologyDialog } from "./scoreEntry/Terminology";
 
 const DEFAULT_BATTING_ROWS = 10;
+
+// Mirrors backend `_EDITABLE_STATUSES` (games.py) — drives the readonly cell
+// state so the grids visually match what the server will actually accept.
+const EDITABLE_STATUSES = new Set(["scheduled", "in_progress", "reopened"]);
 
 export function ScoreEntryPage() {
   const params = useParams<{ gameId: string }>();
@@ -79,10 +83,21 @@ export function ScoreEntryPage() {
   const [awayBatting, setAwayBatting] = useState<BattingRow[]>([]);
   const [homePitching, setHomePitching] = useState<PitchingRowState[]>([]);
   const [awayPitching, setAwayPitching] = useState<PitchingRowState[]>([]);
+  // "Last saved" snapshots for the cell save-state visuals (DESIGN_SPEC §6):
+  // a cell is 已儲存/未儲存 based on whether its current value matches what
+  // the server last acknowledged, not just whether the field was ever touched.
+  const [homeBattingSaved, setHomeBattingSaved] = useState<BattingRow[]>([]);
+  const [awayBattingSaved, setAwayBattingSaved] = useState<BattingRow[]>([]);
+  const [homePitchingSaved, setHomePitchingSaved] = useState<PitchingRowState[]>([]);
+  const [awayPitchingSaved, setAwayPitchingSaved] = useState<PitchingRowState[]>([]);
   const [awayRuns, setAwayRuns] = useState<number[]>([]);
   const [homeRuns, setHomeRuns] = useState<(number | null)[]>([]);
   const [homeTotals, setHomeTotals] = useState<TeamTotalsSide>({ errors: 0, lob: null });
   const [awayTotals, setAwayTotals] = useState<TeamTotalsSide>({ errors: 0, lob: null });
+  const [awayRunsSaved, setAwayRunsSaved] = useState<number[]>([]);
+  const [homeRunsSaved, setHomeRunsSaved] = useState<(number | null)[]>([]);
+  const [homeTotalsSaved, setHomeTotalsSaved] = useState<TeamTotalsSide>({ errors: 0, lob: null });
+  const [awayTotalsSaved, setAwayTotalsSaved] = useState<TeamTotalsSide>({ errors: 0, lob: null });
 
   const [validateResult, setValidateResult] = useState<ValidateResult | null>(null);
   const [saving, setSaving] = useState(false);
@@ -123,8 +138,12 @@ export function ScoreEntryPage() {
       while (rows.length < DEFAULT_BATTING_ROWS) rows.push(blankBattingRow());
       return rows;
     };
-    setHomeBatting(seedBattingTeam(homeLineup));
-    setAwayBatting(seedBattingTeam(awayLineup));
+    const seededHomeBatting = seedBattingTeam(homeLineup);
+    const seededAwayBatting = seedBattingTeam(awayLineup);
+    setHomeBatting(seededHomeBatting);
+    setAwayBatting(seededAwayBatting);
+    setHomeBattingSaved(seededHomeBatting);
+    setAwayBattingSaved(seededAwayBatting);
 
     const seedPitchingTeam = (teamPitching: typeof pitchingLines): PitchingRowState[] => {
       const rows: PitchingRowState[] = teamPitching.map((pl) => {
@@ -139,14 +158,28 @@ export function ScoreEntryPage() {
       });
       return rows.length > 0 ? rows : [blankPitchingRow()];
     };
-    setHomePitching(seedPitchingTeam(pitchingLines.filter((p) => homePlayers.some((hp) => hp.id === p.player_id))));
-    setAwayPitching(seedPitchingTeam(pitchingLines.filter((p) => awayPlayers.some((ap) => ap.id === p.player_id))));
+    const seededHomePitching = seedPitchingTeam(
+      pitchingLines.filter((p) => homePlayers.some((hp) => hp.id === p.player_id)),
+    );
+    const seededAwayPitching = seedPitchingTeam(
+      pitchingLines.filter((p) => awayPlayers.some((ap) => ap.id === p.player_id)),
+    );
+    setHomePitching(seededHomePitching);
+    setAwayPitching(seededAwayPitching);
+    setHomePitchingSaved(seededHomePitching);
+    setAwayPitchingSaved(seededAwayPitching);
 
     const byInning = new Map(inningsData.map((i) => [i.inning_no, i]));
-    setAwayRuns(Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.away_runs ?? 0));
-    setHomeRuns(Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.home_runs ?? null));
+    const seededAwayRuns = Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.away_runs ?? 0);
+    const seededHomeRuns = Array.from({ length: inn }, (_, i) => byInning.get(i + 1)?.home_runs ?? null);
+    setAwayRuns(seededAwayRuns);
+    setHomeRuns(seededHomeRuns);
+    setAwayRunsSaved(seededAwayRuns);
+    setHomeRunsSaved(seededHomeRuns);
     setHomeTotals(teamTotals.home);
     setAwayTotals(teamTotals.away);
+    setHomeTotalsSaved(teamTotals.home);
+    setAwayTotalsSaved(teamTotals.away);
 
     setSeeded(true);
   }, [initialDataQuery.data, seeded]);
@@ -260,6 +293,8 @@ export function ScoreEntryPage() {
       v += 1;
       await putBattingLines(game.id, awayTeam.id, buildBattingLines(awayBattingReattached), v);
       v += 1;
+      setHomeBattingSaved(homeBattingReattached);
+      setAwayBattingSaved(awayBattingReattached);
 
       // Step 3: pitching, resolved by jersey number directly (no lineup dependency).
       const buildPitchingLines = (rows: PitchingRowState[]) =>
@@ -271,6 +306,8 @@ export function ScoreEntryPage() {
       v += 1;
       await putPitchingLines(game.id, awayTeam.id, buildPitchingLines(awayPitching), v);
       v += 1;
+      setHomePitchingSaved(homePitching);
+      setAwayPitchingSaved(awayPitching);
 
       // Step 4: innings + team totals.
       const inningRows: InningRow[] = Array.from({ length: innings }, (_, i) => ({
@@ -280,6 +317,10 @@ export function ScoreEntryPage() {
       v += 1;
       await putTeamTotals(game.id, homeTotals, awayTotals, v);
       v += 1;
+      setAwayRunsSaved(awayRuns);
+      setHomeRunsSaved(homeRuns);
+      setHomeTotalsSaved(homeTotals);
+      setAwayTotalsSaved(awayTotals);
 
       setDataVersion(v);
       setValidateResult(null);
@@ -347,7 +388,8 @@ export function ScoreEntryPage() {
     return <FormError message="無法載入比賽資料" />;
   }
 
-  const { homeTeam, awayTeam, homePlayers, awayPlayers, positions } = initialDataQuery.data;
+  const { game, homeTeam, awayTeam, homePlayers, awayPlayers, positions } = initialDataQuery.data;
+  const readOnly = !EDITABLE_STATUSES.has(game.status);
 
   return (
     <div>
@@ -377,6 +419,11 @@ export function ScoreEntryPage() {
           homeRuns={homeRuns}
           awayTotals={awayTotals}
           homeTotals={homeTotals}
+          awayRunsSaved={awayRunsSaved}
+          homeRunsSaved={homeRunsSaved}
+          awayTotalsSaved={awayTotalsSaved}
+          homeTotalsSaved={homeTotalsSaved}
+          readOnly={readOnly}
           onRunsChange={handleRunsChange}
           onTotalsChange={handleTotalsChange}
         />
@@ -387,6 +434,8 @@ export function ScoreEntryPage() {
         players={awayPlayers}
         positions={positions}
         rows={awayBatting}
+        savedRows={awayBattingSaved}
+        readOnly={readOnly}
         onChange={(i, field, value) => handleBattingChange("away", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("away", i, v)}
         onNumberBlur={() => {}}
@@ -396,6 +445,8 @@ export function ScoreEntryPage() {
       <PitchingGrid
         players={awayPlayers}
         rows={awayPitching}
+        savedRows={awayPitchingSaved}
+        readOnly={readOnly}
         onChange={(i, field, value) => handlePitchingChange("away", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("away", i, v)}
         onNumberBlur={() => {}}
@@ -408,6 +459,8 @@ export function ScoreEntryPage() {
         players={homePlayers}
         positions={positions}
         rows={homeBatting}
+        savedRows={homeBattingSaved}
+        readOnly={readOnly}
         onChange={(i, field, value) => handleBattingChange("home", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("home", i, v)}
         onNumberBlur={() => {}}
@@ -417,12 +470,16 @@ export function ScoreEntryPage() {
       <PitchingGrid
         players={homePlayers}
         rows={homePitching}
+        savedRows={homePitchingSaved}
+        readOnly={readOnly}
         onChange={(i, field, value) => handlePitchingChange("home", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("home", i, v)}
         onNumberBlur={() => {}}
         onAddPitcher={() => handleAddPitcher("home")}
         onRemovePitcher={(i) => handleRemovePitcher("home", i)}
       />
+
+      <ScoreEntryLegend />
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>

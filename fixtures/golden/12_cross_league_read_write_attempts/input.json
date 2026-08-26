@@ -1,0 +1,11 @@
+{
+  "id": "12_cross_league_read_write_attempts",
+  "description": "League B's admin attempts to read the boxscore/lineup and write batting/finalize on a game that belongs to League A — every attempt returns 404, never a permission leak that would confirm the game's existence.",
+  "spec_ref": "BUILD_SPEC §9 item 12",
+  "attempts": [
+    "GET boxscore",
+    "GET lineups",
+    "PUT batting",
+    "POST finalize"
+  ]
+}

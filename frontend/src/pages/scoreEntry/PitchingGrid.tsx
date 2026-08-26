@@ -1,5 +1,8 @@
 import type { Player } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
+import { RowStatusPill } from "./BattingGrid";
+import { CELL_STATE_CLASS, cellState } from "./validation";
+import type { CellState } from "./validation";
 
 /** Local editing shape for one pitching row. Resolved to a season_rosters
  * row server-side by jersey number (§5.2) — never by player_id directly. */
@@ -84,6 +87,8 @@ const FLAG_COLUMNS: NumCol[] = [
 interface PitchingGridProps {
   players: Player[];
   rows: PitchingRowState[];
+  savedRows: PitchingRowState[];
+  readOnly: boolean;
   onChange: (index: number, field: keyof PitchingRowLine, value: number | boolean) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
@@ -91,8 +96,21 @@ interface PitchingGridProps {
   onRemovePitcher: (index: number) => void;
 }
 
+function cellClass(state: CellState): string {
+  const stateClass = CELL_STATE_CLASS[state];
+  return stateClass ? `grid-cell ${stateClass}` : "grid-cell";
+}
+
+function aggregateRowState(states: CellState[]): CellState {
+  if (states.some((s) => s === "readonly")) return "readonly";
+  if (states.some((s) => s === "error")) return "error";
+  if (states.some((s) => s === "dirty")) return "dirty";
+  if (states.some((s) => s === "saved")) return "saved";
+  return "neutral";
+}
+
 export function PitchingGrid({
-  players, rows, onChange, onNumberChange, onNumberBlur, onAddPitcher, onRemovePitcher,
+  players, rows, savedRows, readOnly, onChange, onNumberChange, onNumberBlur, onAddPitcher, onRemovePitcher,
 }: PitchingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
   const numericColOffset = 1;
@@ -111,6 +129,7 @@ export function PitchingGrid({
             {FLAG_COLUMNS.map((c) => (
               <th key={c.key}>{c.label}</th>
             ))}
+            <th>狀態</th>
             <th></th>
           </tr>
         </thead>
@@ -118,6 +137,18 @@ export function PitchingGrid({
           {rows.map((row, rowIndex) => {
             const { line } = row;
             const player = players.find((p) => p.number === Number(row.numberText));
+            const savedRow = savedRows[rowIndex];
+            const hasSnapshot = savedRow !== undefined;
+
+            const numberState = cellState(row.numberText, savedRow?.numberText, hasSnapshot, "", false, readOnly);
+            const numericStates = NUMERIC_COLUMNS.map((col) =>
+              cellState(line[col.key], savedRow?.line[col.key], hasSnapshot, 0, false, readOnly),
+            );
+            const flagStates = FLAG_COLUMNS.map((col) =>
+              cellState(line[col.key], savedRow?.line[col.key], hasSnapshot, false, false, readOnly),
+            );
+            const rowStatus = aggregateRowState([numberState, ...numericStates, ...flagStates]);
+
             return (
               <tr key={rowIndex}>
                 <td className="name-cell">{player?.name ?? ""}</td>
@@ -125,8 +156,9 @@ export function PitchingGrid({
                   <input
                     ref={registerCell(rowIndex, 0)}
                     type="number"
-                    className="grid-cell"
+                    className={cellClass(numberState)}
                     value={row.numberText}
+                    disabled={readOnly}
                     onChange={(e) => onNumberChange(rowIndex, e.target.value)}
                     onBlur={() => onNumberBlur(rowIndex)}
                     onKeyDown={handleKeyDown(rowIndex, 0)}
@@ -137,8 +169,9 @@ export function PitchingGrid({
                     <input
                       ref={registerCell(rowIndex, numericColOffset + i)}
                       type="number"
-                      className="grid-cell"
+                      className={cellClass(numericStates[i])}
                       value={line[col.key] as number}
+                      disabled={readOnly}
                       onChange={(e) => onChange(rowIndex, col.key, Number(e.target.value) || 0)}
                       onKeyDown={handleKeyDown(rowIndex, numericColOffset + i)}
                     />
@@ -149,17 +182,23 @@ export function PitchingGrid({
                     <input
                       ref={registerCell(rowIndex, flagColOffset + i)}
                       type="checkbox"
+                      className={CELL_STATE_CLASS[flagStates[i]]}
                       checked={line[col.key] as boolean}
+                      disabled={readOnly}
                       onChange={(e) => onChange(rowIndex, col.key, e.target.checked)}
                       onKeyDown={handleKeyDown(rowIndex, flagColOffset + i)}
                     />
                   </td>
                 ))}
                 <td>
+                  <RowStatusPill state={rowStatus} />
+                </td>
+                <td>
                   <button
                     type="button"
                     onClick={() => onRemovePitcher(rowIndex)}
                     className="text-xs text-destructive hover:underline"
+                    disabled={readOnly}
                   >
                     移除
                   </button>
@@ -173,6 +212,7 @@ export function PitchingGrid({
         type="button"
         onClick={onAddPitcher}
         className="text-sm text-primary hover:underline"
+        disabled={readOnly}
       >
         + 新增投手
       </button>

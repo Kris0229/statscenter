@@ -1,0 +1,29 @@
+{
+  "minimal_row_result": {
+    "valid_rows": 1,
+    "errors": [],
+    "committed": true
+  },
+  "duplicate_number_result": {
+    "valid_rows": 1,
+    "errors": [
+      {
+        "row": 3,
+        "field": "number",
+        "msg": "duplicate number in file (also row 2)"
+      }
+    ],
+    "committed": false
+  },
+  "replace_preview_result": {
+    "valid_rows": 1,
+    "errors": [],
+    "committed": false
+  },
+  "replace_confirm_result": {
+    "valid_rows": 1,
+    "errors": [],
+    "committed": true
+  },
+  "image_layout_snapshot": "not_applicable — no game is involved"
+}

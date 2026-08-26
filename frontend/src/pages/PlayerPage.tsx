@@ -141,13 +141,13 @@ export function PlayerPage() {
                   <TableHeader>
                     <TableRow className="table-header-row">
                       <TableHead>賽季</TableHead>
-                      <TableHead className="text-center">打數</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">打數</TableHead>
                       <TableHead className="text-center">安打</TableHead>
-                      <TableHead className="text-center">全壘打</TableHead>
-                      <TableHead className="text-center">打點</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">全壘打</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">打點</TableHead>
                       <TableHead className="text-center">打擊率</TableHead>
                       <TableHead className="text-center">防禦率</TableHead>
-                      <TableHead className="text-center">奪三振</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">奪三振</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -162,17 +162,25 @@ export function PlayerPage() {
                             {row.season_name}
                           </button>
                         </TableCell>
-                        <TableCell className="stat-figure text-center">{num(row.batting, "ab")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(row.batting, "ab")}
+                        </TableCell>
                         <TableCell className="stat-figure text-center">{num(row.batting, "h")}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(row.batting, "hr")}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(row.batting, "rbi")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(row.batting, "hr")}
+                        </TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(row.batting, "rbi")}
+                        </TableCell>
                         <TableCell className="stat-figure text-center">
                           {fmtRate(row.batting?.avg, 3)}
                         </TableCell>
                         <TableCell className="stat-figure text-center">
                           {fmtRate(row.pitching?.era, 2)}
                         </TableCell>
-                        <TableCell className="stat-figure text-center">{num(row.pitching, "so")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(row.pitching, "so")}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -199,12 +207,12 @@ export function PlayerPage() {
                   <TableHeader>
                     <TableRow className="table-header-row">
                       <TableHead>日期</TableHead>
-                      <TableHead className="text-center">打數</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">打數</TableHead>
                       <TableHead className="text-center">安打</TableHead>
-                      <TableHead className="text-center">全壘打</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">全壘打</TableHead>
                       <TableHead className="text-center">打點</TableHead>
-                      <TableHead className="text-center">保送</TableHead>
-                      <TableHead className="text-center">三振</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">保送</TableHead>
+                      <TableHead className="hidden text-center md:table-cell">三振</TableHead>
                       <TableHead />
                     </TableRow>
                   </TableHeader>
@@ -212,12 +220,20 @@ export function PlayerPage() {
                     {statsQuery.data.gamelog.map((g) => (
                       <TableRow key={g.game_id}>
                         <TableCell>{g.game_date}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(g.batting, "ab")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(g.batting, "ab")}
+                        </TableCell>
                         <TableCell className="stat-figure text-center">{num(g.batting, "h")}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(g.batting, "hr")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(g.batting, "hr")}
+                        </TableCell>
                         <TableCell className="stat-figure text-center">{num(g.batting, "rbi")}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(g.batting, "bb")}</TableCell>
-                        <TableCell className="stat-figure text-center">{num(g.batting, "so")}</TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(g.batting, "bb")}
+                        </TableCell>
+                        <TableCell className="stat-figure hidden text-center md:table-cell">
+                          {num(g.batting, "so")}
+                        </TableCell>
                         <TableCell>
                           <Link
                             to={`/games/${g.game_id}/boxscore`}
