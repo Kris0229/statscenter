@@ -176,6 +176,30 @@ export interface LeaderboardQuery {
   offset?: number;
 }
 
+export interface StandingsTeamRow {
+  rank: number;
+  team_id: number;
+  team_name: string;
+  division: string | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  win_pct: number | null;
+  games_back: number | null;
+  runs_for: number;
+  runs_against: number;
+}
+
+export interface StandingsGroup {
+  division: string | null;
+  teams: StandingsTeamRow[];
+}
+
+export interface Standings {
+  grouped: boolean;
+  groups: StandingsGroup[];
+}
+
 export interface CareerStats {
   batting: Record<string, unknown>;
   pitching: Record<string, unknown>;

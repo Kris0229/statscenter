@@ -63,6 +63,9 @@ export function AppLayout() {
               <NavLink to="/leaderboards" className={navLinkClassName}>
                 排行榜
               </NavLink>
+              <NavLink to="/standings" className={navLinkClassName}>
+                戰績排名
+              </NavLink>
               <NavLink to="/teams" className={navLinkClassName}>
                 球隊
               </NavLink>

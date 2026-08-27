@@ -24,6 +24,7 @@ import type {
   ReportHighlights,
   ReportImage,
   Season,
+  Standings,
   Team,
   TeamTotalsSide,
   ValidateResult,
@@ -494,6 +495,22 @@ export function fetchPitchingLeaderboard(
   query: LeaderboardQuery,
 ): Promise<PitchingLeaderboardRow[]> {
   return apiFetch<PitchingLeaderboardRow[]>(`/leaderboards/pitching?${leaderboardQueryString(query)}`);
+}
+
+export function fetchStandings(seasonId?: number): Promise<Standings> {
+  const qs = seasonId ? `?season_id=${seasonId}` : "";
+  return apiFetch<Standings>(`/standings${qs}`);
+}
+
+export function setTeamDivision(
+  teamId: number,
+  seasonId: number,
+  division: string | null,
+): Promise<{ team_id: number; season_id: number; division: string | null }> {
+  return apiFetch(`/teams/${teamId}/season-division`, {
+    method: "PUT",
+    body: JSON.stringify({ season_id: seasonId, division }),
+  });
 }
 
 export function downloadRosterTemplate(teamId: number): Promise<void> {

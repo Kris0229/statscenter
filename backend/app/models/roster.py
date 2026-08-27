@@ -178,3 +178,21 @@ class SeasonRoster(Base):
     )
 
 
+class SeasonTeamDivision(Base):
+    """A team's standings group for one season (league standings feature,
+    added post-BUILD_SPEC by request — not in the original §3 schema).
+    No row = ungrouped for that season; see migration 20260827_0009."""
+
+    __tablename__ = "season_team_divisions"
+    __table_args__ = (
+        UniqueConstraint("season_id", "team_id", name="uq_season_team_divisions_season_team"),
+        Index("idx_season_team_divisions_season", "season_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    season_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("seasons.id"), nullable=False)
+    team_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("teams.id"), nullable=False)
+    division: Mapped[str] = mapped_column(Text, nullable=False)
+
+

@@ -17,6 +17,7 @@ from app.api.reports import router as reports_router
 from app.api.roster_import import router as roster_import_router
 from app.api.schedule_import import router as schedule_import_router
 from app.api.seasons import router as seasons_router
+from app.api.standings import router as standings_router
 from app.api.teams import router as teams_router
 from app.core.config import get_settings
 from app.core.errors import ApiError, api_error_handler
@@ -49,6 +50,7 @@ app.include_router(schedule_import_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
+app.include_router(standings_router, prefix="/api/v1")
 
 # Local-disk media (STORAGE_BACKEND=local only; harmless no-op otherwise —
 # nothing ever gets written there so the mount just serves an empty dir).

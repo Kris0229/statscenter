@@ -14,6 +14,7 @@ import { PlayerPage } from "./pages/PlayerPage";
 import { ReportPage } from "./pages/ReportPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { ScoreEntryPage } from "./pages/ScoreEntryPage";
+import { StandingsPage } from "./pages/StandingsPage";
 import { TeamRosterPage } from "./pages/TeamRosterPage";
 import { TeamsPage } from "./pages/TeamsPage";
 
@@ -48,6 +49,7 @@ export function App() {
         <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
         <Route path="/reports/:reportId" element={<ReportPage />} />
         <Route path="/leaderboards" element={<LeaderboardsPage />} />
+        <Route path="/standings" element={<StandingsPage />} />
         <Route path="/players/:playerId" element={<PlayerPage />} />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/teams/:teamId" element={<TeamRosterPage />} />
