@@ -3,14 +3,34 @@ expensive part (~200-400ms cold) — DEPLOY.md's guidance to render lazily
 and cache (app/api/reports.py's image endpoint) is what keeps this off the
 hot path in practice.
 """
+import subprocess
+
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from app.services.report_template import CANVAS_H, CANVAS_W
 
+_MISSING_EXECUTABLE_MARKER = "Executable doesn't exist"
+
+
+def _install_chromium() -> None:
+    subprocess.run(["playwright", "install", "chromium"], check=True)
+
 
 def render_html_to_png(html: str) -> bytes:
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        try:
+            browser = p.chromium.launch()
+        except PlaywrightError as exc:
+            # Render's native Python runtime doesn't always carry the
+            # Chromium binary downloaded by render.yaml's buildCommand
+            # through to the running instance's filesystem — self-heal by
+            # installing on first use rather than failing every request
+            # until someone notices and redeploys.
+            if _MISSING_EXECUTABLE_MARKER not in str(exc):
+                raise
+            _install_chromium()
+            browser = p.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": CANVAS_W, "height": CANVAS_H})
             page.set_content(html, wait_until="networkidle")
