@@ -55,27 +55,27 @@ interface NumCol {
 }
 
 const NUMERIC_COLUMNS: NumCol[] = [
-  { key: "outs", label: "局數(outs)" },
-  { key: "np", label: "NP" },
-  { key: "bf", label: "BF" },
-  { key: "ab", label: "AB" },
-  { key: "h", label: "H" },
-  { key: "hr", label: "HR" },
-  { key: "bb", label: "BB" },
-  { key: "hp", label: "HP" },
-  { key: "so", label: "SO" },
-  { key: "r", label: "R" },
-  { key: "er", label: "ER" },
-  { key: "wp", label: "WP" },
+  { key: "outs", label: "出局數" },
+  { key: "np", label: "投球數" },
+  { key: "bf", label: "面對打者" },
+  { key: "ab", label: "被打數" },
+  { key: "h", label: "被安打" },
+  { key: "hr", label: "被全壘打" },
+  { key: "bb", label: "保送" },
+  { key: "hp", label: "觸身" },
+  { key: "so", label: "三振" },
+  { key: "r", label: "失分" },
+  { key: "er", label: "自責分" },
+  { key: "wp", label: "暴投" },
 ];
 
 // Independent decision flags (§2/§5.2) — never collapsed into one
 // mutually-exclusive "decision" field; a pitcher can hold a blown save and a
 // later win in the same appearance.
 const FLAG_COLUMNS: NumCol[] = [
-  { key: "gs", label: "GS" },
-  { key: "cg", label: "CG" },
-  { key: "sho", label: "SHO" },
+  { key: "gs", label: "先發" },
+  { key: "cg", label: "完投" },
+  { key: "sho", label: "完封" },
   { key: "is_win", label: "勝" },
   { key: "is_loss", label: "敗" },
   { key: "is_save", label: "救援成功" },

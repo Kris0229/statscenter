@@ -72,7 +72,6 @@ const PITCHING_TERMS: Term[] = [
 
 const LINE_SCORE_TERMS: Term[] = [
   { term: "E", desc: "失誤" },
-  { term: "LOB", desc: "殘壘" },
 ];
 
 function TermTable({ terms }: { terms: Term[] }) {

@@ -36,7 +36,7 @@ import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/
 import "./scoreEntry/ScoreEntryPage.css";
 import { TerminologyDialog } from "./scoreEntry/Terminology";
 
-const DEFAULT_BATTING_ROWS = 10;
+const DEFAULT_BATTING_ROWS = 9;
 
 // Mirrors backend `_EDITABLE_STATUSES` (games.py) — drives the readonly cell
 // state so the grids visually match what the server will actually accept.
@@ -135,7 +135,11 @@ export function ScoreEntryPage() {
         };
         return { line, numberText: String(row.number) };
       });
-      while (rows.length < DEFAULT_BATTING_ROWS) rows.push(blankBattingRow());
+      // Pre-fill the standard 1-9 batting order on the empty rows so the
+      // scorer only has to fill in jersey numbers — inserting a pinch
+      // hitter (same bat_order, higher sub_index) or extending past 9 is
+      // still a manual edit via "+ 新增打者".
+      while (rows.length < DEFAULT_BATTING_ROWS) rows.push(blankBattingRow(rows.length + 1));
       return rows;
     };
     const seededHomeBatting = seedBattingTeam(homeLineup);
@@ -201,7 +205,7 @@ export function ScoreEntryPage() {
 
   function handleAddBattingRow(team: "home" | "away") {
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
-    setter((prev) => [...prev, blankBattingRow()]);
+    setter((prev) => [...prev, blankBattingRow(prev.length + 1)]);
   }
 
   function handlePitchingChange(
@@ -237,9 +241,9 @@ export function ScoreEntryPage() {
     }
   }
 
-  function handleTotalsChange(side: "home" | "away", field: "errors" | "lob", value: number | null) {
+  function handleTotalsChange(side: "home" | "away", field: "errors", value: number) {
     const setter = side === "home" ? setHomeTotals : setAwayTotals;
-    setter((prev) => ({ ...prev, [field]: field === "errors" ? value ?? 0 : value }));
+    setter((prev) => ({ ...prev, [field]: value }));
   }
 
   async function handleSave() {

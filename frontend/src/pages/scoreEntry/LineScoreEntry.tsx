@@ -15,7 +15,7 @@ interface LineScoreEntryProps {
   homeTotalsSaved: TeamTotalsSide;
   readOnly: boolean;
   onRunsChange: (side: "home" | "away", inningIndex: number, value: number | null) => void;
-  onTotalsChange: (side: "home" | "away", field: "errors" | "lob", value: number | null) => void;
+  onTotalsChange: (side: "home" | "away", field: "errors", value: number) => void;
 }
 
 export function LineScoreEntry({
@@ -34,7 +34,6 @@ export function LineScoreEntry({
             <th key={n}>{n}</th>
           ))}
           <th>失誤</th>
-          <th>殘壘</th>
         </tr>
       </thead>
       <tbody>
@@ -86,7 +85,6 @@ function LineScoreRow({
   // as the current values) — no "brand-new row" fallback case here.
   const hasSnapshot = true;
   const errorsState = cellState(totals.errors, totalsSaved.errors, hasSnapshot, 0, false, readOnly);
-  const lobState = cellState(totals.lob, totalsSaved.lob, hasSnapshot, null, false, readOnly);
 
   return (
     <tr>
@@ -116,15 +114,6 @@ function LineScoreRow({
           value={totals.errors}
           disabled={readOnly}
           onChange={(ev) => onTotalsChange(side, "errors", Number(ev.target.value) || 0)}
-        />
-      </td>
-      <td>
-        <input
-          type="number"
-          className={CELL_STATE_CLASS[lobState] ? `grid-cell ${CELL_STATE_CLASS[lobState]}` : "grid-cell"}
-          value={totals.lob ?? ""}
-          disabled={readOnly}
-          onChange={(ev) => onTotalsChange(side, "lob", ev.target.value === "" ? null : Number(ev.target.value) || 0)}
         />
       </td>
     </tr>

@@ -35,16 +35,16 @@ export interface BattingRow {
   numberText: string;
 }
 
-export function blankBattingLine(): BattingRowLine {
+export function blankBattingLine(batOrder: number | null = null): BattingRowLine {
   return {
-    lineup_id: null, bat_order: null, sub_index: 0, is_pinch: false, position_id: null,
+    lineup_id: null, bat_order: batOrder, sub_index: 0, is_pinch: false, position_id: null,
     ab: 0, bb: 0, hp: 0, sh: 0, sf: 0,
     r: 0, h: 0, b2: 0, b3: 0, hr: 0, rbi: 0, so: 0, sb: 0, cs: 0, gidp: 0, e: 0,
   };
 }
 
-export function blankBattingRow(): BattingRow {
-  return { line: blankBattingLine(), numberText: "" };
+export function blankBattingRow(batOrder: number | null = null): BattingRow {
+  return { line: blankBattingLine(batOrder), numberText: "" };
 }
 
 interface ColDef {
@@ -53,25 +53,25 @@ interface ColDef {
 }
 
 const RESULT_COLUMNS: ColDef[] = [
-  { key: "r", label: "R" },
-  { key: "h", label: "H" },
-  { key: "b2", label: "2B" },
-  { key: "b3", label: "3B" },
-  { key: "hr", label: "HR" },
-  { key: "rbi", label: "RBI" },
-  { key: "so", label: "SO" },
-  { key: "sb", label: "SB" },
-  { key: "cs", label: "CS" },
-  { key: "gidp", label: "GIDP" },
-  { key: "e", label: "E" },
+  { key: "r", label: "得分" },
+  { key: "h", label: "安打" },
+  { key: "b2", label: "二壘打" },
+  { key: "b3", label: "三壘打" },
+  { key: "hr", label: "全壘打" },
+  { key: "rbi", label: "打點" },
+  { key: "so", label: "三振" },
+  { key: "sb", label: "盜壘" },
+  { key: "cs", label: "阻殺" },
+  { key: "gidp", label: "雙殺打" },
+  { key: "e", label: "失誤" },
 ];
 
 const PA_COLUMNS: ColDef[] = [
-  { key: "ab", label: "AB" },
-  { key: "sh", label: "SH" },
-  { key: "sf", label: "SF" },
-  { key: "bb", label: "BB" },
-  { key: "hp", label: "HP" },
+  { key: "ab", label: "打數" },
+  { key: "sh", label: "犧觸" },
+  { key: "sf", label: "犧飛" },
+  { key: "bb", label: "保送" },
+  { key: "hp", label: "觸身" },
 ];
 
 const STAT_COLUMNS: ColDef[] = [...RESULT_COLUMNS, ...PA_COLUMNS];
@@ -106,8 +106,8 @@ export function BattingGrid({
             <th rowSpan={2}>打序</th>
             <th rowSpan={2}>背號</th>
             <th rowSpan={2}>守位</th>
-            <th colSpan={RESULT_COLUMNS.length}>結果 (Results)</th>
-            <th colSpan={PA_COLUMNS.length}>打席內容 (PA breakdown)</th>
+            <th colSpan={RESULT_COLUMNS.length}>結果</th>
+            <th colSpan={PA_COLUMNS.length}>打席內容</th>
             <th rowSpan={2}>狀態</th>
           </tr>
           <tr>
