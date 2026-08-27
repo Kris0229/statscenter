@@ -7,14 +7,115 @@ Idempotent: safe to run multiple times, matched by natural keys
 
 Seed passwords are fixed demo values — never used outside local/dev.
 """
+from datetime import date
+
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.db.session import SessionLocal
-from app.models import League, Player, Season, Team, User
+from app.models import Game, League, Player, Position, Season, Team, User
 from app.services.position_seed import seed_default_positions
 
 SEED_ADMIN_PASSWORD = "ChangeMe123!"
+
+_FIELD_ORDER = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"]
+
+# 3 finalized games per league, played through the real scoring API so
+# season_rosters/game_lineups/data_version/leaderboard MVs all get built the
+# same way a real scorer's input would — not hand-inserted rows. Numbers are
+# hand-balanced so the four finalize checks pass cleanly (see docstring of
+# app/services/game_validation.py for what those check).
+_GAMES = [
+    {
+        "code": "G1", "home": "tiger", "away": "lion",
+        "home_batters": [
+            {"number": 1, "ab": 3, "h": 1, "r": 1, "rbi": 1},
+            {"number": 3, "ab": 4, "h": 2, "r": 1, "rbi": 2, "so": 1},
+            {"number": 5, "ab": 4, "h": 2, "r": 1, "rbi": 1, "so": 1},
+            {"number": 7, "ab": 3, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 9, "ab": 3, "h": 1, "r": 1},
+        ],
+        "away_batters": [
+            {"number": 2, "ab": 4, "h": 2, "r": 1, "rbi": 1, "so": 1},
+            {"number": 4, "ab": 4, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 6, "ab": 4, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 8, "ab": 3, "h": 1, "so": 1},
+        ],
+        "home_pitcher": {"number": 1, "outs": 21, "h": 5, "r": 3, "er": 3, "so": 4, "ab": 15, "is_win": True},
+        "away_pitcher": {"number": 2, "outs": 21, "h": 7, "r": 5, "er": 5, "so": 3, "ab": 17, "is_loss": True},
+        "innings": [
+            {"inning_no": 1, "away_runs": 1, "home_runs": 1},
+            {"inning_no": 2, "away_runs": 1, "home_runs": 1},
+            {"inning_no": 3, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 4, "away_runs": 1, "home_runs": 0},
+            {"inning_no": 5, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 6, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 7, "away_runs": 0, "home_runs": 0},
+        ],
+    },
+    {
+        "code": "G2", "home": "lion", "away": "tiger",
+        "home_batters": [
+            {"number": 2, "ab": 4, "h": 2, "r": 2, "rbi": 2},
+            {"number": 4, "ab": 4, "h": 2, "r": 1, "rbi": 1, "so": 1},
+            {"number": 6, "ab": 3, "h": 1, "r": 1, "rbi": 1},
+            {"number": 8, "ab": 3, "h": 1, "so": 1},
+        ],
+        "away_batters": [
+            {"number": 1, "ab": 3, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 3, "ab": 3, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 5, "ab": 3, "h": 1, "so": 1},
+            {"number": 7, "ab": 3, "h": 1, "so": 1},
+            {"number": 9, "ab": 3, "so": 1},
+        ],
+        "home_pitcher": {"number": 2, "outs": 21, "h": 4, "r": 2, "er": 2, "so": 5, "ab": 15, "is_win": True},
+        "away_pitcher": {"number": 1, "outs": 21, "h": 6, "r": 4, "er": 4, "so": 2, "ab": 14, "is_loss": True},
+        "innings": [
+            {"inning_no": 1, "away_runs": 1, "home_runs": 1},
+            {"inning_no": 2, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 3, "away_runs": 1, "home_runs": 0},
+            {"inning_no": 4, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 5, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 6, "away_runs": 0, "home_runs": 0},
+            {"inning_no": 7, "away_runs": 0, "home_runs": 0},
+        ],
+    },
+    {
+        "code": "G3", "home": "tiger", "away": "lion",
+        "home_batters": [
+            {"number": 1, "ab": 4, "h": 2, "r": 2, "rbi": 2},
+            {"number": 3, "ab": 4, "h": 2, "r": 1, "rbi": 2},
+            {"number": 5, "ab": 4, "h": 2, "r": 1, "rbi": 1, "so": 1},
+            {"number": 7, "ab": 3, "h": 1, "r": 1, "rbi": 1},
+            {"number": 9, "ab": 3, "h": 1, "r": 1, "so": 1},
+        ],
+        "away_batters": [
+            {"number": 2, "ab": 4, "h": 1, "r": 1, "rbi": 1, "so": 1},
+            {"number": 4, "ab": 4, "h": 1, "so": 2},
+            {"number": 6, "ab": 3, "h": 1, "so": 2},
+            {"number": 8, "ab": 3, "so": 1},
+        ],
+        "home_pitcher": {"number": 1, "outs": 21, "h": 3, "r": 1, "er": 1, "so": 6, "ab": 14, "is_win": True},
+        "away_pitcher": {"number": 2, "outs": 21, "h": 8, "r": 6, "er": 6, "so": 2, "ab": 18, "is_loss": True},
+        "innings": [
+            {"inning_no": 1, "away_runs": 0, "home_runs": 2},
+            {"inning_no": 2, "away_runs": 1, "home_runs": 1},
+            {"inning_no": 3, "away_runs": 0, "home_runs": 1},
+            {"inning_no": 4, "away_runs": 0, "home_runs": 0},
+            {"inning_no": 5, "away_runs": 0, "home_runs": 2},
+            {"inning_no": 6, "away_runs": 0, "home_runs": 0},
+            {"inning_no": 7, "away_runs": 0, "home_runs": 0},
+        ],
+    },
+]
+
+_BAT_KEYS = ("ab", "bb", "hp", "sh", "sf", "r", "h", "b2", "b3", "hr", "rbi", "so", "sb", "cs", "gidp", "e")
+_PITCH_DEFAULTS = dict(
+    outs=0, np=0, bf=0, ab=0, h=0, hr=0, bb=0, hp=0, so=0, r=0, er=0, wp=0,
+    gs=True, cg=True, sho=False, is_win=False, is_loss=False, is_save=False,
+    is_hold=False, is_blown_save=False, is_save_opportunity=False,
+)
 
 _PLAYER_TEMPLATES = [
     # (name, number, positions, bats, throws)
@@ -112,6 +213,90 @@ def _get_or_create_player(
     return player
 
 
+def _seed_games(db: Session, league: League, admin: User, season: Season, team_a: Team, team_b: Team) -> None:
+    """Idempotent: skips any game whose `code` already exists for this league."""
+    existing_codes = {
+        g.code for g in db.query(Game).filter(Game.league_id == league.id, Game.code.isnot(None))
+    }
+    if all(spec["code"] in existing_codes for spec in _GAMES):
+        return
+
+    client = TestClient(_app())
+    token = create_access_token(user_id=admin.id, role=admin.role, league_id=admin.league_id)
+    headers = {"Authorization": f"Bearer {token}"}
+    position_id_by_code = {
+        p.code: p.id for p in db.query(Position).filter(Position.league_id == league.id)
+    }
+    teams_by_key = {"tiger": team_a, "lion": team_b}
+
+    for i, spec in enumerate(_GAMES):
+        if spec["code"] in existing_codes:
+            continue
+        home_team = teams_by_key[spec["home"]]
+        away_team = teams_by_key[spec["away"]]
+
+        game = Game(
+            league_id=league.id, season_id=season.id, game_date=date(2026, 5, 1 + i),
+            home_team_id=home_team.id, away_team_id=away_team.id, code=spec["code"],
+        )
+        db.add(game)
+        db.commit()
+
+        dv = 0
+
+        def _put(path: str, body: dict) -> list | dict:
+            nonlocal dv
+            resp = client.put(f"/api/v1/games/{game.id}/{path}", json={**body, "data_version": dv}, headers=headers)
+            assert resp.status_code == 200, resp.text
+            dv += 1
+            return resp.json()
+
+        def _put_lineup(team: Team, batters: list[dict]) -> dict[int, int]:
+            rows = [
+                {
+                    "number": b["number"], "bat_order": order,
+                    "position_id": position_id_by_code[_FIELD_ORDER[(order - 1) % len(_FIELD_ORDER)]],
+                }
+                for order, b in enumerate(batters, start=1)
+            ]
+            result = _put(f"lineups/{team.id}", {"rows": rows})
+            return {row["number"]: row["id"] for row in result}
+
+        home_lineup_ids = _put_lineup(home_team, spec["home_batters"])
+        away_lineup_ids = _put_lineup(away_team, spec["away_batters"])
+
+        def _put_batting(team: Team, batters: list[dict], lineup_ids: dict[int, int]) -> None:
+            lines = [
+                {"lineup_id": lineup_ids[b["number"]], **{k: b.get(k, 0) for k in _BAT_KEYS}}
+                for b in batters
+            ]
+            _put(f"batting/{team.id}", {"lines": lines})
+
+        _put_batting(home_team, spec["home_batters"], home_lineup_ids)
+        _put_batting(away_team, spec["away_batters"], away_lineup_ids)
+
+        _put(f"pitching/{home_team.id}", {"lines": [{"seq": 1, **{**_PITCH_DEFAULTS, **spec["home_pitcher"]}}]})
+        _put(f"pitching/{away_team.id}", {"lines": [{"seq": 1, **{**_PITCH_DEFAULTS, **spec["away_pitcher"]}}]})
+
+        _put("innings", {"innings": spec["innings"]})
+        _put("team-totals", {"home": {"errors": 0, "lob": None}, "away": {"errors": 0, "lob": None}})
+
+        finalize_resp = client.post(
+            f"/api/v1/games/{game.id}/finalize",
+            json={"data_version": dv},
+            headers={**headers, "Idempotency-Key": f"seed-{game.id}"},
+        )
+        assert finalize_resp.status_code == 200, finalize_resp.text
+        assert finalize_resp.json()["needs_confirmation"] is False, finalize_resp.json()["checks"]
+        print(f"  seeded game: {spec['code']} ({home_team.name} vs {away_team.name})")
+
+
+def _app():
+    from app.main import app  # local import: avoid circular import at module load
+
+    return app
+
+
 def seed() -> None:
     db = SessionLocal()
     try:
@@ -119,12 +304,12 @@ def seed() -> None:
             league = _get_or_create_league(
                 db, league_spec["name"], league_spec["slug"], league_spec["sport"],
             )
-            _get_or_create_admin(
+            admin = _get_or_create_admin(
                 db, league,
                 email=f"admin@{league.slug}.demo",
                 display_name=f"{league.name} 管理員",
             )
-            _get_or_create_season(db, league, year=2026, name="2026 球季")
+            season = _get_or_create_season(db, league, year=2026, name="2026 球季")
 
             team_a = _get_or_create_team(db, league, name=f"{league.name} 老虎隊")
             team_b = _get_or_create_team(db, league, name=f"{league.name} 獅子隊")
@@ -136,6 +321,8 @@ def seed() -> None:
 
             db.commit()
             print(f"seeded league: {league.name} ({league.slug})")
+
+            _seed_games(db, league, admin, season, team_a, team_b)
     finally:
         db.close()
 
