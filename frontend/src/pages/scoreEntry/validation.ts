@@ -39,3 +39,20 @@ export const CELL_STATE_CLASS: Record<CellState, string | undefined> = {
   saved: "cell-saved",
   neutral: undefined,
 };
+
+interface BattingOrderRow {
+  line: { bat_order: number | null; sub_index: number };
+}
+
+/** After a save, re-sort batting rows by bat_order (then sub_index for a
+ * pinch-hit slot) so a row added out of order — e.g. "+ 新增打者" then
+ * given bat_order 4 to fill a gap — lands in its proper spot instead of
+ * staying wherever it was appended. Rows with no bat_order yet (blank,
+ * unfilled) sort to the end, keeping their relative order (stable sort). */
+export function sortByBattingOrder<T extends BattingOrderRow>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => {
+    if (a.line.bat_order === null) return b.line.bat_order === null ? 0 : 1;
+    if (b.line.bat_order === null) return -1;
+    return a.line.bat_order - b.line.bat_order || a.line.sub_index - b.line.sub_index;
+  });
+}

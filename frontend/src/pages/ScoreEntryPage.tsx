@@ -35,6 +35,7 @@ import type { PitchingRowLine, PitchingRowState } from "./scoreEntry/PitchingGri
 import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/PitchingGrid";
 import "./scoreEntry/ScoreEntryPage.css";
 import { TerminologyDialog } from "./scoreEntry/Terminology";
+import { sortByBattingOrder } from "./scoreEntry/validation";
 
 const DEFAULT_BATTING_ROWS = 9;
 
@@ -279,8 +280,8 @@ export function ScoreEntryPage() {
           );
           return match ? { ...row, line: { ...row.line, lineup_id: match.id } } : row;
         });
-      const homeBattingReattached = reattach(homeBatting, homeLineupResult);
-      const awayBattingReattached = reattach(awayBatting, awayLineupResult);
+      const homeBattingReattached = sortByBattingOrder(reattach(homeBatting, homeLineupResult));
+      const awayBattingReattached = sortByBattingOrder(reattach(awayBatting, awayLineupResult));
       setHomeBatting(homeBattingReattached);
       setAwayBatting(awayBattingReattached);
 

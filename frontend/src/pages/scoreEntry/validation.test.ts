@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cellState, hitsInconsistent, rowHasError } from "./validation";
+import { cellState, hitsInconsistent, rowHasError, sortByBattingOrder } from "./validation";
 
 describe("hitsInconsistent", () => {
   it("is false when h >= 2b+3b+hr", () => {
@@ -50,5 +50,32 @@ describe("cellState", () => {
 
   it("readonly takes precedence over error", () => {
     expect(cellState(3, 3, true, 0, true, true)).toBe("readonly");
+  });
+});
+
+function row(bat_order: number | null, sub_index = 0, tag = "") {
+  return { line: { bat_order, sub_index }, tag };
+}
+
+describe("sortByBattingOrder", () => {
+  it("sorts rows added out of order back into ascending bat_order", () => {
+    const rows = [row(1, 0, "a"), row(4, 0, "d"), row(2, 0, "b"), row(3, 0, "c")];
+    expect(sortByBattingOrder(rows).map((r) => r.tag)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("breaks bat_order ties by sub_index (pinch-hit slots)", () => {
+    const rows = [row(2, 1, "pinch"), row(1, 0, "leadoff"), row(2, 0, "starter")];
+    expect(sortByBattingOrder(rows).map((r) => r.tag)).toEqual(["leadoff", "starter", "pinch"]);
+  });
+
+  it("sorts blank (null bat_order) rows to the end, preserving their order", () => {
+    const rows = [row(null, 0, "blank1"), row(2, 0, "b"), row(null, 0, "blank2"), row(1, 0, "a")];
+    expect(sortByBattingOrder(rows).map((r) => r.tag)).toEqual(["a", "b", "blank1", "blank2"]);
+  });
+
+  it("does not mutate the input array", () => {
+    const rows = [row(2, 0, "b"), row(1, 0, "a")];
+    sortByBattingOrder(rows);
+    expect(rows.map((r) => r.tag)).toEqual(["b", "a"]);
   });
 });
