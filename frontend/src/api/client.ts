@@ -33,6 +33,7 @@ import type {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
 const TOKEN_KEY = "sc_access_token";
+const REFRESH_TOKEN_KEY = "sc_refresh_token";
 
 /** Local-storage media URLs come back origin-relative (e.g. "/media/x.jpg");
  * Supabase/S3-backed ones are already absolute. */
@@ -59,12 +60,71 @@ export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+export function setRefreshToken(token: string): void {
+  localStorage.setItem(REFRESH_TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+type AuthExpiredListener = () => void;
+const authExpiredListeners = new Set<AuthExpiredListener>();
+
+/** Lets the auth layer react (e.g. redirect to /login) once a refresh
+ * ultimately fails and the session is truly over — this module has no
+ * router access of its own. */
+export function onAuthExpired(listener: AuthExpiredListener): () => void {
+  authExpiredListeners.add(listener);
+  return () => authExpiredListeners.delete(listener);
+}
+
+function notifyAuthExpired(): void {
+  clearToken();
+  authExpiredListeners.forEach((listener) => listener());
+}
+
+interface RefreshResponse {
+  access_token: string;
+}
+
+// The access token is short-lived (15 min) and a single save action can
+// fire many sequential requests, so concurrent 401s must share one refresh
+// call rather than each racing the endpoint with the same refresh token.
+let refreshPromise: Promise<string | null> | null = null;
+
+function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return Promise.resolve(null);
+
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        if (!res.ok) return null;
+        const body = (await res.json()) as RefreshResponse;
+        setToken(body.access_token);
+        return body.access_token;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+function buildHeaders(options: RequestInit, token: string | null): Headers {
   const headers = new Headers(options.headers);
   // FormData sets its own multipart boundary in the Content-Type header —
   // overriding it here would break the upload.
@@ -74,12 +134,31 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+  return headers;
+}
 
+/** Fetches with the current access token attached, transparently refreshing
+ * and retrying once on a 401 before giving up. `/auth/login` is exempt: a
+ * 401 there means bad credentials, not an expired session. */
+async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = false): Promise<Response> {
+  const headers = buildHeaders(options, getToken());
   const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
 
-  if (res.status === 401) {
-    clearToken();
+  if (res.status === 401 && path !== "/auth/login") {
+    if (!isRetry) {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        return fetchWithAuth(path, options, true);
+      }
+    }
+    notifyAuthExpired();
   }
+  return res;
+}
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetchWithAuth(path, options);
+
   if (!res.ok) {
     let detail = `request failed: ${res.status}`;
     let code: string | undefined;
@@ -102,11 +181,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
  * the Authorization header — a plain <a href> can't carry it, so fetch as a
  * blob and trigger the save client-side. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const token = getToken();
-  const headers = new Headers();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-
-  const res = await fetch(`${API_BASE_URL}${path}`, { headers });
+  const res = await fetchWithAuth(path);
   if (!res.ok) {
     throw new ApiError(res.status, `download failed: ${res.status}`);
   }
@@ -141,6 +216,7 @@ export async function login(email: string, password: string): Promise<void> {
     body: JSON.stringify({ email, password }),
   });
   setToken(body.access_token);
+  setRefreshToken(body.refresh_token);
 }
 
 export function logout(): void {
