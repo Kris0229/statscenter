@@ -268,8 +268,10 @@ export function ScoreEntryPage() {
 
       const homeLineupResult = await putLineup(game.id, homeTeam.id, buildLineupRows(homeBatting), v);
       v += 1;
+      setDataVersion(v);
       const awayLineupResult = await putLineup(game.id, awayTeam.id, buildLineupRows(awayBatting), v);
       v += 1;
+      setDataVersion(v);
 
       // Re-attach the lineup_ids the server just assigned/reassigned.
       const reattach = (rows: BattingRow[], lineupResult: typeof homeLineupResult): BattingRow[] =>
@@ -296,8 +298,10 @@ export function ScoreEntryPage() {
 
       await putBattingLines(game.id, homeTeam.id, buildBattingLines(homeBattingReattached), v);
       v += 1;
+      setDataVersion(v);
       await putBattingLines(game.id, awayTeam.id, buildBattingLines(awayBattingReattached), v);
       v += 1;
+      setDataVersion(v);
       setHomeBattingSaved(homeBattingReattached);
       setAwayBattingSaved(awayBattingReattached);
 
@@ -309,8 +313,10 @@ export function ScoreEntryPage() {
 
       await putPitchingLines(game.id, homeTeam.id, buildPitchingLines(homePitching), v);
       v += 1;
+      setDataVersion(v);
       await putPitchingLines(game.id, awayTeam.id, buildPitchingLines(awayPitching), v);
       v += 1;
+      setDataVersion(v);
       setHomePitchingSaved(homePitching);
       setAwayPitchingSaved(awayPitching);
 
@@ -320,14 +326,15 @@ export function ScoreEntryPage() {
       }));
       await putInnings(game.id, inningRows, v);
       v += 1;
+      setDataVersion(v);
       await putTeamTotals(game.id, homeTotals, awayTotals, v);
       v += 1;
+      setDataVersion(v);
       setAwayRunsSaved(awayRuns);
       setHomeRunsSaved(homeRuns);
       setHomeTotalsSaved(homeTotals);
       setAwayTotalsSaved(awayTotals);
 
-      setDataVersion(v);
       setValidateResult(null);
       setNeedsConfirmation(null);
     } catch (err) {
