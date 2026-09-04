@@ -120,3 +120,86 @@ def test_create_league_duplicate_slug_is_409(client, db_session) -> None:
         headers=auth_headers(super_admin),
     )
     assert resp.status_code == 409
+
+
+def test_lists_promotable_users_excludes_admins_and_other_leagues(client, db_session) -> None:
+    super_admin = _make_super_admin(db_session)
+    league = make_league(db_session, name="League E", slug="league-e")
+    other_league = make_league(db_session, name="League F", slug="league-f")
+    captain = make_user(
+        db_session, email="captain@league-e.test", role="power", league_id=league.id,
+    )
+    player = make_user(
+        db_session, email="player@league-e.test", role="user", league_id=league.id,
+    )
+    make_user(db_session, email="admin@league-e.test", role="admin", league_id=league.id)
+    make_user(db_session, email="captain@league-f.test", role="power", league_id=other_league.id)
+
+    resp = client.get(
+        f"/api/v1/admin/leagues/{league.id}/users", headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 200
+    emails = {row["email"] for row in resp.json()}
+    assert emails == {captain.email, player.email}
+
+
+def test_super_admin_promotes_existing_captain_to_league_admin_who_can_log_in(
+    client, db_session,
+) -> None:
+    super_admin = _make_super_admin(db_session)
+    league = make_league(db_session, name="League G", slug="league-g")
+    captain = make_user(
+        db_session, email="captain@league-g.test", role="power", league_id=league.id,
+        password="Captain-Pass1!",
+    )
+
+    resp = client.post(
+        f"/api/v1/admin/leagues/{league.id}/admins/promote",
+        json={"user_id": captain.id},
+        headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["id"] == captain.id
+    assert body["email"] == captain.email
+    assert body["role"] == "admin"
+
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": captain.email, "password": "Captain-Pass1!"},
+    )
+    assert login_resp.status_code == 200
+    claims = decode_token(login_resp.json()["access_token"], expected_type="access")
+    assert claims["role"] == "admin"
+    assert claims["league_id"] == league.id
+
+
+def test_promote_user_from_another_league_is_404(client, db_session) -> None:
+    super_admin = _make_super_admin(db_session)
+    league = make_league(db_session, name="League H", slug="league-h")
+    other_league = make_league(db_session, name="League I", slug="league-i")
+    outsider = make_user(
+        db_session, email="outsider@league-i.test", role="power", league_id=other_league.id,
+    )
+
+    resp = client.post(
+        f"/api/v1/admin/leagues/{league.id}/admins/promote",
+        json={"user_id": outsider.id},
+        headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 404
+
+
+def test_promote_already_admin_is_409(client, db_session) -> None:
+    super_admin = _make_super_admin(db_session)
+    league = make_league(db_session, name="League J", slug="league-j")
+    admin = make_user(
+        db_session, email="admin@league-j.test", role="admin", league_id=league.id,
+    )
+
+    resp = client.post(
+        f"/api/v1/admin/leagues/{league.id}/admins/promote",
+        json={"user_id": admin.id},
+        headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 409

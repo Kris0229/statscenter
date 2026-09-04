@@ -10,9 +10,11 @@ from app.models import League, User
 from app.schemas.league import (
     LeagueAdminBootstrapRequest,
     LeagueAdminOut,
+    LeagueAdminPromoteRequest,
     LeagueCreate,
     LeagueOut,
     LeagueUpdate,
+    LeagueUserOut,
 )
 from app.services.position_seed import seed_default_positions
 
@@ -110,3 +112,44 @@ def bootstrap_league_admin(
         raise ApiError(409, "a user with that email already exists", "conflict") from exc
     db.refresh(admin)
     return admin
+
+
+@router.get("/{league_id}/users", response_model=list[LeagueUserOut])
+def list_promotable_league_users(
+    league_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(_require_super_admin),
+) -> list[User]:
+    """Team-captain and player logins already in the league — the pool a
+    super_admin can promote to admin instead of minting a brand-new account."""
+    _get_league_or_404(db, league_id)
+    return (
+        db.query(User)
+        .filter(User.league_id == league_id, User.role.in_(["power", "user"]))
+        .order_by(User.display_name)
+        .all()
+    )
+
+
+@router.post("/{league_id}/admins/promote", response_model=LeagueAdminOut, status_code=201)
+def promote_league_admin(
+    league_id: int,
+    payload: LeagueAdminPromoteRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(_require_super_admin),
+) -> User:
+    """Turn an existing team-captain/player login in this league into its
+    admin — same email and password, just a role change — instead of forcing
+    a duplicate account through the bootstrap endpoint above."""
+    _get_league_or_404(db, league_id)
+
+    user = db.get(User, payload.user_id)
+    if user is None or user.league_id != league_id:
+        raise ApiError(404, "user not found in this league", "not_found")
+    if user.role in ("admin", "super_admin"):
+        raise ApiError(409, "user is already an admin", "conflict")
+
+    user.role = "admin"
+    db.commit()
+    db.refresh(user)
+    return user

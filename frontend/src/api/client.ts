@@ -10,6 +10,7 @@ import type {
   InningRow,
   League,
   LeagueAdmin,
+  LeagueUser,
   LeaderboardQuery,
   LineupRowIn,
   LineupRowOut,
@@ -509,6 +510,19 @@ export function bootstrapLeagueAdmin(
 
 export function fetchLeagueAdmins(leagueId: number): Promise<LeagueAdmin[]> {
   return apiFetch<LeagueAdmin[]>(`/admin/leagues/${leagueId}/admins`);
+}
+
+/** Team-captain and player logins already in the league — candidates for
+ * promoting to admin instead of minting a brand-new account. */
+export function fetchLeagueUsers(leagueId: number): Promise<LeagueUser[]> {
+  return apiFetch<LeagueUser[]>(`/admin/leagues/${leagueId}/users`);
+}
+
+export function promoteLeagueAdmin(leagueId: number, userId: number): Promise<LeagueAdmin> {
+  return apiFetch<LeagueAdmin>(`/admin/leagues/${leagueId}/admins/promote`, {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId }),
+  });
 }
 
 // --- Teams & roster ---

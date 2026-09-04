@@ -259,6 +259,13 @@ export interface LeagueAdmin {
   league_id: number;
 }
 
+export interface LeagueUser {
+  id: number;
+  email: string;
+  display_name: string;
+  role: string;
+}
+
 export interface ImportRowError {
   row: number;
   field: string;

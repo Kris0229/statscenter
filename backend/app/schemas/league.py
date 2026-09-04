@@ -35,11 +35,27 @@ class LeagueAdminBootstrapRequest(BaseModel):
     password: str
 
 
+class LeagueAdminPromoteRequest(BaseModel):
+    user_id: int
+
+
 class LeagueAdminOut(BaseModel):
     id: int
     email: str
     display_name: str
     role: str
     league_id: int
+
+    model_config = {"from_attributes": True}
+
+
+class LeagueUserOut(BaseModel):
+    """A non-admin account (team captain or player login) in the league —
+    the candidate pool for promoting to admin without minting a new login."""
+
+    id: int
+    email: str
+    display_name: str
+    role: str
 
     model_config = {"from_attributes": True}

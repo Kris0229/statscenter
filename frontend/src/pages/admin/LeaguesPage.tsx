@@ -2,7 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { ApiError, bootstrapLeagueAdmin, createLeague, fetchLeagueAdmins, fetchLeagues } from "@/api/client";
+import {
+  ApiError,
+  bootstrapLeagueAdmin,
+  createLeague,
+  fetchLeagueAdmins,
+  fetchLeagues,
+  fetchLeagueUsers,
+  promoteLeagueAdmin,
+} from "@/api/client";
 import { PageHeader } from "@/components/PageHeader";
 import { FormField } from "@/components/FormField";
 import { FormError, FormSuccess } from "@/components/FormStatus";
@@ -24,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -44,12 +53,20 @@ export function LeaguesPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [adminFormLeagueId, setAdminFormLeagueId] = useState<number | null>(null);
+  const [adminMode, setAdminMode] = useState<"create" | "promote">("create");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminName, setAdminName] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
+  const [promoteUserId, setPromoteUserId] = useState<string>("");
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminSubmitting, setAdminSubmitting] = useState(false);
   const [adminSuccess, setAdminSuccess] = useState<string | null>(null);
+
+  const leagueUsersQuery = useQuery({
+    queryKey: ["admin", "leagues", adminFormLeagueId, "users"],
+    queryFn: () => fetchLeagueUsers(adminFormLeagueId as number),
+    enabled: adminFormLeagueId !== null,
+  });
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["admin", "leagues"] });
@@ -87,6 +104,26 @@ export function LeaguesPage() {
       setAdminName("");
       setAdminPassword("");
       queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "admins"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "users"] });
+    } catch (err) {
+      setAdminError(err instanceof ApiError ? err.message : "指派管理員失敗");
+    } finally {
+      setAdminSubmitting(false);
+    }
+  }
+
+  async function handlePromoteAdmin(e: FormEvent) {
+    e.preventDefault();
+    if (adminFormLeagueId === null || promoteUserId === "") return;
+    setAdminError(null);
+    setAdminSuccess(null);
+    setAdminSubmitting(true);
+    try {
+      const promoted = await promoteLeagueAdmin(adminFormLeagueId, Number(promoteUserId));
+      setAdminSuccess(`已指派為管理員:${promoted.email}`);
+      setPromoteUserId("");
+      queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "admins"] });
+      queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "users"] });
     } catch (err) {
       setAdminError(err instanceof ApiError ? err.message : "指派管理員失敗");
     } finally {
@@ -164,6 +201,8 @@ export function LeaguesPage() {
                   size="sm"
                   onClick={() => {
                     setAdminFormLeagueId(league.id);
+                    setAdminMode("create");
+                    setPromoteUserId("");
                     setAdminError(null);
                     setAdminSuccess(null);
                   }}
@@ -186,34 +225,85 @@ export function LeaguesPage() {
           <DialogHeader>
             <DialogTitle>指派管理員 — {adminFormLeague?.name}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleCreateAdmin} className="grid gap-4">
-            <FormField label="Email" htmlFor="admin-email" required>
-              <Input
-                id="admin-email"
-                type="email"
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label="姓名" htmlFor="admin-name" required>
-              <Input id="admin-name" value={adminName} onChange={(e) => setAdminName(e.target.value)} required />
-            </FormField>
-            <FormField label="初始密碼" htmlFor="admin-password" required>
-              <Input
-                id="admin-password"
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormError message={adminError} />
-            <FormSuccess message={adminSuccess} />
-            <Button type="submit" disabled={adminSubmitting}>
-              {adminSubmitting ? "建立中…" : "建立管理員帳號"}
-            </Button>
-          </form>
+          <Tabs
+            value={adminMode}
+            onValueChange={(v) => {
+              setAdminMode(v as "create" | "promote");
+              setAdminError(null);
+              setAdminSuccess(null);
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="create">建立新帳號</TabsTrigger>
+              <TabsTrigger value="promote">指派現有帳號</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="create">
+              <form onSubmit={handleCreateAdmin} className="grid gap-4 pt-2">
+                <FormField label="Email" htmlFor="admin-email" required>
+                  <Input
+                    id="admin-email"
+                    type="email"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    required
+                  />
+                </FormField>
+                <FormField label="姓名" htmlFor="admin-name" required>
+                  <Input id="admin-name" value={adminName} onChange={(e) => setAdminName(e.target.value)} required />
+                </FormField>
+                <FormField label="初始密碼" htmlFor="admin-password" required>
+                  <Input
+                    id="admin-password"
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    required
+                  />
+                </FormField>
+                <FormError message={adminError} />
+                <FormSuccess message={adminSuccess} />
+                <Button type="submit" disabled={adminSubmitting}>
+                  {adminSubmitting ? "建立中…" : "建立管理員帳號"}
+                </Button>
+              </form>
+            </TabsContent>
+
+            <TabsContent value="promote">
+              <form onSubmit={handlePromoteAdmin} className="grid gap-4 pt-2">
+                <p className="text-sm text-muted-foreground">
+                  從這個聯盟已有的球隊隊長／球員帳號中指派——沿用原本的 Email 與密碼,不需另建帳號。
+                </p>
+                <FormField label="選擇帳號" htmlFor="admin-promote-user" required>
+                  <Select value={promoteUserId} onValueChange={setPromoteUserId}>
+                    <SelectTrigger id="admin-promote-user">
+                      <SelectValue
+                        placeholder={
+                          leagueUsersQuery.isLoading
+                            ? "載入中…"
+                            : leagueUsersQuery.data?.length
+                              ? "請選擇帳號"
+                              : "此聯盟尚無可指派的現有帳號"
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {leagueUsersQuery.data?.map((u) => (
+                        <SelectItem key={u.id} value={String(u.id)}>
+                          {u.display_name}（{u.email}）
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                <FormError message={adminError} />
+                <FormSuccess message={adminSuccess} />
+                <Button type="submit" disabled={adminSubmitting || promoteUserId === ""}>
+                  {adminSubmitting ? "指派中…" : "指派為管理員"}
+                </Button>
+              </form>
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
     </div>
