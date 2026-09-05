@@ -11,7 +11,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db
-from app.models import User
+from app.models import League, User
 from app.schemas.auth import AccessTokenResponse, LoginRequest, RefreshRequest, TokenResponse
 from app.schemas.user import UserOut
 
@@ -51,5 +51,9 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> AccessTok
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)) -> User:
-    return user
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> UserOut:
+    league_name = None
+    if user.league_id is not None:
+        league = db.get(League, user.league_id)
+        league_name = league.name if league else None
+    return UserOut.model_validate(user).model_copy(update={"league_name": league_name})

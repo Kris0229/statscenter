@@ -1,5 +1,5 @@
 from app.core.security import decode_token
-from tests.conftest import make_league, make_user
+from tests.conftest import auth_headers, make_league, make_user
 
 
 def test_login_success_returns_tokens_with_correct_claims(client, db_session) -> None:
@@ -87,3 +87,28 @@ def test_refresh_rejects_an_access_token(client, db_session) -> None:
 def test_protected_endpoint_requires_auth(client) -> None:
     resp = client.get("/api/v1/admin/leagues")
     assert resp.status_code == 401
+
+
+def test_me_includes_league_name_for_a_league_scoped_user(client, db_session) -> None:
+    league = make_league(db_session, name="Me League", slug="me-league")
+    admin = make_user(
+        db_session, email="admin@me-league.test", role="admin", league_id=league.id,
+    )
+
+    resp = client.get("/api/v1/me", headers=auth_headers(admin))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["league_id"] == league.id
+    assert body["league_name"] == "Me League"
+
+
+def test_me_has_no_league_name_for_super_admin(client, db_session) -> None:
+    super_admin = make_user(
+        db_session, email="super@me-league.test", role="super_admin", league_id=None,
+    )
+
+    resp = client.get("/api/v1/me", headers=auth_headers(super_admin))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["league_id"] is None
+    assert body["league_name"] is None

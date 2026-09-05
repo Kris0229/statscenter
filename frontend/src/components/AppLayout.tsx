@@ -55,6 +55,11 @@ export function AppLayout() {
           <Link to="/games" className="font-condensed text-lg font-bold tracking-tight text-stage-text">
             棒壘聯盟成績管理系統
           </Link>
+          {isAuthenticated && meQuery.data?.league_name && (
+            <span className="hidden text-sm text-stage-text/60 sm:inline">
+              {meQuery.data.league_name}
+            </span>
+          )}
           {isAuthenticated && role && role !== "super_admin" && (
             <div className="flex items-center gap-5">
               <NavLink to="/games" className={navLinkClassName}>
@@ -94,6 +99,7 @@ export function AppLayout() {
                 <span className="font-medium">{meQuery.data?.display_name}</span>
                 <span className="text-xs font-normal text-muted-foreground">
                   {role ? (ROLE_LABELS[role] ?? role) : ""}
+                  {meQuery.data?.league_name ? ` · ${meQuery.data.league_name}` : ""}
                 </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

@@ -230,6 +230,7 @@ export interface CurrentUser {
   display_name: string;
   role: string;
   league_id: number | null;
+  league_name: string | null;
   status: string;
 }
 
