@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import Position, User
@@ -26,7 +26,7 @@ def _get_position_or_404(db: Session, position_id: int, league_id: int) -> Posit
 @router.get("/positions", response_model=list[PositionOut])
 def list_positions(
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Position]:
     return (
         db.query(Position)

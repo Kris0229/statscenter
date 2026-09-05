@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import (
@@ -87,7 +87,7 @@ def list_games(
     team_id: int | None = Query(None),
     status: str | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Game]:
     query = db.query(Game).filter(Game.league_id == league_id)
     if season_id is not None:
@@ -139,7 +139,7 @@ def create_game(
 def get_game(
     game_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> Game:
     return _get_game_or_404(db, game_id, league_id)
 
@@ -218,7 +218,7 @@ def get_lineup(
     game_id: int,
     team_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
     _require_team_in_game(game, team_id)
@@ -288,7 +288,7 @@ def put_lineup(
 def get_innings(
     game_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[GameInning]:
     game = _get_game_or_404(db, game_id, league_id)
     return (
@@ -337,7 +337,7 @@ def put_innings(
 def get_team_totals(
     game_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     game = _get_game_or_404(db, game_id, league_id)
     totals = {t.team_id: t for t in db.query(GameTeamTotals).filter(GameTeamTotals.game_id == game.id)}
@@ -410,7 +410,7 @@ def get_batting_lines(
     game_id: int,
     team_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
     query = (
@@ -487,7 +487,7 @@ def get_pitching_lines(
     game_id: int,
     team_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
     query = db.query(PitchingLine).filter(PitchingLine.game_id == game.id)
@@ -668,7 +668,7 @@ def void_game(
 def get_boxscore(
     game_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     # Read-only and available to every league role (admin/power/user) per §2 —
     # unlike score entry/finalize, viewing a boxscore isn't admin-only.
@@ -680,7 +680,7 @@ def get_boxscore(
 def get_boxscore_xlsx(
     game_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> StreamingResponse:
     game = _get_game_or_404(db, game_id, league_id)
     boxscore = build_boxscore(db, game)

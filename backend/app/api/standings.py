@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import SeasonTeamDivision, Team, User
@@ -19,7 +19,7 @@ _require_admin = require_role("admin")
 def get_standings(
     season_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     season = resolve_season(db, league_id, season_id)
     groups = build_standings(db, league_id, season.id)

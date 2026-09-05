@@ -117,11 +117,51 @@ def test_leaderboard_ignores_forged_league_id_query_param(client, db_session) ->
     assert player_ids == {league_a["player"].id}
 
 
-def test_super_admin_has_no_access_to_league_scoped_routers(client, db_session) -> None:
+def test_super_admin_must_specify_league_id_to_read(client, db_session) -> None:
     super_admin = make_user(
         db_session, email="super@statscenter.test", role="super_admin", league_id=None,
     )
 
     for path in ("/api/v1/teams", "/api/v1/games", "/api/v1/leaderboards/batting"):
         resp = client.get(path, headers=auth_headers(super_admin))
-        assert resp.status_code == 403, path
+        assert resp.status_code == 422, path
+
+
+def test_super_admin_can_read_any_league_with_explicit_league_id(client, db_session) -> None:
+    league = make_league(db_session, name="Debug League", slug="debug-league")
+    db_session.add(Team(league_id=league.id, name="Debug Team"))
+    db_session.flush()
+    super_admin = make_user(
+        db_session, email="super2@statscenter.test", role="super_admin", league_id=None,
+    )
+
+    resp = client.get(
+        "/api/v1/teams", params={"league_id": league.id}, headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 200
+
+
+def test_super_admin_cannot_write_even_with_explicit_league_id(client, db_session) -> None:
+    league = make_league(db_session, name="No Write League", slug="no-write-league")
+    super_admin = make_user(
+        db_session, email="super3@statscenter.test", role="super_admin", league_id=None,
+    )
+
+    resp = client.post(
+        "/api/v1/teams",
+        params={"league_id": league.id},
+        json={"name": "Sneaky Team"},
+        headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 403
+
+
+def test_super_admin_reading_a_nonexistent_league_is_404(client, db_session) -> None:
+    super_admin = make_user(
+        db_session, email="super4@statscenter.test", role="super_admin", league_id=None,
+    )
+
+    resp = client.get(
+        "/api/v1/teams", params={"league_id": 999999}, headers=auth_headers(super_admin),
+    )
+    assert resp.status_code == 404

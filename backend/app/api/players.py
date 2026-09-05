@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user
+from app.api.deps import get_current_user, get_readable_league_id
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import Player, User
@@ -26,7 +26,7 @@ def get_player_detail(
     player_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> PlayerOut:
     """Viewable by any league role (batting/pitching records are public within
     the league) — but contact PII (email/phone) stays Admin/self-only."""
@@ -40,7 +40,7 @@ def player_stats(
     player_id: int,
     season_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     player = _get_player_or_404(db, player_id, league_id)
     return {
@@ -55,7 +55,7 @@ def player_gamelog(
     player_id: int,
     season_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     player = _get_player_or_404(db, player_id, league_id)
     return build_gamelog(db, player, season_id)

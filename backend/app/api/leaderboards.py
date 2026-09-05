@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id
+from app.api.deps import get_readable_league_id
 from app.db.session import get_db
 from app.schemas.leaderboard import BattingLeaderboardRow, PitchingLeaderboardRow
 from app.services.leaderboard import (
@@ -24,7 +24,7 @@ def batting_leaderboard(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     season = resolve_season(db, league_id, season_id)
     return build_batting_leaderboard(
@@ -42,7 +42,7 @@ def pitching_leaderboard(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[dict]:
     season = resolve_season(db, league_id, season_id)
     return build_pitching_leaderboard(

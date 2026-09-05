@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user, require_role
+from app.api.deps import get_current_league_id, get_current_user, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.core.security import hash_password
 from app.db.session import get_db
@@ -32,7 +32,7 @@ def _get_team_or_404(db: Session, team_id: int, league_id: int) -> Team:
 @router.get("/teams", response_model=list[TeamOut])
 def list_teams(
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Team]:
     return db.query(Team).filter(Team.league_id == league_id).order_by(Team.id).all()
 
@@ -67,7 +67,7 @@ def create_team(
 def get_team(
     team_id: int,
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> Team:
     return _get_team_or_404(db, team_id, league_id)
 
@@ -173,7 +173,7 @@ def list_team_players(
     team_id: int,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[PlayerOut]:
     team = _get_team_or_404(db, team_id, league_id)
     players = db.query(Player).filter(Player.team_id == team.id).order_by(Player.number).all()

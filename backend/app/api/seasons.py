@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import Season, User
@@ -23,7 +23,7 @@ _require_admin = require_role("admin")
 @router.get("/seasons", response_model=list[SeasonOut])
 def list_seasons(
     db: Session = Depends(get_db),
-    league_id: int = Depends(get_current_league_id),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Season]:
     return (
         db.query(Season)
