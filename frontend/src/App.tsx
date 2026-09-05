@@ -5,10 +5,12 @@ import { RequireAuth } from "./components/RequireAuth";
 import { RequireDesktop } from "./components/RequireDesktop";
 import { RequireRole } from "./components/RequireRole";
 import { LeaguesPage } from "./pages/admin/LeaguesPage";
+import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
 import { GamesListPage } from "./pages/GamesListPage";
 import { LeaderboardsPage } from "./pages/LeaderboardsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { MyTeamPage } from "./pages/MyTeamPage";
 import { NewGamePage } from "./pages/NewGamePage";
 import { PlayerPage } from "./pages/PlayerPage";
 import { ReportPage } from "./pages/ReportPage";
@@ -22,6 +24,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/invite/:token" element={<AcceptInvitePage />} />
       <Route
         element={
           <RequireAuth>
@@ -53,6 +56,14 @@ export function App() {
         <Route path="/players/:playerId" element={<PlayerPage />} />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/teams/:teamId" element={<TeamRosterPage />} />
+        <Route
+          path="/my-team"
+          element={
+            <RequireRole roles={["power"]}>
+              <MyTeamPage />
+            </RequireRole>
+          }
+        />
         <Route path="/schedule" element={<SchedulePage />} />
         <Route
           path="/admin/leagues"

@@ -266,6 +266,27 @@ export interface LeagueUser {
   role: string;
 }
 
+export interface Invitation {
+  id: number;
+  team_id: number;
+  player_id: number | null;
+  role: string;
+  token: string;
+  status: "pending" | "accepted" | "revoked";
+  expires_at: string;
+  created_at: string;
+  accepted_at: string | null;
+}
+
+export interface InvitationPreview {
+  valid: boolean;
+  reason: "not_found" | "expired" | "used" | "revoked" | null;
+  league_name: string | null;
+  team_name: string | null;
+  role: string | null;
+  player_name: string | null;
+}
+
 export interface ImportRowError {
   row: number;
   field: string;

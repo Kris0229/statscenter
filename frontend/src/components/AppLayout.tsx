@@ -74,6 +74,11 @@ export function AppLayout() {
               <NavLink to="/teams" className={navLinkClassName}>
                 球隊
               </NavLink>
+              {role === "power" && (
+                <NavLink to="/my-team" className={navLinkClassName}>
+                  我的球隊
+                </NavLink>
+              )}
               <NavLink to="/schedule" className={navLinkClassName}>
                 賽程管理
               </NavLink>

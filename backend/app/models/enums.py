@@ -31,6 +31,9 @@ pitch_decision_enum = ENUM(
 media_type_enum = ENUM(
     "photo", "video", "link", name="media_type", create_type=False,
 )
+invitation_status_enum = ENUM(
+    "pending", "accepted", "revoked", name="invitation_status", create_type=False,
+)
 
 ALL_ENUMS = (
     entity_status_enum,
@@ -40,4 +43,5 @@ ALL_ENUMS = (
     game_status_enum,
     pitch_decision_enum,
     media_type_enum,
+    invitation_status_enum,
 )

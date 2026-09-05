@@ -9,6 +9,7 @@ from app.api.auth import router as auth_router
 from app.api.exports import router as exports_router
 from app.api.games import router as games_router
 from app.api.health import router as health_router
+from app.api.invitations import router as invitations_router
 from app.api.leaderboards import router as leaderboards_router
 from app.api.media import router as media_router
 from app.api.players import router as players_router
@@ -51,6 +52,7 @@ app.include_router(media_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
 app.include_router(standings_router, prefix="/api/v1")
+app.include_router(invitations_router, prefix="/api/v1")
 
 # Local-disk media (STORAGE_BACKEND=local only; harmless no-op otherwise —
 # nothing ever gets written there so the mount just serves an empty dir).

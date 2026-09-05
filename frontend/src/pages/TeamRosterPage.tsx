@@ -6,14 +6,16 @@ import { Link, useParams } from "react-router-dom";
 import {
   addPlayer,
   ApiError,
+  createCaptainInvitation,
   createPlayerAccount,
+  createPlayerInvitation,
   createTeamCaptainAccount,
   downloadRosterTemplate,
   fetchTeam,
   fetchTeamPlayers,
   importRoster,
 } from "@/api/client";
-import type { ImportResult } from "@/api/types";
+import type { ImportResult, Invitation } from "@/api/types";
 import { useIsDesktopWidth } from "@/hooks/useIsDesktopWidth";
 import { useMe } from "@/hooks/useMe";
 import { PageHeader } from "@/components/PageHeader";
@@ -21,6 +23,7 @@ import { FormField } from "@/components/FormField";
 import { FormError, FormSuccess } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -102,6 +105,33 @@ export function TeamRosterPage() {
       setCaptainError(err instanceof ApiError ? err.message : "建立隊長帳號失敗");
     } finally {
       setCaptainSubmitting(false);
+    }
+  }
+
+  // --- invite links (alternative to setting a password directly) ---
+  const [generatedInvitation, setGeneratedInvitation] = useState<Invitation | null>(null);
+  const [inviteDialogTitle, setInviteDialogTitle] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
+  async function handleGenerateCaptainInvite() {
+    setInviteError(null);
+    try {
+      const invitation = await createCaptainInvitation(teamId);
+      setInviteDialogTitle("隊長邀請連結");
+      setGeneratedInvitation(invitation);
+    } catch (err) {
+      setInviteError(err instanceof ApiError ? err.message : "產生邀請連結失敗");
+    }
+  }
+
+  async function handleGeneratePlayerInvite(playerId: number) {
+    setInviteError(null);
+    try {
+      const invitation = await createPlayerInvitation(playerId);
+      setInviteDialogTitle("球員邀請連結");
+      setGeneratedInvitation(invitation);
+    } catch (err) {
+      setInviteError(err instanceof ApiError ? err.message : "產生邀請連結失敗");
     }
   }
 
@@ -227,13 +257,19 @@ export function TeamRosterPage() {
             team?.captain_user_id ? (
               <span className="text-sm text-muted-foreground">此球隊已有隊長帳號。</span>
             ) : (
-              <Button type="button" variant="outline" onClick={() => setShowCaptainForm(true)}>
-                建立隊長帳號
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" onClick={handleGenerateCaptainInvite}>
+                  產生隊長邀請連結
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setShowCaptainForm(true)}>
+                  直接建立隊長帳號
+                </Button>
+              </div>
             )
           ) : undefined
         }
       />
+      {isAdmin && <FormError message={inviteError} />}
 
       <Card className="mb-6">
         <CardHeader>
@@ -272,17 +308,27 @@ export function TeamRosterPage() {
                       {p.user_id ? (
                         <span className="text-sm text-muted-foreground">已建立</span>
                       ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setAccountFormPlayerId(p.id);
-                            setAccountError(null);
-                          }}
-                        >
-                          建立登入帳號
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleGeneratePlayerInvite(p.id)}
+                          >
+                            產生邀請連結
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setAccountFormPlayerId(p.id);
+                              setAccountError(null);
+                            }}
+                          >
+                            直接建立帳號
+                          </Button>
+                        </div>
                       )}
                     </TableCell>
                   )}
@@ -496,6 +542,14 @@ export function TeamRosterPage() {
         onConfirm={handleConfirmReplace}
         busy={importBusy}
         destructive
+      />
+
+      <InvitationLinkDialog
+        invitation={generatedInvitation}
+        onOpenChange={(open) => {
+          if (!open) setGeneratedInvitation(null);
+        }}
+        title={inviteDialogTitle}
       />
     </div>
   );

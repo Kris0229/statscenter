@@ -57,3 +57,18 @@ export function ReportStatusBadge({ publishedAt, className }: { publishedAt: str
     </Badge>
   );
 }
+
+const INVITATION_STATUS: Record<string, { label: string; className: string }> = {
+  pending: { label: "待接受", className: "border-transparent bg-warning text-warning-foreground" },
+  accepted: { label: "已接受", className: "border-transparent bg-success text-success-foreground" },
+  revoked: { label: "已撤銷", className: "border-border bg-transparent text-muted-foreground" },
+};
+
+export function InvitationStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
+  const meta = INVITATION_STATUS[status] ?? { label: status, className: "border-border bg-transparent text-muted-foreground" };
+  return (
+    <Badge variant="outline" className={cn(meta.className, className)}>
+      {meta.label}
+    </Badge>
+  );
+}

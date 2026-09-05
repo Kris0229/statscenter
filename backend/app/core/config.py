@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     SUPERADMIN_EMAIL: str | None = None
     SUPERADMIN_PASSWORD: str | None = None
 
+    INVITATION_TTL_DAYS: int = 7
+
     @property
     def cors_origins_list(self) -> list[str]:
         raw = self.CORS_ORIGINS.strip()

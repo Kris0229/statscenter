@@ -8,6 +8,8 @@ import type {
   GameCreateInput,
   ImportResult,
   InningRow,
+  Invitation,
+  InvitationPreview,
   League,
   LeagueAdmin,
   LeagueUser,
@@ -667,6 +669,47 @@ export function createPlayerAccount(
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+// --- Invitations (link-based onboarding) ---
+
+export function createCaptainInvitation(teamId: number): Promise<Invitation> {
+  return apiFetch<Invitation>(`/teams/${teamId}/invitations/captain`, { method: "POST" });
+}
+
+export function createPlayerInvitation(playerId: number): Promise<Invitation> {
+  return apiFetch<Invitation>(`/players/${playerId}/invitations`, { method: "POST" });
+}
+
+export function fetchTeamInvitations(teamId: number): Promise<Invitation[]> {
+  return apiFetch<Invitation[]>(`/teams/${teamId}/invitations`);
+}
+
+export function revokeInvitation(invitationId: number): Promise<void> {
+  return apiFetch<void>(`/invitations/${invitationId}`, { method: "DELETE" });
+}
+
+export function fetchInvitationPreview(token: string): Promise<InvitationPreview> {
+  return apiFetch<InvitationPreview>(`/invitations/${token}/preview`);
+}
+
+export interface InvitationAcceptInput {
+  email: string;
+  password: string;
+  display_name?: string;
+}
+
+export async function acceptInvitation(token: string, input: InvitationAcceptInput): Promise<void> {
+  const body = await apiFetch<LoginResponse>(`/invitations/${token}/accept`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  setToken(body.access_token);
+  setRefreshToken(body.refresh_token);
+}
+
+export function invitationLinkUrl(token: string): string {
+  return `${window.location.origin}/invite/${token}`;
 }
 
 // --- Seasons & schedule ---
