@@ -7,7 +7,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_readable_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, get_readable_league_id, require_role
+from app.api.exports import xlsx_content_disposition
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.models import (
@@ -23,7 +24,6 @@ from app.models import (
     Season,
     SeasonRoster,
     Team,
-    User,
 )
 from app.schemas.batting import BattingLineOut, BattingLinesUpsert
 from app.schemas.boxscore import BoxscoreOut
@@ -35,8 +35,9 @@ from app.schemas.validate import FinalizeResponse, ValidateCheck, ValidateResult
 from app.services.boxscore import build_boxscore
 from app.services.exports import build_boxscore_workbook
 from app.services.game_validation import overall_ok, run_validation_checks
+from app.services.ghost import GHOST_FORBIDDEN_DECISIONS, ghost_label
 from app.services.materialized_views import refresh_leaderboard_views
-from app.services.roster_snapshot import resolve_roster_by_number
+from app.services.roster_snapshot import game_team_roster_ids, resolve_roster_by_number
 
 router = APIRouter(tags=["games"])
 
@@ -103,7 +104,7 @@ def list_games(
 def create_game(
     payload: GameCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Game:
     season = db.query(Season).filter(
@@ -149,7 +150,7 @@ def update_game(
     game_id: int,
     payload: GameUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Game:
     game = _get_game_or_404(db, game_id, league_id)
@@ -200,13 +201,34 @@ def _get_position_or_404(db: Session, position_id: int, league_id: int) -> Posit
     return position
 
 
-def _lineup_row_out(db: Session, lineup: GameLineup) -> dict:
-    roster = db.get(SeasonRoster, lineup.roster_id)
+def _identity_out(db: Session, roster_id: int | None, ghost_no: int | None, number: int | None) -> dict:
+    """Who a lineup/pitching row is: a rostered player, or a Ghost (SPEC §2.3)."""
+    if roster_id is None:
+        return {
+            "roster_id": None, "player_id": None, "name": ghost_label(ghost_no), "number": None,
+            "is_ghost": True, "ghost_no": ghost_no,
+        }
+    roster = db.get(SeasonRoster, roster_id)
     player = db.get(Player, roster.player_id)
+    return {
+        "roster_id": roster.id, "player_id": player.id, "name": player.name,
+        "number": roster.number if number is None else number, "is_ghost": False, "ghost_no": None,
+    }
+
+
+def _require_number_xor_ghost(number: int | None, ghost_no: int | None) -> None:
+    if (number is None) == (ghost_no is None):
+        raise ApiError(422, "each row needs exactly one of number or ghost_no", "invalid_input")
+    if ghost_no is not None and ghost_no < 1:
+        raise ApiError(422, f"ghost_no must be >= 1 (got {ghost_no})", "invalid_input")
+
+
+def _lineup_row_out(db: Session, lineup: GameLineup) -> dict:
     position = db.get(Position, lineup.position_id) if lineup.position_id else None
     return {
-        "id": lineup.id, "roster_id": roster.id, "player_id": player.id, "name": player.name,
-        "number": lineup.number_snapshot, "bat_order": lineup.bat_order, "sub_index": lineup.sub_index,
+        "id": lineup.id,
+        **_identity_out(db, lineup.roster_id, lineup.ghost_no, lineup.number_snapshot),
+        "bat_order": lineup.bat_order, "sub_index": lineup.sub_index,
         "is_pinch": lineup.is_pinch, "position_id": lineup.position_id,
         "position_code": position.code if position else None,
         "position_name_zh": position.name_zh if position else None,
@@ -237,7 +259,7 @@ def put_lineup(
     team_id: int,
     payload: LineupUpsert,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
@@ -245,6 +267,16 @@ def put_lineup(
     _require_editable(game)
     _require_current_version(game, payload.data_version)
 
+    ghost_nos: list[int] = []
+    for row in payload.rows:
+        _require_number_xor_ghost(row.number, row.ghost_no)
+        if row.ghost_no is not None:
+            ghost_nos.append(row.ghost_no)
+    if len(ghost_nos) != len(set(ghost_nos)):
+        raise ApiError(422, "duplicate ghost_no in this team's lineup", "invalid_input")
+
+    # Before the delete below: which roster rows this game already had (SPEC §5.4).
+    existing_roster_ids = game_team_roster_ids(db, game_id=game_id, team_id=team_id)
     db.query(GameLineup).filter(
         GameLineup.game_id == game_id, GameLineup.team_id == team_id,
     ).delete(synchronize_session=False)
@@ -252,15 +284,25 @@ def put_lineup(
 
     new_lineups: list[GameLineup] = []
     for row in payload.rows:
+        if row.position_id is not None:
+            _get_position_or_404(db, row.position_id, league_id)
+        if row.ghost_no is not None:
+            lineup = GameLineup(
+                league_id=league_id, game_id=game_id, team_id=team_id, roster_id=None,
+                bat_order=row.bat_order, sub_index=row.sub_index, is_pinch=row.is_pinch,
+                number_snapshot=None, ghost_no=row.ghost_no, position_id=row.position_id,
+            )
+            db.add(lineup)
+            new_lineups.append(lineup)
+            continue
         roster = resolve_roster_by_number(
             db, league_id=league_id, season_id=game.season_id, team_id=team_id, number=row.number,
+            existing_roster_ids=existing_roster_ids,
         )
         if roster is None:
             raise ApiError(
                 422, f"no active player with number {row.number} on team {team_id}", "invalid_input",
             )
-        if row.position_id is not None:
-            _get_position_or_404(db, row.position_id, league_id)
         lineup = GameLineup(
             league_id=league_id, game_id=game_id, team_id=team_id, roster_id=roster.id,
             bat_order=row.bat_order, sub_index=row.sub_index, is_pinch=row.is_pinch,
@@ -304,7 +346,7 @@ def put_innings(
     game_id: int,
     payload: InningsUpsert,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> list[GameInning]:
     game = _get_game_or_404(db, game_id, league_id)
@@ -354,7 +396,7 @@ def put_team_totals(
     game_id: int,
     payload: TeamTotalsUpsert,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> dict:
     game = _get_game_or_404(db, game_id, league_id)
@@ -389,12 +431,11 @@ def put_team_totals(
 
 def _batting_line_out(db: Session, line: BattingLine) -> dict:
     lineup = db.get(GameLineup, line.lineup_id)
-    roster = db.get(SeasonRoster, lineup.roster_id)
-    player = db.get(Player, roster.player_id)
     position = db.get(Position, lineup.position_id) if lineup.position_id else None
     return {
-        "id": line.id, "lineup_id": line.lineup_id, "roster_id": roster.id, "player_id": player.id,
-        "name": player.name, "number": lineup.number_snapshot, "bat_order": lineup.bat_order,
+        "id": line.id, "lineup_id": line.lineup_id,
+        **_identity_out(db, lineup.roster_id, lineup.ghost_no, lineup.number_snapshot),
+        "bat_order": lineup.bat_order,
         "sub_index": lineup.sub_index, "is_pinch": lineup.is_pinch,
         "position_id": lineup.position_id,
         "position_code": position.code if position else None,
@@ -430,7 +471,7 @@ def put_batting_lines(
     team_id: int,
     payload: BattingLinesUpsert,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
@@ -469,11 +510,9 @@ def put_batting_lines(
 
 
 def _pitching_line_out(db: Session, line: PitchingLine) -> dict:
-    roster = db.get(SeasonRoster, line.roster_id)
-    player = db.get(Player, roster.player_id)
     return {
-        "id": line.id, "roster_id": roster.id, "player_id": player.id, "name": player.name,
-        "number": roster.number, "seq": line.seq, "outs": line.outs, "np": line.np, "bf": line.bf,
+        "id": line.id, **_identity_out(db, line.roster_id, line.ghost_no, None),
+        "seq": line.seq, "outs": line.outs, "np": line.np, "bf": line.bf,
         "ab": line.ab, "h": line.h, "hr": line.hr, "bb": line.bb, "hp": line.hp, "so": line.so,
         "r": line.r, "er": line.er, "wp": line.wp, "gs": line.gs, "cg": line.cg, "sho": line.sho,
         "is_win": line.is_win, "is_loss": line.is_loss, "is_save": line.is_save,
@@ -503,7 +542,7 @@ def put_pitching_lines(
     team_id: int,
     payload: PitchingLinesUpsert,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> list[dict]:
     game = _get_game_or_404(db, game_id, league_id)
@@ -511,6 +550,19 @@ def put_pitching_lines(
     _require_editable(game)
     _require_current_version(game, payload.data_version)
 
+    for line in payload.lines:
+        _require_number_xor_ghost(line.number, line.ghost_no)
+        if line.ghost_no is not None:
+            set_flags = [f for f in GHOST_FORBIDDEN_DECISIONS if getattr(line, f)]
+            if set_flags:
+                raise ApiError(
+                    422,
+                    f"Ghost 投手不記勝敗救援（{ghost_label(line.ghost_no)} 不可設定 {', '.join(set_flags)}）",
+                    "invalid_input",
+                )
+
+    # Before the delete below: which roster rows this game already had (SPEC §5.4).
+    existing_roster_ids = game_team_roster_ids(db, game_id=game_id, team_id=team_id)
     db.query(PitchingLine).filter(
         PitchingLine.game_id == game_id, PitchingLine.team_id == team_id,
     ).delete(synchronize_session=False)
@@ -518,14 +570,23 @@ def put_pitching_lines(
 
     new_lines: list[PitchingLine] = []
     for line in payload.lines:
+        data = line.model_dump(exclude={"number", "ghost_no"})
+        if line.ghost_no is not None:
+            pl = PitchingLine(
+                league_id=league_id, game_id=game_id, team_id=team_id,
+                roster_id=None, ghost_no=line.ghost_no, **data,
+            )
+            db.add(pl)
+            new_lines.append(pl)
+            continue
         roster = resolve_roster_by_number(
             db, league_id=league_id, season_id=game.season_id, team_id=team_id, number=line.number,
+            existing_roster_ids=existing_roster_ids,
         )
         if roster is None:
             raise ApiError(
                 422, f"no active player with number {line.number} on team {team_id}", "invalid_input",
             )
-        data = line.model_dump(exclude={"number"})
         pl = PitchingLine(league_id=league_id, game_id=game_id, team_id=team_id, roster_id=roster.id, **data)
         db.add(pl)
         new_lines.append(pl)
@@ -549,7 +610,7 @@ def put_pitching_lines(
 def validate_game(
     game_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> ValidateResult:
     game = _get_game_or_404(db, game_id, league_id)
@@ -565,7 +626,7 @@ def finalize_game(
     game_id: int,
     body: FinalizeRequest,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
 ) -> FinalizeResponse:
@@ -610,7 +671,7 @@ def reopen_game(
     game_id: int,
     payload: ReopenRequest,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Game:
     game = _get_game_or_404(db, game_id, league_id)
@@ -641,7 +702,7 @@ def void_game(
     game_id: int,
     payload: VoidRequest,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Game:
     game = _get_game_or_404(db, game_id, league_id)
@@ -689,9 +750,10 @@ def get_boxscore_xlsx(
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
-    filename = f"boxscore-{game.code or game.id}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+        headers={
+            "Content-Disposition": xlsx_content_disposition("boxscore", game.code or str(game.id), str(game.id)),
+        },
     )

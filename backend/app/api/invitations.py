@@ -7,14 +7,19 @@ point is letting someone without an account yet join one.
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user, require_role
+from app.api.deps import Principal, get_current_league_id, get_current_user, require_role
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.core.security import create_access_token, create_refresh_token, hash_password
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    set_refresh_cookie,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models import Invitation, League, Player, Team, User
 from app.schemas.invitation import (
@@ -23,6 +28,9 @@ from app.schemas.invitation import (
     InvitationOut,
     InvitationPreview,
 )
+from app.services import refresh_tokens
+from app.services.memberships import add_membership
+from app.services.rate_limit import extract_client_ip, login_limiter, rate_limited_response
 
 router = APIRouter(tags=["invitations"])
 
@@ -36,7 +44,7 @@ def _get_team_or_404(db: Session, team_id: int, league_id: int) -> Team:
     return team
 
 
-def _require_admin_or_own_captain(user: User, team: Team) -> None:
+def _require_admin_or_own_captain(user: Principal, team: Team) -> None:
     if user.role == "admin":
         return
     if user.role == "power" and team.captain_user_id == user.id:
@@ -52,7 +60,7 @@ def _new_expiry() -> datetime:
 def create_captain_invitation(
     team_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Invitation:
     team = _get_team_or_404(db, team_id, league_id)
@@ -73,7 +81,7 @@ def create_captain_invitation(
 def create_player_invitation(
     player_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> Invitation:
     player = (
@@ -101,7 +109,7 @@ def create_player_invitation(
 def list_team_invitations(
     team_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> list[Invitation]:
     team = _get_team_or_404(db, team_id, league_id)
@@ -118,7 +126,7 @@ def list_team_invitations(
 def revoke_invitation(
     invitation_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> None:
     invitation = db.get(Invitation, invitation_id)
@@ -161,8 +169,12 @@ def preview_invitation(token: str, db: Session = Depends(get_db)) -> dict:
 
 @router.post("/invitations/{token}/accept", response_model=InvitationAcceptResponse)
 def accept_invitation(
-    token: str, payload: InvitationAcceptRequest, db: Session = Depends(get_db),
-) -> dict:
+    token: str,
+    payload: InvitationAcceptRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     invitation = db.query(Invitation).filter(Invitation.token == token).one_or_none()
     if invitation is None:
         raise ApiError(404, "invitation not found", "not_found")
@@ -180,36 +192,57 @@ def accept_invitation(
         if player is None or player.user_id is not None:
             raise ApiError(409, "player already has an account", "conflict")
 
-    display_name = payload.display_name or (player.name if player else payload.email)
-
-    new_user = User(
-        league_id=invitation.league_id, email=payload.email,
-        password_hash=hash_password(payload.password),
-        display_name=display_name, role=invitation.role,
-    )
-    db.add(new_user)
-    try:
-        db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise ApiError(409, "a user with that email already exists", "conflict") from exc
+    existing = db.query(User).filter(User.email == payload.email).one_or_none()
+    if existing is None:
+        display_name = payload.display_name or (player.name if player else payload.email)
+        account = User(
+            league_id=invitation.league_id, email=payload.email,
+            password_hash=hash_password(payload.password),
+            display_name=display_name, role=invitation.role,
+        )
+        db.add(account)
+        try:
+            db.flush()
+        except IntegrityError as exc:  # lost a race on the same email
+            db.rollback()
+            raise ApiError(409, "a user with that email already exists", "conflict") from exc
+        add_membership(db, account.id, invitation.league_id, invitation.role)
+    else:
+        # SPEC §3.5 / §4.5: an existing account joins this league with its own
+        # password. Enforce login rate limit before checking the password.
+        client_ip = extract_client_ip(request)
+        retry_after = login_limiter.check_blocked(payload.email, client_ip)
+        if retry_after is not None:
+            return rate_limited_response(retry_after)
+        account = existing
+        if account.status != "active" or not verify_password(payload.password, account.password_hash):
+            login_limiter.record_failure(payload.email, client_ip)
+            raise ApiError(401, "invalid email or password", "invalid_credentials")
+        login_limiter.record_success(payload.email)
+        if account.role == "super_admin":
+            raise ApiError(409, "super_admin cannot join a league", "conflict")
+        try:
+            add_membership(db, account.id, invitation.league_id, invitation.role)
+        except IntegrityError as exc:  # any membership here, active or not
+            db.rollback()
+            raise ApiError(409, "already a member of this league", "already_member") from exc
 
     if invitation.role == "power":
-        team.captain_user_id = new_user.id
+        team.captain_user_id = account.id
     else:
-        player.user_id = new_user.id
+        player.user_id = account.id
 
     invitation.status = "accepted"
-    invitation.accepted_by_user_id = new_user.id
+    invitation.accepted_by_user_id = account.id
     invitation.accepted_at = datetime.now(timezone.utc)
+    # Signed in like a login: refresh token in the cookie, never the body (SPEC §4.3).
+    issued = refresh_tokens.issue(db, user_id=account.id, league_id=invitation.league_id)
     db.commit()
-    db.refresh(new_user)
+    set_refresh_cookie(response, issued.raw_token)
 
+    # The token's current league is the invitation's league.
     return {
         "access_token": create_access_token(
-            user_id=new_user.id, role=new_user.role, league_id=new_user.league_id,
-        ),
-        "refresh_token": create_refresh_token(
-            user_id=new_user.id, role=new_user.role, league_id=new_user.league_id,
+            user_id=account.id, role=invitation.role, league_id=invitation.league_id,
         ),
     }

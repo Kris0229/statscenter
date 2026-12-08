@@ -13,7 +13,9 @@ from app.core.security import create_access_token, hash_password
 from app.db.session import get_db as get_db_dependency
 from app.main import app as fastapi_app
 from app.models import BattingLine, GameLineup, League, PitchingLine, Player, SeasonRoster, User
+from app.services.memberships import add_membership
 from app.services.position_seed import seed_default_positions
+from app.services.rate_limit import login_limiter
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -22,6 +24,13 @@ def alembic_config() -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "app" / "migrations"))
     return cfg
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_rate_limiter():
+    login_limiter.reset()
+    yield
+    login_limiter.reset()
 
 
 @pytest.fixture(scope="session")
@@ -115,6 +124,8 @@ def make_user(
     )
     db_session.add(user)
     db_session.flush()
+    if role != "super_admin":
+        add_membership(db_session, user.id, league_id, role)
     return user
 
 

@@ -3,10 +3,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_readable_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Position, User
+from app.models import Position
 from app.schemas.position import PositionCreate, PositionOut, PositionUpdate
 
 router = APIRouter(tags=["positions"])
@@ -40,7 +40,7 @@ def list_positions(
 def create_position(
     payload: PositionCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Position:
     position = Position(
@@ -62,7 +62,7 @@ def update_position(
     position_id: int,
     payload: PositionUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Position:
     position = _get_position_or_404(db, position_id, league_id)
@@ -80,7 +80,7 @@ def update_position(
 def delete_position(
     position_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> None:
     position = _get_position_or_404(db, position_id, league_id)

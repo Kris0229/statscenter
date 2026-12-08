@@ -15,6 +15,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -124,6 +125,16 @@ class GameLineup(Base):
         CheckConstraint("sub_index >= 0", name="ck_game_lineups_sub_index"),
         UniqueConstraint("game_id", "team_id", "bat_order", "sub_index", name="uq_game_lineups_slot"),
         Index("idx_game_lineups_game_team", "game_id", "team_id"),
+        # Ghost rows (SPEC §2.2): exactly one of roster or ghost_no.
+        CheckConstraint(
+            "(roster_id IS NOT NULL AND number_snapshot IS NOT NULL AND ghost_no IS NULL) "
+            "OR (roster_id IS NULL AND number_snapshot IS NULL AND ghost_no IS NOT NULL AND ghost_no >= 1)",
+            name="ck_game_lineups_ghost_xor",
+        ),
+        Index(
+            "ux_game_lineups_ghost", "game_id", "team_id", "ghost_no",
+            unique=True, postgresql_where=text("ghost_no IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -132,13 +143,14 @@ class GameLineup(Base):
         BigInteger, ForeignKey("games.id", ondelete="CASCADE"), nullable=False,
     )
     team_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("teams.id"), nullable=False)
-    roster_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("season_rosters.id"), nullable=False,
-    )
+    # NULL only for a Ghost row (ghost_no set instead).
+    roster_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("season_rosters.id"))
     bat_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     sub_index: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     is_pinch: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    number_snapshot: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    number_snapshot: Mapped[int | None] = mapped_column(SmallInteger)
+    # "Ghost #n", scoped to (game, team); shared with pitching_lines.ghost_no.
+    ghost_no: Mapped[int | None] = mapped_column(SmallInteger)
     position_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("positions.id"))
 
 
@@ -193,6 +205,21 @@ class PitchingLine(Base):
         ),
         UniqueConstraint("game_id", "roster_id", "seq", name="uq_pitching_lines_game_roster_seq"),
         Index("idx_pitching_lines_game_team", "game_id", "team_id"),
+        # Ghost pitchers (SPEC §2.2): exactly one of roster or ghost_no, and
+        # never any decision flag.
+        CheckConstraint(
+            "(roster_id IS NOT NULL AND ghost_no IS NULL) OR (roster_id IS NULL AND ghost_no IS NOT NULL AND ghost_no >= 1)",
+            name="ck_pitching_lines_ghost_xor",
+        ),
+        CheckConstraint(
+            "ghost_no IS NULL OR NOT (is_win OR is_loss OR is_save OR is_hold "
+            "OR is_blown_save OR is_save_opportunity)",
+            name="ck_pitching_lines_ghost_no_decision",
+        ),
+        Index(
+            "ux_pitching_lines_ghost", "game_id", "team_id", "ghost_no", "seq",
+            unique=True, postgresql_where=text("ghost_no IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -201,9 +228,9 @@ class PitchingLine(Base):
         BigInteger, ForeignKey("games.id", ondelete="CASCADE"), nullable=False,
     )
     team_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("teams.id"), nullable=False)
-    roster_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("season_rosters.id"), nullable=False,
-    )
+    # NULL only for a Ghost pitcher (ghost_no set instead).
+    roster_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("season_rosters.id"))
+    ghost_no: Mapped[int | None] = mapped_column(SmallInteger)
     seq: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="1")
     outs: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
     np: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")

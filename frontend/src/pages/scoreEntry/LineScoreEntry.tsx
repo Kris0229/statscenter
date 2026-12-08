@@ -96,6 +96,7 @@ function LineScoreRow({
           <td key={i}>
             <input
               type="number"
+              aria-label={`${name} 第 ${i + 1} 局得分`}
               className={stateClass ? `grid-cell ${stateClass}` : "grid-cell"}
               placeholder="/"
               value={runs[i] ?? ""}
@@ -110,6 +111,7 @@ function LineScoreRow({
       <td>
         <input
           type="number"
+          aria-label={`${name} 失誤`}
           className={CELL_STATE_CLASS[errorsState] ? `grid-cell ${CELL_STATE_CLASS[errorsState]}` : "grid-cell"}
           value={totals.errors}
           disabled={readOnly}

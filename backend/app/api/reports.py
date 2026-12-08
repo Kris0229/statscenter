@@ -8,10 +8,16 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user, require_role
+from app.api.deps import (
+    Principal,
+    get_current_league_id,
+    get_current_user,
+    get_readable_league_id,
+    require_role,
+)
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Game, Report, ReportImage, User
+from app.models import Game, Report, ReportImage
 from app.schemas.report import ReportCreate, ReportHighlights, ReportOut, ReportUpdate
 from app.schemas.report_image import ReportImageOut
 from app.services.report_render import render_html_to_png
@@ -22,6 +28,7 @@ from app.services.storage import get_storage_backend
 router = APIRouter(tags=["reports"])
 
 _require_admin = require_role("admin")
+_require_admin_or_super = require_role("admin", "super_admin")
 
 
 def _get_game_or_404(db: Session, game_id: int, league_id: int) -> Game:
@@ -45,8 +52,8 @@ def _get_report_or_404(db: Session, report_id: int, league_id: int) -> Report:
 def get_report_highlights(
     game_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
-    league_id: int = Depends(get_current_league_id),
+    admin: Principal = Depends(_require_admin_or_super),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     game = _get_game_or_404(db, game_id, league_id)
     return build_report_highlights(db, game)
@@ -57,8 +64,8 @@ def get_report_image(
     game_id: int,
     variant: str = Query("template"),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    user: Principal = Depends(get_current_user),
+    league_id: int = Depends(get_readable_league_id),
 ) -> dict:
     # Read-only and open to every league role, like the boxscore — the image
     # is meant to be shareable, not admin-only. Template generation is
@@ -119,7 +126,7 @@ def _report_image_dict(row: ReportImage) -> dict:
 def create_report(
     payload: ReportCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Report:
     game = _get_game_or_404(db, payload.game_id, league_id)
@@ -142,15 +149,15 @@ def create_report(
 def list_reports(
     game_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    user: Principal = Depends(get_current_user),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Report]:
     query = (
         db.query(Report).join(Game, Game.id == Report.game_id).filter(Game.league_id == league_id)
     )
     if game_id is not None:
         query = query.filter(Report.game_id == game_id)
-    if user.role != "admin":
+    if user.role not in ("admin", "super_admin"):
         query = query.filter(Report.published_at.isnot(None))
     return query.order_by(Report.id.desc()).all()
 
@@ -159,11 +166,11 @@ def list_reports(
 def get_report(
     report_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    user: Principal = Depends(get_current_user),
+    league_id: int = Depends(get_readable_league_id),
 ) -> Report:
     report = _get_report_or_404(db, report_id, league_id)
-    if report.published_at is None and user.role != "admin":
+    if report.published_at is None and user.role not in ("admin", "super_admin"):
         raise ApiError(404, "report not found", "not_found")
     return report
 
@@ -173,7 +180,7 @@ def update_report(
     report_id: int,
     payload: ReportUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Report:
     report = _get_report_or_404(db, report_id, league_id)
@@ -189,7 +196,7 @@ def update_report(
 def publish_report(
     report_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Report:
     report = _get_report_or_404(db, report_id, league_id)

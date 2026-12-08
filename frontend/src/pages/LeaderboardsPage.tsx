@@ -1,7 +1,21 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Link } from "@astryxdesign/core/Link";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Download } from "lucide-react";
+import { useMemo, useState } from "react";
 
 import {
   downloadLeaderboardsExport,
@@ -11,28 +25,10 @@ import {
   fetchTeams,
 } from "@/api/client";
 import type { BattingLeaderboardRow, PitchingLeaderboardRow } from "@/api/types";
-import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingBlock } from "@/components/Loading";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/PageHeader";
+import { RouterLink } from "@/components/RouterLink";
 
 type Mode = "batting" | "pitching";
 
@@ -50,7 +46,6 @@ interface ColumnDef<T> {
   label: string;
   sortable?: boolean;
   render: (row: T) => React.ReactNode;
-  align?: "left" | "center";
 }
 
 const BATTING_COLUMNS: ColumnDef<BattingLeaderboardRow>[] = [
@@ -138,6 +133,15 @@ export function LeaderboardsPage() {
   const isLoading = mode === "batting" ? battingQuery.isLoading : pitchingQuery.isLoading;
   const hasUnqualified = rows.some((r) => !r.qualified);
 
+  const seasonOptions = [
+    { value: "current", label: "目前賽季" },
+    ...(seasonsQuery.data ?? []).map((s) => ({ value: String(s.id), label: s.name })),
+  ];
+  const teamOptions = [
+    { value: "all", label: "全部球隊" },
+    ...(teamsQuery.data ?? []).map((t) => ({ value: String(t.id), label: t.name })),
+  ];
+
   return (
     <div>
       <PageHeader
@@ -146,163 +150,141 @@ export function LeaderboardsPage() {
         action={
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
+            icon={<Download className="size-4" />}
+            label="匯出 Excel"
             onClick={() => downloadLeaderboardsExport({ season_id: effectiveSeasonId, team_id: teamId })}
-            disabled={effectiveSeasonId === undefined}
-          >
-            <Download />
-            匯出 Excel
-          </Button>
+            isDisabled={effectiveSeasonId === undefined}
+          />
         }
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-md border border-border bg-card p-0.5">
-          <button
-            type="button"
-            onClick={() => switchMode("batting")}
-            className={cn(
-              "rounded-sm px-4 py-1.5 text-sm font-medium transition-colors",
-              mode === "batting" ? "bg-amber text-ink-text" : "text-text-dim hover:text-foreground",
-            )}
-          >
-            打擊排行
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode("pitching")}
-            className={cn(
-              "rounded-sm px-4 py-1.5 text-sm font-medium transition-colors",
-              mode === "pitching" ? "bg-amber text-ink-text" : "text-text-dim hover:text-foreground",
-            )}
-          >
-            投手排行
-          </button>
-        </div>
+        <SegmentedControl
+          label="排行類型"
+          value={mode}
+          onChange={(v) => switchMode(v as Mode)}
+        >
+          <SegmentedControlItem value="batting" label="打擊排行" />
+          <SegmentedControlItem value="pitching" label="投手排行" />
+        </SegmentedControl>
 
-        <Select
+        <Selector
+          label="賽季"
+          isLabelHidden
           value={seasonId !== undefined ? String(seasonId) : "current"}
-          onValueChange={(v) => setSeasonId(v === "current" ? undefined : Number(v))}
-        >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="賽季" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="current">目前賽季</SelectItem>
-            {seasonsQuery.data?.map((s) => (
-              <SelectItem key={s.id} value={String(s.id)}>
-                {s.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(v) => setSeasonId(v === "current" ? undefined : Number(v))}
+          options={seasonOptions}
+          width={160}
+        />
 
-        <Select
+        <Selector
+          label="球隊"
+          isLabelHidden
           value={teamId !== undefined ? String(teamId) : "all"}
-          onValueChange={(v) => setTeamId(v === "all" ? undefined : Number(v))}
-        >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="球隊" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">全部球隊</SelectItem>
-            {teamsQuery.data?.map((t) => (
-              <SelectItem key={t.id} value={String(t.id)}>
-                {t.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(v) => setTeamId(v === "all" ? undefined : Number(v))}
+          options={teamOptions}
+          width={160}
+        />
 
-        <label className="flex items-center gap-2 text-sm text-text-mid">
-          <Checkbox checked={qualified} onCheckedChange={(v) => setQualified(v === true)} />
-          僅顯示達規定門檻
-        </label>
+        <CheckboxInput
+          label="僅顯示達規定門檻"
+          value={qualified}
+          onChange={(checked) => setQualified(checked)}
+        />
       </div>
 
-      <Card>
-        <CardContent className="overflow-x-auto p-0">
-          {isLoading ? (
-            <div className="p-4">
-              <LoadingBlock rows={6} />
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="p-6">
-              <EmptyState message="目前沒有符合條件的排行資料。" />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="table-header-row">
-                  <TableHead className="text-center">名次</TableHead>
-                  <TableHead>球員</TableHead>
-                  <TableHead>球隊</TableHead>
-                  {columns.map((col) => (
-                    <TableHead
-                      key={col.key}
-                      role={col.sortable ? "columnheader" : undefined}
-                      aria-sort={
-                        sort === col.key ? (order === "asc" ? "ascending" : "descending") : "none"
-                      }
-                      className={cn("text-center", col.key !== sort && "hidden md:table-cell")}
-                    >
-                      {col.sortable ? (
-                        <button
-                          type="button"
-                          onClick={() => handleSort(col.key)}
-                          className={cn(
-                            "inline-flex items-center gap-1 font-medium",
-                            sort === col.key ? "text-amber-text" : "text-text-mid hover:text-foreground",
-                          )}
+      <Card padding={0}>
+        {isLoading ? (
+          <div className="p-4">
+            <LoadingBlock rows={6} />
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="p-6">
+            <EmptyState message="目前沒有符合條件的排行資料。" />
+          </div>
+        ) : (
+          <Table hasHover>
+            <TableHeader>
+              <TableRow isHeaderRow>
+                <TableHeaderCell className="text-center">名次</TableHeaderCell>
+                <TableHeaderCell>球員</TableHeaderCell>
+                <TableHeaderCell>球隊</TableHeaderCell>
+                {columns.map((col) => (
+                  <TableHeaderCell
+                    key={col.key}
+                    aria-sort={
+                      sort === col.key ? (order === "asc" ? "ascending" : "descending") : "none"
+                    }
+                    className={col.key !== sort ? "hidden text-center md:table-cell" : "text-center"}
+                  >
+                    {col.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col.key)}
+                        className="inline-flex cursor-pointer items-center gap-1"
+                      >
+                        <Text
+                          size="sm"
+                          weight={sort === col.key ? "semibold" : "medium"}
+                          color={sort === col.key ? "accent" : "secondary"}
                         >
                           {col.label}
-                          {sort === col.key &&
-                            (order === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
-                        </button>
-                      ) : (
-                        col.label
-                      )}
-                    </TableHead>
+                        </Text>
+                        {sort === col.key &&
+                          (order === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                      </button>
+                    ) : (
+                      col.label
+                    )}
+                  </TableHeaderCell>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow
+                  key={`${row.player_id}-${row.team_id}`}
+                  className={!row.qualified ? "opacity-55" : undefined}
+                >
+                  <TableCell className="stat-figure text-center">{row.rank}</TableCell>
+                  <TableCell>
+                    <Link as={RouterLink} href={`/players/${row.player_id}`} weight="medium">
+                      {row.player_name}
+                    </Link>
+                    {!row.qualified && (
+                      <Text as="span" type="supporting" size="sm" className="ml-1">
+                        (未達門檻)
+                      </Text>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Text type="supporting">{teamNameById.get(row.team_id) ?? ""}</Text>
+                  </TableCell>
+                  {columns.map((col) => (
+                    <TableCell
+                      key={col.key}
+                      className={
+                        col.key !== sort
+                          ? "stat-figure hidden text-center md:table-cell"
+                          : "stat-figure text-center"
+                      }
+                    >
+                      {col.render(row as never)}
+                    </TableCell>
                   ))}
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <TableRow
-                    key={row.player_id}
-                    className={!row.qualified ? "opacity-50" : undefined}
-                  >
-                    <TableCell className="stat-figure text-center">{row.rank}</TableCell>
-                    <TableCell>
-                      <Link to={`/players/${row.player_id}`} className="font-medium hover:underline">
-                        {row.player_name}
-                      </Link>
-                      {!row.qualified && (
-                        <span className="ml-1 text-xs text-text-faint">(未達門檻)</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-text-dim">
-                      {teamNameById.get(row.team_id) ?? ""}
-                    </TableCell>
-                    {columns.map((col) => (
-                      <TableCell
-                        key={col.key}
-                        className={cn("stat-figure text-center", col.key !== sort && "hidden md:table-cell")}
-                      >
-                        {col.render(row as never)}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {hasUnqualified && (
-            <p className="border-t border-border px-4 py-2 text-xs text-text-faint">
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {hasUnqualified && (
+          <div className="border-t border-border px-4 py-2">
+            <Text as="p" type="supporting" size="sm">
               淡化列為未達本賽季規定打席／局數門檻的球員。
-            </p>
-          )}
-        </CardContent>
+            </Text>
+          </div>
+        )}
       </Card>
     </div>
   );

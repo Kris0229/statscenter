@@ -1,167 +1,35 @@
+/* Astryx (SPEC §7.3) with Tailwind kept for layout. The @layer line must come
+ * first: it fixes the cascade order reset → Tailwind theme/base → Astryx
+ * components → Astryx theme tokens → utilities. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import "@astryxdesign/theme-neutral/fonts.css";
 @import "tailwindcss";
-@import "tw-animate-css";
-
-@custom-variant dark (&:is(.dark *));
-
-/* DESIGN_SPEC v1.3 — 清晨球場 (Dawn Field). Light paper theme; amber is the
-   single accent; deep-green "stage" panels are reserved for key-number
-   displays (scoreboards, three-stat lights), not the page background. */
-:root {
-  --radius: 0.625rem;
-
-  /* 清晨球場 palette (§2) */
-  --paper: #f4efe2;
-  --card: #fffdf7;
-  --card-2: #f0e8d6;
-  --line: #e3d8c0;
-  --line-2: #d8cbb1;
-  --ink-text: #14312a;
-  --text-mid: #3c5b51;
-  --text-dim: #5f7a6f;
-  --text-faint: #8aa89f;
-  --amber: #f5b53d;
-  --amber-dim: #d98b1c;
-  --amber-text: #8c5a10;
-  --stage: #0f2b26;
-  --stage-2: #123530;
-  --stage-line: #1e4a42;
-  --stage-text: #e8f0ed;
-  --mint: #1f9c6c;
-  --mint-stage: #5fd7a7;
-  --red: #c4432c;
-  --red-stage: #e8654f;
-  --state-success-bg: #eef6f2;
-  --state-warning-bg: #fff6e0;
-  --state-error-bg: #fdece8;
-  --state-readonly-bg: #f7f2e6;
-
-  /* shadcn/Tailwind semantic tokens, remapped onto the palette above */
-  --background: var(--paper);
-  --foreground: var(--ink-text);
-
-  --card-foreground: var(--ink-text);
-  --popover: var(--card);
-  --popover-foreground: var(--ink-text);
-
-  /* 主 CTA — 琥珀金實心 + 深色字 */
-  --primary: var(--amber);
-  --primary-foreground: var(--ink-text);
-
-  /* 次動作 — card + line-2 邊框 */
-  --secondary: var(--card-2);
-  --secondary-foreground: var(--ink-text);
-
-  --muted: var(--card-2);
-  --muted-foreground: var(--text-dim);
-
-  --accent: #fbe7c2;
-  --accent-foreground: var(--ink-text);
-
-  --brand: var(--amber);
-  --brand-foreground: var(--ink-text);
-
-  /* 危險動作 — 白底 + 紅字 + 紅邊框（次要位階） */
-  --destructive: var(--red);
-  --destructive-foreground: #ffffff;
-
-  --success: var(--mint);
-  --success-foreground: #ffffff;
-
-  --warning: var(--amber-dim);
-  --warning-foreground: var(--ink-text);
-
-  --border: var(--line);
-  --input: var(--line-2);
-  --ring: var(--amber);
-
-  /* 字型 (§3) */
-  --font-sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
-  --font-stat: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --font-condensed: "Barlow Condensed", "Barlow Semi Condensed", system-ui, sans-serif;
-}
-
-@theme inline {
-  /* DESIGN_SPEC §6 breakpoints: mobile <768, tablet 768–1199, desktop >=1200.
-   * `md:` (768, default) covers the tablet cutover; `desktop:` names the
-   * 1200 cutover explicitly since Tailwind's default `lg` (1024) doesn't
-   * match the spec's number and repurposing it would be confusing to read. */
-  --breakpoint-desktop: 1200px;
-
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-brand: var(--brand);
-  --color-brand-foreground: var(--brand-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-
-  /* 清晨球場 tokens exposed as utilities, e.g. bg-stage, text-amber, border-line-2 */
-  --color-paper: var(--paper);
-  --color-card-2: var(--card-2);
-  --color-line: var(--line);
-  --color-line-2: var(--line-2);
-  --color-text-mid: var(--text-mid);
-  --color-text-dim: var(--text-dim);
-  --color-text-faint: var(--text-faint);
-  --color-amber: var(--amber);
-  --color-amber-dim: var(--amber-dim);
-  --color-amber-text: var(--amber-text);
-  --color-stage: var(--stage);
-  --color-stage-2: var(--stage-2);
-  --color-stage-line: var(--stage-line);
-  --color-stage-text: var(--stage-text);
-  --color-mint: var(--mint);
-  --color-mint-stage: var(--mint-stage);
-  --color-red: var(--red);
-  --color-red-stage: var(--red-stage);
-
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-stat);
-  --font-condensed: var(--font-condensed);
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-}
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+/* Maps Tailwind colour/size utilities onto Astryx tokens (Q11):
+ * text-primary, text-secondary, bg-body, bg-surface, border-border, … */
+@import "@astryxdesign/core/tailwind-theme.css";
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+  /* Bare `border` utilities get the theme's hairline, not currentColor. */
+  *, ::before, ::after {
+    border-color: var(--color-border);
+  }
+  /* Native controls (score-entry cells, links) — Astryx components draw their own. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
   }
   html {
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-background text-foreground;
-    font-family: var(--font-sans);
+    background: var(--color-background-body);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-body);
     line-height: 1.55;
-  }
-  h1, h2, h3, h4 {
-    font-family: var(--font-condensed);
-    font-weight: 600;
-  }
-  :focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 1px;
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -176,7 +44,7 @@
 /* DESIGN_SPEC §8: A4 白底黑字列印版 — shared across every page so any screen
  * can be printed sanely, not just Boxscore/戰報 which get their own refinements
  * on top of this base. `.no-print` hides interactive chrome (buttons, nav,
- * forms) that has no meaning on paper. */
+ * forms) that has no meaning when printed. */
 @page {
   size: A4;
   margin: 18mm;
@@ -198,85 +66,9 @@
 }
 
 @layer utilities {
-  /* 統計數字 — JetBrains Mono + tabular-nums (§3, §6) */
+  /* 統計數字 — tabular figures so columns of numbers line up. */
   .stat-figure {
-    font-family: var(--font-stat);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
-  }
-
-  /* 深墨綠「數字舞台」面板 — 關鍵數字格、逐局比分板、三圍燈號 (§5, §6) */
-  .stage-panel {
-    background: var(--stage);
-    color: var(--stage-text);
-    border-radius: var(--radius-lg);
-    position: relative;
-  }
-  .stage-cell {
-    background: var(--stage-2);
-    border: 1px solid var(--stage-line);
-    color: var(--stage-text);
-  }
-  .stage-figure {
-    font-family: var(--font-stat);
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    color: var(--amber);
-    text-shadow: 0 0 22px rgba(245, 181, 61, 0.45);
-  }
-
-  /* 球衣號碼牌 — 淺底用 rgba(amber,.22) + amber-text (§5) */
-  .jersey-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.75rem;
-    height: 1.75rem;
-    padding: 0 0.35rem;
-    border-radius: 999px;
-    background: rgba(245, 181, 61, 0.22);
-    color: var(--amber-text);
-    font-family: var(--font-stat);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* 亮點標籤 — MVP、猛打賞、全壘打 (§6) */
-  .highlight-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.1rem 0.55rem;
-    border-radius: 999px;
-    background: rgba(245, 181, 61, 0.16);
-    border: 1px solid var(--amber-dim);
-    color: var(--amber-text);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  .win-text {
-    color: var(--mint);
-  }
-  .loss-text {
-    color: var(--red);
-  }
-
-  .table-header-row th {
-    background: var(--card-2);
-  }
-
-  @media print {
-    .stage-panel, .stage-cell {
-      background: #ffffff !important;
-      color: #000000 !important;
-      border: 1px solid #000000 !important;
-      text-shadow: none !important;
-    }
-    .stage-figure {
-      color: #000000 !important;
-      text-shadow: none !important;
-    }
   }
 }

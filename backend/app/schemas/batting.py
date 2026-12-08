@@ -24,10 +24,12 @@ class BattingLineIn(BaseModel):
 class BattingLineOut(BattingLineIn):
     id: int
     pa: int
-    roster_id: int
-    player_id: int
+    roster_id: int | None
+    player_id: int | None
     name: str
-    number: int
+    number: int | None
+    is_ghost: bool
+    ghost_no: int | None
     bat_order: int
     sub_index: int
     is_pinch: bool

@@ -1,8 +1,11 @@
 {
   "id": "09_player_transfer_preserves_past_totals",
-  "description": "轉隊球員 plays for Team A in season 2025, transfers to Team B (Player.team_id, no transfer endpoint exists yet — tracked gap), then plays for Team B in season 2026. Season 2025's leaderboard/boxscore still attribute the player to Team A.",
-  "spec_ref": "BUILD_SPEC §9 item 9",
+  "description": "轉隊球員 plays for Team A in season 2025, transfers to Team B via POST /players/{id}/transfer, plays for Team B in season 2026, then transfers midseason back to Team A via the same API. Season 2025's leaderboard/boxscore still attribute the player to Team A, while season 2026's leaderboard shows one row per team and the player's per_season combines both stints.",
+  "spec_ref": "BUILD_SPEC §9 item 9 / SPEC §5.3-§5.4",
   "season_2025_home_team": "Team A",
-  "season_2026_home_team": "Team B",
+  "season_2026_teams": [
+    "Team B",
+    "Team A (midseason transfer)"
+  ],
   "transferred_player": "轉隊球員"
 }

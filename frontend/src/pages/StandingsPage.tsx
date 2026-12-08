@@ -1,31 +1,26 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Selector } from "@astryxdesign/core/Selector";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ApiError, fetchSeasons, fetchStandings, fetchTeams, setTeamDivision } from "@/api/client";
 import type { StandingsGroup, StandingsTeamRow } from "@/api/types";
-import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
-import { LoadingBlock } from "@/components/Loading";
 import { FormError } from "@/components/FormStatus";
+import { LoadingBlock } from "@/components/Loading";
+import { PageHeader } from "@/components/PageHeader";
 import { useMe } from "@/hooks/useMe";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 function fmtPct(v: number | null): string {
   if (v === null) return "—";
@@ -53,32 +48,32 @@ export function StandingsPage() {
     enabled: effectiveSeasonId !== undefined,
   });
 
+  const seasonOptions = [
+    { value: "current", label: "目前賽季" },
+    ...(seasonsQuery.data ?? []).map((s) => ({ value: String(s.id), label: s.name })),
+  ];
+
   return (
     <div>
       <PageHeader title="戰績排名" description="各球隊勝負戰績；和局不列入勝率計算" />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Select
+        <Selector
+          label="賽季"
+          isLabelHidden
           value={seasonId !== undefined ? String(seasonId) : "current"}
-          onValueChange={(v) => setSeasonId(v === "current" ? undefined : Number(v))}
-        >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="賽季" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="current">目前賽季</SelectItem>
-            {seasonsQuery.data?.map((s) => (
-              <SelectItem key={s.id} value={String(s.id)}>
-                {s.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(v) => setSeasonId(v === "current" ? undefined : Number(v))}
+          options={seasonOptions}
+          width={160}
+        />
 
         {isAdmin && (
-          <Button type="button" variant="outline" onClick={() => setShowDivisionEditor((v) => !v)}>
-            {showDivisionEditor ? "關閉分組設定" : "分組設定"}
-          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            label={showDivisionEditor ? "關閉分組設定" : "分組設定"}
+            onClick={() => setShowDivisionEditor((v) => !v)}
+          />
         )}
       </div>
 
@@ -93,7 +88,11 @@ export function StandingsPage() {
       ) : (
         <div className="grid gap-6">
           {standingsQuery.data.groups.map((group) => (
-            <StandingsTable key={group.division ?? "__all__"} group={group} showDivisionLabel={standingsQuery.data!.grouped} />
+            <StandingsTable
+              key={group.division ?? "__all__"}
+              group={group}
+              showDivisionLabel={standingsQuery.data!.grouped}
+            />
           ))}
         </div>
       )}
@@ -101,53 +100,67 @@ export function StandingsPage() {
   );
 }
 
-function StandingsTable({ group, showDivisionLabel }: { group: StandingsGroup; showDivisionLabel: boolean }) {
+function StandingsTable({
+  group,
+  showDivisionLabel,
+}: {
+  group: StandingsGroup;
+  showDivisionLabel: boolean;
+}) {
   return (
-    <Card>
+    <Card padding={0}>
       {showDivisionLabel && (
-        <CardHeader>
-          <CardTitle>{group.division ?? "未分組"}</CardTitle>
-        </CardHeader>
+        <div className="border-b border-border px-4 py-3">
+          <Heading level={2}>{group.division ?? "未分組"}</Heading>
+        </div>
       )}
-      <CardContent className="overflow-x-auto p-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="table-header-row">
-              <TableHead className="text-center">名次</TableHead>
-              <TableHead>球隊</TableHead>
-              <TableHead className="text-center">勝</TableHead>
-              <TableHead className="text-center">敗</TableHead>
-              <TableHead className="text-center">和</TableHead>
-              <TableHead className="text-center">勝率</TableHead>
-              <TableHead className="text-center">勝差</TableHead>
-              <TableHead className="hidden text-center md:table-cell">得分</TableHead>
-              <TableHead className="hidden text-center md:table-cell">失分</TableHead>
+      <Table hasHover>
+        <TableHeader>
+          <TableRow isHeaderRow>
+            <TableHeaderCell className="text-center">名次</TableHeaderCell>
+            <TableHeaderCell>球隊</TableHeaderCell>
+            <TableHeaderCell className="text-center">勝</TableHeaderCell>
+            <TableHeaderCell className="text-center">敗</TableHeaderCell>
+            <TableHeaderCell className="text-center">和</TableHeaderCell>
+            <TableHeaderCell className="text-center">勝率</TableHeaderCell>
+            <TableHeaderCell className="text-center">勝差</TableHeaderCell>
+            <TableHeaderCell className="hidden text-center md:table-cell">得分</TableHeaderCell>
+            <TableHeaderCell className="hidden text-center md:table-cell">失分</TableHeaderCell>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {group.teams.map((row: StandingsTeamRow) => (
+            <TableRow key={row.team_id}>
+              <TableCell className="stat-figure text-center">{row.rank}</TableCell>
+              <TableCell>
+                <Text weight="medium">{row.team_name}</Text>
+              </TableCell>
+              <TableCell className="stat-figure text-center">{row.wins}</TableCell>
+              <TableCell className="stat-figure text-center">{row.losses}</TableCell>
+              <TableCell className="stat-figure text-center">{row.ties}</TableCell>
+              <TableCell className="stat-figure text-center">{fmtPct(row.win_pct)}</TableCell>
+              <TableCell className="stat-figure text-center">{fmtGB(row.games_back)}</TableCell>
+              <TableCell className="stat-figure hidden text-center md:table-cell">
+                {row.runs_for}
+              </TableCell>
+              <TableCell className="stat-figure hidden text-center md:table-cell">
+                {row.runs_against}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {group.teams.map((row: StandingsTeamRow) => (
-              <TableRow key={row.team_id}>
-                <TableCell className="stat-figure text-center">{row.rank}</TableCell>
-                <TableCell className="font-medium">{row.team_name}</TableCell>
-                <TableCell className="stat-figure text-center">{row.wins}</TableCell>
-                <TableCell className="stat-figure text-center">{row.losses}</TableCell>
-                <TableCell className="stat-figure text-center">{row.ties}</TableCell>
-                <TableCell className="stat-figure text-center">{fmtPct(row.win_pct)}</TableCell>
-                <TableCell className="stat-figure text-center">{fmtGB(row.games_back)}</TableCell>
-                <TableCell className="stat-figure hidden text-center md:table-cell">{row.runs_for}</TableCell>
-                <TableCell className="stat-figure hidden text-center md:table-cell">{row.runs_against}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
+          ))}
+        </TableBody>
+      </Table>
     </Card>
   );
 }
 
 function DivisionEditor({
-  seasonId, standings,
-}: { seasonId: number; standings: { groups: StandingsGroup[] } | undefined }) {
+  seasonId,
+  standings,
+}: {
+  seasonId: number;
+  standings: { groups: StandingsGroup[] } | undefined;
+}) {
   const queryClient = useQueryClient();
   const teamsQuery = useQuery({ queryKey: ["teams"], queryFn: fetchTeams });
   const [drafts, setDrafts] = useState<Record<number, string>>({});
@@ -175,10 +188,8 @@ function DivisionEditor({
 
   return (
     <Card className="mb-4">
-      <CardHeader>
-        <CardTitle>分組設定</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-3">
+      <div className="grid gap-3">
+        <Heading level={2}>分組設定</Heading>
         {teamsQuery.isLoading ? (
           <LoadingBlock rows={3} />
         ) : (
@@ -187,28 +198,32 @@ function DivisionEditor({
             const draft = drafts[team.id] ?? current;
             return (
               <div key={team.id} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-32 font-medium">{team.name}</span>
-                <Input
+                <div className="min-w-32">
+                  <Text weight="medium">{team.name}</Text>
+                </div>
+                <TextInput
+                  label={`${team.name} 分組`}
+                  isLabelHidden
                   value={draft}
                   placeholder="未分組（留空）"
-                  onChange={(e) => setDrafts((prev) => ({ ...prev, [team.id]: e.target.value }))}
-                  className="w-40"
+                  onChange={(value) => setDrafts((prev) => ({ ...prev, [team.id]: value }))}
+                  width={160}
                 />
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
+                  label={savingId === team.id ? "儲存中…" : "儲存"}
                   onClick={() => handleSave(team.id)}
-                  disabled={savingId === team.id || draft === current}
-                >
-                  {savingId === team.id ? "儲存中…" : "儲存"}
-                </Button>
+                  isLoading={savingId === team.id}
+                  isDisabled={draft === current}
+                />
               </div>
             );
           })
         )}
         <FormError message={error} />
-      </CardContent>
+      </div>
     </Card>
   );
 }

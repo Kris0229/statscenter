@@ -68,6 +68,7 @@ def _fetch_rows(db: Session, mv_table, league_id: int, season_id: int, team_id: 
     )
     if team_id is not None:
         query = query.where(mv_table.c.team_id == team_id)
+    query = query.order_by(mv_table.c.player_id, mv_table.c.team_id)
     return [dict(row._mapping) for row in db.execute(query)]
 
 

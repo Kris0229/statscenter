@@ -229,9 +229,11 @@ def test_accept_invitation_duplicate_email_is_conflict(client, db_session) -> No
         f"/api/v1/players/{player.id}/invitations", headers=auth_headers(admin),
     ).json()
 
+    # T09 / SPEC §3.5: an existing email must prove its password first (a
+    # wrong one is 401); with the right one, already being a member is 409.
     resp = client.post(
         f"/api/v1/invitations/{created['token']}/accept",
-        json=_accept_body("taken@invite-m.test"),
+        json=_accept_body("taken@invite-m.test", password="TestPass123!"),
     )
     assert resp.status_code == 409
 
@@ -289,3 +291,149 @@ def test_revoke_invitation_prevents_acceptance(client, db_session) -> None:
         json=_accept_body("toolate@invite-p.test"),
     )
     assert accept_resp.status_code == 409
+
+
+# --- an existing account joins a second league by invitation (SPEC §3.5, T09) ---
+
+def _existing_member_of_a(db_session):
+    """An account that is a `user` in league A, linked to a player there."""
+    league_a, _admin_a, team_a, player_a = _setup(db_session, "ExA")
+    account = make_user(db_session, email="multi@invite.test", role="user", league_id=league_a.id)
+    player_a.user_id = account.id
+    db_session.flush()
+    return league_a, team_a, player_a, account
+
+
+def _memberships(db_session, user_id: int) -> dict[int, tuple[str, str]]:
+    from app.models import LeagueMembership
+    db_session.expire_all()
+    rows = db_session.query(LeagueMembership).filter(LeagueMembership.user_id == user_id).all()
+    return {m.league_id: (m.role, m.status) for m in rows}
+
+
+def test_existing_account_accepts_captain_invite_into_second_league(client, db_session) -> None:
+    league_a, _team_a, _player_a, account = _existing_member_of_a(db_session)
+    league_b, admin_b, team_b, _player_b = _setup(db_session, "ExB")
+    created = client.post(
+        f"/api/v1/teams/{team_b.id}/invitations/captain", headers=auth_headers(admin_b),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept",
+        json=_accept_body("multi@invite.test", password="TestPass123!"),
+    )
+    assert resp.status_code == 200, resp.text
+    claims = decode_token(resp.json()["access_token"], expected_type="access")
+    assert claims["league_id"] == league_b.id
+    assert claims["role"] == "power"
+
+    assert _memberships(db_session, account.id) == {
+        league_a.id: ("user", "active"),   # unchanged
+        league_b.id: ("power", "active"),
+    }
+    db_session.refresh(team_b)
+    assert team_b.captain_user_id == account.id
+    assert db_session.query(User).filter(User.email == "multi@invite.test").count() == 1
+
+    # the returned token works as B's captain
+    me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {resp.json()['access_token']}"})
+    assert me.json()["league_id"] == league_b.id and me.json()["role"] == "power"
+
+
+def test_existing_account_wrong_password_is_401_and_changes_nothing(client, db_session) -> None:
+    league_a, _team_a, _player_a, account = _existing_member_of_a(db_session)
+    _league_b, admin_b, team_b, _player_b = _setup(db_session, "ExC")
+    created = client.post(
+        f"/api/v1/teams/{team_b.id}/invitations/captain", headers=auth_headers(admin_b),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept",
+        json=_accept_body("multi@invite.test", password="wrong-password"),
+    )
+    assert resp.status_code == 401
+    assert resp.json()["code"] == "invalid_credentials"
+    assert _memberships(db_session, account.id) == {league_a.id: ("user", "active")}
+    preview = client.get(f"/api/v1/invitations/{created['token']}/preview").json()
+    assert preview["valid"] is True  # still pending
+    db_session.refresh(team_b)
+    assert team_b.captain_user_id is None
+
+
+def test_existing_member_of_same_league_is_409_already_member(client, db_session) -> None:
+    league, admin, _team, player = _setup(db_session, "ExD")
+    member = make_user(db_session, email="member@invite-exd.test", role="power", league_id=league.id)
+    created = client.post(
+        f"/api/v1/players/{player.id}/invitations", headers=auth_headers(admin),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept",
+        json=_accept_body(member.email, password="TestPass123!"),
+    )
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "already_member"
+    assert _memberships(db_session, member.id) == {league.id: ("power", "active")}
+
+
+def test_super_admin_accepting_invite_is_409(client, db_session) -> None:
+    _league, admin, _team, player = _setup(db_session, "ExE")
+    make_user(db_session, email="sa@invite-exe.test", role="super_admin", league_id=None)
+    created = client.post(
+        f"/api/v1/players/{player.id}/invitations", headers=auth_headers(admin),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept",
+        json=_accept_body("sa@invite-exe.test", password="TestPass123!"),
+    )
+    assert resp.status_code == 409
+    db_session.refresh(player)
+    assert player.user_id is None
+
+
+def test_existing_account_accepts_player_invite_into_second_league(client, db_session) -> None:
+    league_a, _team_a, player_a, account = _existing_member_of_a(db_session)
+    league_b, admin_b, _team_b, player_b = _setup(db_session, "ExF")
+    created = client.post(
+        f"/api/v1/players/{player_b.id}/invitations", headers=auth_headers(admin_b),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept",
+        json=_accept_body("multi@invite.test", password="TestPass123!"),
+    )
+    assert resp.status_code == 200, resp.text
+    assert decode_token(resp.json()["access_token"], expected_type="access")["league_id"] == league_b.id
+
+    db_session.refresh(player_b)
+    db_session.refresh(player_a)
+    assert player_b.user_id == account.id
+    assert player_a.user_id == account.id  # A's linked player untouched
+    assert _memberships(db_session, account.id) == {
+        league_a.id: ("user", "active"),
+        league_b.id: ("user", "active"),
+    }
+
+
+def test_accept_sets_refresh_cookie_not_body(client, db_session) -> None:
+    """T12 / SPEC §4.3: accepting signs in like login — sc_refresh cookie,
+    no refresh token in the body, and the cookie works for /auth/refresh."""
+    league, admin, _team, player = _setup(db_session, "Ck")
+    created = client.post(
+        f"/api/v1/players/{player.id}/invitations", headers=auth_headers(admin),
+    ).json()
+
+    resp = client.post(
+        f"/api/v1/invitations/{created['token']}/accept", json=_accept_body("cookie@invite-ck.test"),
+    )
+    assert resp.status_code == 200, resp.text
+    assert "refresh_token" not in resp.json()
+    set_cookie = [h for h in resp.headers.get_list("set-cookie") if h.startswith("sc_refresh=")]
+    assert len(set_cookie) == 1
+    assert "httponly" in set_cookie[0].lower()
+
+    refreshed = client.post("/api/v1/auth/refresh", headers={"X-Requested-With": "statscenter"})
+    assert refreshed.status_code == 200
+    claims = decode_token(refreshed.json()["access_token"], expected_type="access")
+    assert (claims["league_id"], claims["role"]) == (league.id, "user")

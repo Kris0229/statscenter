@@ -1,3 +1,15 @@
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
+import { Heading, Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -10,23 +22,13 @@ import {
   revokeInvitation,
 } from "@/api/client";
 import type { Invitation } from "@/api/types";
-import { useMe } from "@/hooks/useMe";
-import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
 import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
-import { InvitationStatusBadge } from "@/components/StatusBadge";
 import { LoadingBlock } from "@/components/Loading";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { InvitationStatusBadge } from "@/components/StatusBadge";
+import { useMe } from "@/hooks/useMe";
 
 const ROLE_LABELS: Record<string, string> = { power: "隊長", user: "隊員" };
 
@@ -93,71 +95,68 @@ export function MyTeamPage() {
       <FormError message={inviteError} />
 
       <Card className="mb-6">
-        <CardHeader>
-          <CardTitle>球員名單</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <div className="grid gap-4">
+          <Heading level={2}>球員名單</Heading>
           {playersQuery.isLoading ? (
             <LoadingBlock />
           ) : (
-            <Table>
+            <Table hasHover>
               <TableHeader>
-                <TableRow>
-                  <TableHead>背號</TableHead>
-                  <TableHead>姓名</TableHead>
-                  <TableHead>守位</TableHead>
-                  <TableHead>帳號</TableHead>
+                <TableRow isHeaderRow>
+                  <TableHeaderCell>背號</TableHeaderCell>
+                  <TableHeaderCell>姓名</TableHeaderCell>
+                  <TableHeaderCell>守位</TableHeaderCell>
+                  <TableHeaderCell>帳號</TableHeaderCell>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {playersQuery.data?.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell>
-                      <span className="jersey-badge">{p.number}</span>
+                      <Badge label={String(p.number)} variant="neutral" />
                     </TableCell>
-                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell>
+                      <Text weight="medium">{p.name}</Text>
+                    </TableCell>
                     <TableCell>{p.positions ?? ""}</TableCell>
                     <TableCell>
                       {p.user_id ? (
-                        <span className="text-sm text-muted-foreground">已建立</span>
+                        <Text type="supporting">已建立</Text>
                       ) : (
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="secondary"
                           size="sm"
+                          label="產生邀請連結"
                           onClick={() => handleInvitePlayer(p.id)}
-                        >
-                          產生邀請連結
-                        </Button>
+                        />
                       )}
                     </TableCell>
                   </TableRow>
                 ))}
                 {playersQuery.data?.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center text-muted-foreground">
-                      尚無球員——請聯絡聯盟管理員新增名單。
+                    <TableCell colSpan={4} className="text-center">
+                      <Text type="supporting">尚無球員——請聯絡聯盟管理員新增名單。</Text>
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
           )}
-        </CardContent>
+        </div>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>邀請紀錄</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <div className="grid gap-4">
+          <Heading level={2}>邀請紀錄</Heading>
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>身分</TableHead>
-                <TableHead>狀態</TableHead>
-                <TableHead>到期日</TableHead>
-                <TableHead></TableHead>
+              <TableRow isHeaderRow>
+                <TableHeaderCell>身分</TableHeaderCell>
+                <TableHeaderCell>狀態</TableHeaderCell>
+                <TableHeaderCell>到期日</TableHeaderCell>
+                <TableHeaderCell></TableHeaderCell>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -172,26 +171,25 @@ export function MyTeamPage() {
                     {inv.status === "pending" && (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
+                        label="撤銷"
                         onClick={() => handleRevoke(inv.id)}
-                      >
-                        撤銷
-                      </Button>
+                      />
                     )}
                   </TableCell>
                 </TableRow>
               ))}
               {invitationsQuery.data?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center text-muted-foreground">
-                    尚無邀請紀錄。
+                  <TableCell colSpan={4} className="text-center">
+                    <Text type="supporting">尚無邀請紀錄。</Text>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-        </CardContent>
+        </div>
       </Card>
 
       <InvitationLinkDialog

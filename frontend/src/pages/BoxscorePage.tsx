@@ -1,7 +1,12 @@
-import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Link } from "@astryxdesign/core/Link";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 
 import {
   ApiError,
@@ -18,21 +23,13 @@ import {
   voidGame,
 } from "@/api/client";
 import type { Boxscore, BoxscoreBattingNotes, BoxscoreTeamSide } from "@/api/types";
-import { MediaWall } from "@/components/MediaWall";
-import { useMe } from "@/hooks/useMe";
-import { GameStatusBadge, ReportStatusBadge } from "@/components/StatusBadge";
+import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
-import { EmptyState } from "@/components/EmptyState";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { MediaWall } from "@/components/MediaWall";
+import { RouterLink } from "@/components/RouterLink";
+import { GameStatusBadge, ReportStatusBadge } from "@/components/StatusBadge";
+import { useMe } from "@/hooks/useMe";
 import "./BoxscorePage.css";
 
 export function BoxscorePage() {
@@ -55,35 +52,41 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
   return (
     <div>
       <div className="no-print mb-4 flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => window.print()}>
-          <Printer />
-          列印
-        </Button>
-        <Button type="button" variant="outline" onClick={() => downloadBoxscoreExport(boxscore.game.id)}>
-          <Download />
-          匯出 Excel
-        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={<Printer className="size-4" />}
+          label="列印"
+          onClick={() => window.print()}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          icon={<Download className="size-4" />}
+          label="匯出 Excel"
+          onClick={() => downloadBoxscoreExport(boxscore.game.id)}
+        />
       </div>
 
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">
+      <Heading level={1}>
         {boxscore.away.team.name} @ {boxscore.home.team.name}
-      </h1>
-      <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>
+      </Heading>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <Text type="supporting">
           {boxscore.game.date}
           {boxscore.game.venue && <> · {boxscore.game.venue}</>}
           {boxscore.game.code && <> · {boxscore.game.code}</>}
-        </span>
+        </Text>
         <GameStatusBadge status={boxscore.game.status} />
-      </p>
+      </div>
 
       <div className="mt-4 boxscore-scroll">
         <LineScoreTable boxscore={boxscore} />
       </div>
 
-      <h2 className="boxscore-team-heading text-lg font-semibold text-foreground">
+      <Heading level={2} className="boxscore-team-heading">
         {boxscore.away.team.name}（客隊）
-      </h2>
+      </Heading>
       <div className="boxscore-scroll">
         <BattingTable side={boxscore.away} />
       </div>
@@ -92,9 +95,9 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
         <PitchingTable side={boxscore.away} />
       </div>
 
-      <h2 className="boxscore-team-heading text-lg font-semibold text-foreground">
+      <Heading level={2} className="boxscore-team-heading">
         {boxscore.home.team.name}（主隊）
-      </h2>
+      </Heading>
       <div className="boxscore-scroll">
         <BattingTable side={boxscore.home} />
       </div>
@@ -113,8 +116,14 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
 }
 
 function MvpSection({
-  game, home, away,
-}: { game: Boxscore["game"]; home: BoxscoreTeamSide; away: BoxscoreTeamSide }) {
+  game,
+  home,
+  away,
+}: {
+  game: Boxscore["game"];
+  home: BoxscoreTeamSide;
+  away: BoxscoreTeamSide;
+}) {
   const meQuery = useMe();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -130,14 +139,19 @@ function MvpSection({
         fetchPitchingLines(game.id, away.team.id),
       ]);
       const byRosterId = new Map<number, string>();
-      for (const row of [...homeLineup, ...awayLineup]) byRosterId.set(row.roster_id, row.name);
-      for (const row of [...homePitching, ...awayPitching]) byRosterId.set(row.roster_id, row.name);
+      for (const row of [...homeLineup, ...awayLineup]) {
+        if (row.roster_id !== null) byRosterId.set(row.roster_id, row.name);
+      }
+      for (const row of [...homePitching, ...awayPitching]) {
+        if (row.roster_id !== null) byRosterId.set(row.roster_id, row.name);
+      }
       return Array.from(byRosterId, ([roster_id, name]) => ({ roster_id, name }));
     },
     enabled: game.status === "final" || game.status === "reopened",
   });
 
   if (game.status !== "final" && game.status !== "reopened") return null;
+  if (candidatesQuery.isLoading) return null;
 
   const isAdmin = meQuery.data?.role === "admin";
   const candidates = candidatesQuery.data ?? [];
@@ -156,29 +170,29 @@ function MvpSection({
     }
   }
 
+  const mvpOptions = [
+    { value: "none", label: "未設定" },
+    ...candidates.map((c) => ({ value: String(c.roster_id), label: c.name })),
+  ];
+
   return (
     <div className="no-print mt-6 flex flex-wrap items-center gap-3">
-      <span className="highlight-pill">MVP</span>
+      <Text as="span" weight="semibold">
+        MVP
+      </Text>
       {isAdmin ? (
-        <Select
+        <Selector
+          label="選擇 MVP"
+          isLabelHidden
+          placeholder="選擇 MVP"
           value={game.mvp_roster_id ? String(game.mvp_roster_id) : "none"}
-          onValueChange={handleChange}
-          disabled={saving || candidatesQuery.isLoading}
-        >
-          <SelectTrigger className="w-48">
-            <SelectValue placeholder="選擇 MVP" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">未設定</SelectItem>
-            {candidates.map((c) => (
-              <SelectItem key={c.roster_id} value={String(c.roster_id)}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={handleChange}
+          isDisabled={saving || candidatesQuery.isLoading}
+          options={mvpOptions}
+          width={192}
+        />
       ) : (
-        <span className="font-semibold text-foreground">{mvpName ?? "尚未設定"}</span>
+        <Text weight="semibold">{mvpName ?? "尚未設定"}</Text>
       )}
       <FormError message={error} />
     </div>
@@ -227,13 +241,21 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
   }
 
   return (
-    <div className="no-print mb-6 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-      <Button type="button" variant="outline" onClick={handleReopen} disabled={busy}>
-        重新開放修訂
-      </Button>
-      <Button type="button" variant="destructive" onClick={handleVoid} disabled={busy}>
-        作廢比賽
-      </Button>
+    <div className="no-print mb-6 mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+      <Button
+        type="button"
+        variant="secondary"
+        label="重新開放修訂"
+        onClick={handleReopen}
+        isDisabled={busy}
+      />
+      <Button
+        type="button"
+        variant="destructive"
+        label="作廢比賽"
+        onClick={handleVoid}
+        isDisabled={busy}
+      />
       <FormError message={error} />
     </div>
   );
@@ -251,37 +273,39 @@ function ReportImageSection({ game }: { game: Boxscore["game"] }) {
 
   return (
     <div className="no-print mt-8">
-      <h2 className="mb-3 text-lg font-semibold text-foreground">戰報計分板</h2>
+      <div className="mb-3">
+        <Heading level={2}>戰報計分板</Heading>
+      </div>
       <Card>
-        <CardContent>
-          {imageQuery.isLoading ? (
-            <div className="flex flex-col items-center gap-2 py-8">
-              <LoadingBlock rows={1} />
-              <p className="text-sm text-muted-foreground">
-                首次產生戰報圖需要幾秒鐘，請稍候…
-              </p>
-            </div>
-          ) : imageQuery.isError || !imageQuery.data ? (
-            <FormError message="戰報圖產生失敗，請稍後再試。" />
-          ) : (
-            <div className="grid gap-3">
-              <img
-                src={resolveMediaUrl(imageQuery.data.url)}
-                alt="戰報計分板"
-                className="w-full rounded-lg border border-border"
-              />
-              <a
-                href={resolveMediaUrl(imageQuery.data.url)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex w-fit items-center gap-1 text-sm text-primary hover:underline"
-              >
+        {imageQuery.isLoading ? (
+          <div className="flex flex-col items-center gap-2 py-8">
+            <LoadingBlock rows={1} />
+            <Text as="p" type="supporting">
+              首次產生戰報圖需要幾秒鐘，請稍候…
+            </Text>
+          </div>
+        ) : imageQuery.isError || !imageQuery.data ? (
+          <FormError message="戰報圖產生失敗，請稍後再試。" />
+        ) : (
+          <div className="grid gap-3">
+            <img
+              src={resolveMediaUrl(imageQuery.data.url)}
+              alt="戰報計分板"
+              className="w-full rounded-lg border border-border"
+            />
+            <Link
+              href={resolveMediaUrl(imageQuery.data.url)}
+              target="_blank"
+              rel="noreferrer"
+              size="sm"
+            >
+              <span className="inline-flex items-center gap-1">
                 <Download className="size-4" />
                 在新分頁開啟／下載
-              </a>
-            </div>
-          )}
-        </CardContent>
+              </span>
+            </Link>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -305,33 +329,37 @@ function ReportSection({ gameId }: { gameId: number }) {
 
   return (
     <div className="no-print mt-8">
-      <h2 className="mb-3 text-lg font-semibold text-foreground">賽後報導</h2>
+      <div className="mb-3">
+        <Heading level={2}>賽後報導</Heading>
+      </div>
       <Card>
-        <CardContent>
-          {reports.length === 0 ? (
-            <EmptyState
-              message="尚無報導。"
-              action={
-                isAdmin ? (
-                  <Button type="button" variant="outline" size="sm" onClick={handleCreate}>
-                    撰寫賽後報導
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <ul className="grid gap-2">
-              {reports.map((r) => (
-                <li key={r.id} className="flex items-center gap-2">
-                  <Link to={`/reports/${r.id}`} className="text-primary hover:underline">
-                    {r.title}
-                  </Link>
-                  <ReportStatusBadge publishedAt={r.published_at} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
+        {reports.length === 0 ? (
+          <EmptyState
+            message="尚無報導。"
+            action={
+              isAdmin ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  label="撰寫賽後報導"
+                  onClick={handleCreate}
+                />
+              ) : undefined
+            }
+          />
+        ) : (
+          <ul className="grid gap-2">
+            {reports.map((r) => (
+              <li key={r.id} className="flex items-center gap-2">
+                <Link as={RouterLink} href={`/reports/${r.id}`}>
+                  {r.title}
+                </Link>
+                <ReportStatusBadge publishedAt={r.published_at} />
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </div>
   );
@@ -417,12 +445,13 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
       </thead>
       <tbody>
         {side.batting.map((row) => (
-          <tr key={`${row.player_id}-${row.sub}`}>
-            <td className="col-secondary">{row.sub > 0 ? `${row.order ?? ""}-${row.sub}` : row.order ?? ""}</td>
+          // order+sub is the unique batting slot; player_id is null for every Ghost
+          <tr key={`${row.order}-${row.sub}`}>
+            <td className="col-secondary">
+              {row.sub > 0 ? `${row.order ?? ""}-${row.sub}` : (row.order ?? "")}
+            </td>
             <td className="name-cell">
-              <Link to={`/players/${row.player_id}`} className="hover:underline">
-                {row.name}
-              </Link>
+              <PlayerName name={row.name} playerId={row.player_id} />
             </td>
             <td className="col-secondary">{row.pos ?? ""}</td>
             <td>{row.ab}</td>
@@ -431,11 +460,21 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
             <td>{row.rbi}</td>
             <td className="col-secondary">{row.bb}</td>
             <td className="col-secondary">{row.so}</td>
-            <td>{row.avg}</td>
+            <td>{row.avg ?? "—"}</td>
           </tr>
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Ghost rows (SPEC §2.7) have no player page, so their name is plain text. */
+function PlayerName({ name, playerId }: { name: string; playerId: number | null }) {
+  if (playerId === null) return <span>{name}</span>;
+  return (
+    <Link as={RouterLink} href={`/players/${playerId}`}>
+      {name}
+    </Link>
   );
 }
 
@@ -476,12 +515,10 @@ function PitchingTable({ side }: { side: BoxscoreTeamSide }) {
         </tr>
       </thead>
       <tbody>
-        {side.pitching.map((row) => (
-          <tr key={row.player_id}>
+        {side.pitching.map((row, i) => (
+          <tr key={`${i}-${row.name}`}>
             <td className="name-cell">
-              <Link to={`/players/${row.player_id}`} className="hover:underline">
-                {row.name}
-              </Link>
+              <PlayerName name={row.name} playerId={row.player_id} />
             </td>
             <td>{row.ip}</td>
             <td className="col-secondary">{row.h}</td>

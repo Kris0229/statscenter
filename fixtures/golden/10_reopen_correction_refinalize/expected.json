@@ -2,7 +2,7 @@
   "report_image_before_correction": {
     "url": "<generated_url>",
     "variant": "template",
-    "template_version": "1",
+    "template_version": "2",
     "data_version": 9,
     "generated_at": "<generated_at>",
     "cached": false
@@ -10,7 +10,7 @@
   "report_image_after_correction": {
     "url": "<generated_url>",
     "variant": "template",
-    "template_version": "1",
+    "template_version": "2",
     "data_version": 11,
     "generated_at": "<generated_at>",
     "cached": false

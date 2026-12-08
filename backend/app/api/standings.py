@@ -2,10 +2,10 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_readable_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import SeasonTeamDivision, Team, User
+from app.models import SeasonTeamDivision, Team
 from app.schemas.standings import StandingsGroupOut, StandingsOut, StandingsTeamRow, TeamDivisionUpdate
 from app.services.leaderboard import resolve_season
 from app.services.standings import build_standings, games_back
@@ -46,7 +46,7 @@ def set_team_division(
     team_id: int,
     payload: TeamDivisionUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> dict:
     team = db.query(Team).filter(Team.id == team_id, Team.league_id == league_id).one_or_none()

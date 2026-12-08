@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user, get_readable_league_id, require_role
+from app.api.deps import (
+    Principal,
+    get_current_league_id,
+    get_current_user,
+    get_readable_league_id,
+    require_role,
+)
 from app.core.errors import ApiError
 from app.core.security import hash_password
 from app.db.session import get_db
@@ -15,6 +21,7 @@ from app.models import Player, Team, User
 from app.schemas.player import PlayerAccountCreate, PlayerCreate, PlayerOut, PlayerPhotoUpdate
 from app.schemas.team import TeamCaptainCreate, TeamCreate, TeamOut, TeamUpdate
 from app.schemas.user import UserOut
+from app.services.memberships import add_membership, is_member
 from app.services.player_privacy import visible_pii
 
 router = APIRouter(tags=["teams"])
@@ -41,12 +48,11 @@ def list_teams(
 def create_team(
     payload: TeamCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Team:
     if payload.captain_user_id is not None:
-        captain = db.get(User, payload.captain_user_id)
-        if captain is None or captain.league_id != league_id:
+        if not is_member(db, payload.captain_user_id, league_id):
             raise ApiError(404, "captain_user_id not found in this league", "not_found")
 
     team = Team(
@@ -77,15 +83,14 @@ def update_team(
     team_id: int,
     payload: TeamUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Team:
     team = _get_team_or_404(db, team_id, league_id)
 
     updates = payload.model_dump(exclude_unset=True)
     if updates.get("captain_user_id") is not None:
-        captain = db.get(User, updates["captain_user_id"])
-        if captain is None or captain.league_id != league_id:
+        if not is_member(db, updates["captain_user_id"], league_id):
             raise ApiError(404, "captain_user_id not found in this league", "not_found")
     for field, value in updates.items():
         setattr(team, field, value)
@@ -104,7 +109,7 @@ def create_team_captain_account(
     team_id: int,
     payload: TeamCaptainCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> User:
     """Create a `power`-role login for a team's captain and link it via
@@ -125,8 +130,11 @@ def create_team_captain_account(
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise ApiError(409, "a user with that email already exists", "conflict") from exc
+        raise ApiError(
+            409, "a user with that email already exists; invite them by link instead", "conflict",
+        ) from exc
 
+    add_membership(db, captain.id, league_id, "power")
     team.captain_user_id = captain.id
     db.commit()
     db.refresh(captain)
@@ -138,7 +146,7 @@ def create_player_account(
     player_id: int,
     payload: PlayerAccountCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> User:
     """Create a `user`-role login for a player and link it via `player.user_id`."""
@@ -160,8 +168,11 @@ def create_player_account(
         db.flush()
     except IntegrityError as exc:
         db.rollback()
-        raise ApiError(409, "a user with that email already exists", "conflict") from exc
+        raise ApiError(
+            409, "a user with that email already exists; invite them by link instead", "conflict",
+        ) from exc
 
+    add_membership(db, account.id, league_id, "user")
     player.user_id = account.id
     db.commit()
     db.refresh(account)
@@ -172,7 +183,7 @@ def create_player_account(
 def list_team_players(
     team_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_readable_league_id),
 ) -> list[PlayerOut]:
     team = _get_team_or_404(db, team_id, league_id)
@@ -188,14 +199,13 @@ def add_player(
     team_id: int,
     payload: PlayerCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Player:
     team = _get_team_or_404(db, team_id, league_id)
 
     if payload.user_id is not None:
-        linked_user = db.get(User, payload.user_id)
-        if linked_user is None or linked_user.league_id != league_id:
+        if not is_member(db, payload.user_id, league_id):
             raise ApiError(404, "user_id not found in this league", "not_found")
 
     player = Player(
@@ -221,7 +231,7 @@ def update_player_photo(
     player_id: int,
     payload: PlayerPhotoUpdate,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> Player:
     player = (

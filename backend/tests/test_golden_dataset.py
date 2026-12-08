@@ -8,12 +8,7 @@ scenario's defining property, and then writes the actual API responses
 `/fixtures/golden/<NN>_<slug>/` as the golden-master "expected output" —
 so this file both verifies today's behavior and pins it for regression.
 
-A couple of scenarios (transfer, cross-league) exercise real product gaps
-that are already tracked in project memory rather than working around them
-silently:
-- No `PATCH /players/{id}` transfer endpoint exists yet, so scenario 09
-  moves `Player.team_id` directly via the ORM, standing in for what an
-  admin action would do once that endpoint ships.
+One scenario (cross-league identity) reflects a deliberate schema boundary:
 - Scenario 08 ("player in two leagues under one user account") reflects
   BUILD_SPEC's original multi-league identity idea, but `User.league_id`
   is a single FK in the shipped schema (documented spec/code drift) — so
@@ -551,20 +546,21 @@ def test_golden_08_player_in_two_leagues(client, db_session) -> None:
     )
 
 
-# --- 9. Player transfers next season; past team totals remain unchanged -----
+# --- 9. Player transfers (between seasons & midseason) preserve past totals -
 
 def test_golden_09_player_transfer_preserves_past_team_totals(client, db_session) -> None:
     from app.models import Player, Season, Team
 
     league = make_league(db_session, name="Golden09 League", slug="golden09-league")
     admin = make_user(db_session, email="admin@golden09.test", role="admin", league_id=league.id)
+    headers = auth_headers(admin)
     team_a = Team(league_id=league.id, name="Golden09 A隊")
     team_b = Team(league_id=league.id, name="Golden09 B隊")
     team_c = Team(league_id=league.id, name="Golden09 C隊")
     db_session.add_all([team_a, team_b, team_c])
     db_session.flush()
-    season_2025 = Season(league_id=league.id, year=2025, name="2025", innings_per_game=2)
-    season_2026 = Season(league_id=league.id, year=2026, name="2026", innings_per_game=2)
+    season_2025 = Season(league_id=league.id, year=2025, name="2025", innings_per_game=2, is_current=False)
+    season_2026 = Season(league_id=league.id, year=2026, name="2026", innings_per_game=2, is_current=True)
     db_session.add_all([season_2025, season_2026])
     db_session.flush()
 
@@ -572,9 +568,9 @@ def test_golden_09_player_transfer_preserves_past_team_totals(client, db_session
     db_session.add(player_x)
     db_session.flush()
 
-    def _small_game(suffix, season, home_team, home_extra_batter_number):
+    def _small_game(suffix, season, home_team, home_extra_batter_number, *, code="G1", x_hits=2):
         batters = [
-            {"number": 15, "name": "轉隊球員", "bat_order": 1, "ab": 3, "h": 2, "r": 1, "rbi": 1},
+            {"number": 15, "name": "轉隊球員", "bat_order": 1, "ab": 3, "h": x_hits, "r": 1, "rbi": 1},
             {"number": home_extra_batter_number, "name": f"{suffix}隊友", "bat_order": 2, "ab": 3, "h": 1, "so": 1},
         ]
         opp_batters = [
@@ -582,8 +578,8 @@ def test_golden_09_player_transfer_preserves_past_team_totals(client, db_session
         ]
         pitchers = [{"number": 9, "name": f"{suffix}投", "outs": 6, "h": 1, "r": 1, "er": 1, "ab": 3,
                      "is_win": True, "gs": True, "cg": True}]
-        opp_pitchers = [{"number": 8, "name": f"{suffix}對手投", "outs": 6, "h": 3, "r": 1, "er": 1, "so": 1, "ab": 6,
-                          "is_loss": True, "gs": True, "cg": True}]
+        opp_pitchers = [{"number": 8, "name": f"{suffix}對手投", "outs": 6, "h": x_hits + 1, "r": 1, "er": 1,
+                         "so": 1, "ab": 6, "is_loss": True, "gs": True, "cg": True}]
         innings = [{"inning_no": 1, "away_runs": 1, "home_runs": 1}, {"inning_no": 2, "away_runs": 0, "home_runs": 0}]
         fixture = build_game(
             client, db_session, suffix=suffix, innings_per_game=2,
@@ -591,25 +587,47 @@ def test_golden_09_player_transfer_preserves_past_team_totals(client, db_session
             home_team=home_team, away_team=team_c,
             home_batters=batters, away_batters=opp_batters,
             home_pitchers=pitchers, away_pitchers=opp_pitchers, innings=innings,
+            code=code,
         )
         finalize(client, fixture)
         return fixture
 
-    fixture_2025 = _small_game("Golden09-2025", season_2025, team_a, 16)
+    fixture_2025 = _small_game("Golden09-2025", season_2025, team_a, 16, code="G25")
 
-    # Simulate the season-end transfer. No PATCH /players/{id} endpoint
-    # exists yet (tracked gap) — this is the closest available stand-in.
-    player_x.team_id = team_b.id
-    db_session.commit()
+    # Offseason transfer A -> B via the real transfer API (SPEC §5.3).
+    tr_offseason = client.post(
+        f"/api/v1/players/{player_x.id}/transfer",
+        json={"to_team_id": team_b.id, "number": 15},
+        headers=headers,
+    )
+    assert tr_offseason.status_code == 200, tr_offseason.text
 
-    fixture_2026 = _small_game("Golden09-2026", season_2026, team_b, 17)
+    fixture_2026_b = _small_game("Golden09-2026-B", season_2026, team_b, 17, code="G26-1", x_hits=2)
+
+    # Midseason transfer B -> A in the current season (2026) via the transfer API.
+    tr_midseason = client.post(
+        f"/api/v1/players/{player_x.id}/transfer",
+        json={"to_team_id": team_a.id, "number": 15},
+        headers=headers,
+    )
+    assert tr_midseason.status_code == 200, tr_midseason.text
+
+    _small_game("Golden09-2026-A", season_2026, team_a, 18, code="G26-2", x_hits=1)
 
     board_2025 = get_leaderboard(client, fixture_2025, "batting")
-    board_2026 = get_leaderboard(client, fixture_2026, "batting")
+    board_2026 = get_leaderboard(client, fixture_2026_b, "batting")
     row_2025 = next(r for r in board_2025 if r["player_name"] == "轉隊球員")
-    row_2026 = next(r for r in board_2026 if r["player_name"] == "轉隊球員")
-    assert row_2025["team_id"] == team_a.id  # unchanged by the later transfer
-    assert row_2026["team_id"] == team_b.id
+    rows_2026 = [r for r in board_2026 if r["player_name"] == "轉隊球員"]
+    assert row_2025["team_id"] == team_a.id  # unchanged by later transfers
+    assert len(rows_2026) == 2               # midseason transfer yields one leaderboard row per team
+    by_team_2026 = {r["team_id"]: r for r in rows_2026}
+    assert by_team_2026[team_b.id]["h"] == 2
+    assert by_team_2026[team_a.id]["h"] == 1
+
+    # Player page per_season combines both 2026 stints into a single row (ab=6, h=3, avg=.500).
+    player_stats = client.get(f"/api/v1/players/{player_x.id}/stats", headers=headers).json()
+    per_2026 = next(s for s in player_stats["per_season"] if s["season_id"] == season_2026.id)
+    assert per_2026["batting"]["ab"] == 6 and per_2026["batting"]["h"] == 3 and per_2026["batting"]["avg"] == 0.5
 
     box_2025 = get_boxscore(client, fixture_2025)
     assert box_2025["home"]["team"]["id"] == team_a.id
@@ -617,14 +635,20 @@ def test_golden_09_player_transfer_preserves_past_team_totals(client, db_session
 
     write_golden_fixture(
         "09_player_transfer_preserves_past_totals",
-        "轉隊球員 plays for Team A in season 2025, transfers to Team B (Player.team_id, "
-        "no transfer endpoint exists yet — tracked gap), then plays for Team B in season 2026. "
-        "Season 2025's leaderboard/boxscore still attribute the player to Team A.",
-        "BUILD_SPEC §9 item 9",
-        {"season_2025_home_team": "Team A", "season_2026_home_team": "Team B", "transferred_player": "轉隊球員"},
+        "轉隊球員 plays for Team A in season 2025, transfers to Team B via POST /players/{id}/transfer, "
+        "plays for Team B in season 2026, then transfers midseason back to Team A via the same API. "
+        "Season 2025's leaderboard/boxscore still attribute the player to Team A, while season 2026's "
+        "leaderboard shows one row per team and the player's per_season combines both stints.",
+        "BUILD_SPEC §9 item 9 / SPEC §5.3-§5.4",
+        {
+            "season_2025_home_team": "Team A",
+            "season_2026_teams": ["Team B", "Team A (midseason transfer)"],
+            "transferred_player": "轉隊球員",
+        },
         {
             "season_2025_leaderboard_row": row_2025,
-            "season_2026_leaderboard_row": row_2026,
+            "season_2026_leaderboard_rows": rows_2026,
+            "season_2026_player_per_season": per_2026,
             "season_2025_boxscore_home_team_id": box_2025["home"]["team"]["id"],
             "image_layout_snapshot": "not_applicable — this fixture spans two seasons/games",
         },
@@ -848,5 +872,183 @@ def test_golden_12_cross_league_read_write_attempts(client, db_session) -> None:
             "write_batting_status": write_batting_across.status_code,
             "finalize_status": finalize_across.status_code,
             "image_layout_snapshot": "not_applicable — every attempt is rejected before rendering applies",
+        },
+    )
+
+
+# --- 13. Ghost players (SPEC §2.5 / SPEC_UPDATE §9.3) ----------------------
+
+def test_golden_13_ghost_player(client, db_session) -> None:
+    from datetime import date
+
+    from app.models import Game, Player, Position, Season, Team
+
+    league = make_league(db_session, name="Golden Golden13", slug="golden-golden13")
+    admin = make_user(db_session, email="admin@golden-golden13.test", role="admin", league_id=league.id)
+    headers = auth_headers(admin)
+    season = Season(league_id=league.id, year=2026, name="2026 Golden", innings_per_game=7, is_current=True)
+    home_team = Team(league_id=league.id, name="Golden13主隊")
+    away_team = Team(league_id=league.id, name="Golden13客隊")
+    db_session.add_all([season, home_team, away_team])
+    db_session.flush()
+
+    home_batter = Player(league_id=league.id, team_id=home_team.id, name="主1", number=1)
+    home_pitcher = Player(league_id=league.id, team_id=home_team.id, name="主投", number=2)
+    away_batter_1 = Player(league_id=league.id, team_id=away_team.id, name="客1", number=1)
+    away_batter_2 = Player(league_id=league.id, team_id=away_team.id, name="客2", number=2)
+    db_session.add_all([home_batter, home_pitcher, away_batter_1, away_batter_2])
+    db_session.flush()
+
+    pos_by_code = {p.code: p.id for p in db_session.query(Position).filter(Position.league_id == league.id)}
+    game = Game(
+        league_id=league.id, season_id=season.id, game_date=date(2026, 5, 1),
+        home_team_id=home_team.id, away_team_id=away_team.id, code="G13",
+    )
+    db_session.add(game)
+    db_session.commit()
+
+    dv = 0
+
+    def _put(path: str, body: dict):
+        nonlocal dv
+        resp = client.put(f"/api/v1/games/{game.id}/{path}", json={**body, "data_version": dv}, headers=headers)
+        assert resp.status_code == 200, resp.text
+        dv += 1
+        return resp.json()
+
+    home_batters_input = [
+        {"number": 1, "name": "主1", "bat_order": 1, "position_code": "C", "ab": 3, "h": 1, "r": 1, "rbi": 1},
+        {"ghost_no": 1, "bat_order": 2, "position_code": "1B", "ab": 3, "h": 2, "hr": 1, "r": 2, "rbi": 2, "so": 1},
+        {"ghost_no": 2, "bat_order": 3, "position_code": "2B", "ab": 3, "h": 1, "r": 1, "rbi": 1, "so": 1},
+    ]
+    away_batters_input = [
+        {"number": 1, "name": "客1", "bat_order": 1, "position_code": "SS", "ab": 4, "h": 2, "r": 1, "rbi": 1, "so": 1},
+        {"number": 2, "name": "客2", "bat_order": 2, "position_code": "P", "ab": 3, "h": 1, "r": 1, "rbi": 1, "so": 1},
+    ]
+    home_pitchers_input = [
+        {"number": 2, "name": "主投", "seq": 1, "outs": 15, "h": 1, "r": 1, "er": 1, "so": 1, "ab": 4,
+         "gs": True, "is_win": True},
+        {"ghost_no": 1, "seq": 2, "outs": 6, "h": 2, "r": 1, "er": 1, "so": 1, "ab": 3},
+    ]
+    away_pitchers_input = [
+        {"number": 2, "name": "客2", "seq": 1, "outs": 18, "h": 4, "r": 4, "er": 4, "hr": 1, "so": 2, "ab": 9,
+         "gs": True, "cg": True, "is_loss": True},
+    ]
+    innings = [
+        {"inning_no": 1, "away_runs": 1, "home_runs": 1},
+        {"inning_no": 2, "away_runs": 0, "home_runs": 2},
+        {"inning_no": 3, "away_runs": 0, "home_runs": 0},
+        {"inning_no": 4, "away_runs": 0, "home_runs": 1},
+        {"inning_no": 5, "away_runs": 0, "home_runs": 0},
+        {"inning_no": 6, "away_runs": 1, "home_runs": 0},
+        {"inning_no": 7, "away_runs": 0, "home_runs": None},
+    ]
+
+    def _lineup_payload(rows: list[dict]) -> list[dict]:
+        out = []
+        for r in rows:
+            entry = {
+                "bat_order": r["bat_order"], "sub_index": 0, "is_pinch": False,
+                "position_id": pos_by_code.get(r["position_code"]),
+            }
+            if "ghost_no" in r:
+                entry["ghost_no"] = r["ghost_no"]
+            else:
+                entry["number"] = r["number"]
+            out.append(entry)
+        return out
+
+    home_lu = _put(f"lineups/{home_team.id}", {"rows": _lineup_payload(home_batters_input)})
+    away_lu = _put(f"lineups/{away_team.id}", {"rows": _lineup_payload(away_batters_input)})
+
+    _put(
+        f"batting/{home_team.id}",
+        {"lines": [
+            {"lineup_id": lu["id"], **{k: row.get(k, 0) for k in _BAT_KEYS}}
+            for lu, row in zip(home_lu, home_batters_input)
+        ]},
+    )
+    _put(
+        f"batting/{away_team.id}",
+        {"lines": [
+            {"lineup_id": lu["id"], **{k: row.get(k, 0) for k in _BAT_KEYS}}
+            for lu, row in zip(away_lu, away_batters_input)
+        ]},
+    )
+
+    def _pitching_payload(rows: list[dict]) -> list[dict]:
+        out = []
+        for r in rows:
+            item = {k: v for k, v in r.items() if k != "name"}
+            out.append(item)
+        return out
+
+    _put(f"pitching/{home_team.id}", {"lines": _pitching_payload(home_pitchers_input)})
+    _put(f"pitching/{away_team.id}", {"lines": _pitching_payload(away_pitchers_input)})
+    _put("innings", {"innings": innings})
+    _put("team-totals", {"home": {"errors": 0, "lob": None}, "away": {"errors": 0, "lob": None}})
+    db_session.refresh(game)
+
+    fixture = {"game": game, "headers": headers, "season": season, "data_version": dv}
+    result = finalize(client, fixture)
+    assert result["needs_confirmation"] is False
+    checks = validate(client, fixture)
+    assert checks["ok"] is True
+
+    boxscore = get_boxscore(client, fixture)
+    assert boxscore["line_score"]["home_totals"]["r"] == 4
+    assert boxscore["line_score"]["away_totals"]["r"] == 2
+    assert [r["name"] for r in boxscore["home"]["batting"]] == ["主1", "Ghost #1", "Ghost #2"]
+    for ghost_bat in boxscore["home"]["batting"][1:]:
+        assert ghost_bat["is_ghost"] is True and ghost_bat["player_id"] is None and ghost_bat["avg"] is None
+    assert [p["name"] for p in boxscore["home"]["pitching"]] == ["主投", "Ghost #1"]
+    assert boxscore["home"]["pitching"][1]["is_ghost"] is True
+    assert boxscore["home"]["pitching"][1]["player_id"] is None
+    assert boxscore["home"]["pitching"][1]["decision"] is None
+
+    standings_resp = client.get(f"/api/v1/standings?season_id={season.id}", headers=headers)
+    assert standings_resp.status_code == 200
+    standings = standings_resp.json()
+    by_team = {t["team_id"]: t for t in standings["groups"][0]["teams"]}
+    assert by_team[home_team.id]["wins"] == 1 and by_team[home_team.id]["runs_for"] == 4
+    assert by_team[away_team.id]["losses"] == 1 and by_team[away_team.id]["runs_for"] == 2
+
+    batting_lb = get_leaderboard(client, fixture, "batting")
+    pitching_lb = get_leaderboard(client, fixture, "pitching")
+    assert all("Ghost" not in r["player_name"] for r in batting_lb + pitching_lb)
+    # Opponent credits intact: away batter #1 has 2 hits (off Ghost #1 pitcher),
+    # away pitcher #2 has 2 SO (both against Ghost #1 and Ghost #2).
+    assert next(r for r in batting_lb if r["player_name"] == "客1")["h"] == 2
+    assert next(r for r in pitching_lb if r["player_name"] == "客2")["so"] == 2
+
+    highlights = get_report_highlights(client, fixture)
+    assert highlights["home_score"] == 4 and highlights["away_score"] == 2
+    assert {"player": "Ghost #1", "count": 1} in highlights["home_runs"]
+
+    write_golden_fixture(
+        "13_ghost_player",
+        "7-inning game where Home fields 2 Ghost batters (Ghost #1 scores 2 with a HR, "
+        "Ghost #2 scores 1) and 1 Ghost relief pitcher (Ghost #1, no decision). Home wins 4-2; "
+        "standings/boxscore/highlights include Ghost runs, boxscore labels Ghost #n with "
+        "player_id=null and avg=null, leaderboards exclude all Ghosts, and opponent stats "
+        "against Ghosts (away batter 2 hits vs Ghost pitcher, away pitcher 2 SO vs Ghost batters) "
+        "remain counted.",
+        "SPEC §2.5 / SPEC_UPDATE §9.3 item 10",
+        {
+            "innings_per_game": 7,
+            "home_batters": home_batters_input,
+            "away_batters": away_batters_input,
+            "home_pitchers": home_pitchers_input,
+            "away_pitchers": away_pitchers_input,
+            "innings": innings,
+        },
+        {
+            "four_checks": checks,
+            "standings": standings,
+            "boxscore": boxscore,
+            "leaderboard_batting": batting_lb,
+            "leaderboard_pitching": pitching_lb,
+            "report_highlights": highlights,
+            "image_layout_snapshot": "not_applicable — same renderer/layout as scenario 01",
         },
     )

@@ -10,10 +10,10 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Game, Season, Team, User
+from app.models import Game, Season, Team
 from app.schemas.roster_import import ImportResult, ImportRowError
 from app.services.schedule_import import build_template_workbook, parse_schedule_workbook
 
@@ -35,7 +35,7 @@ def _get_season_or_404(db: Session, season_id: int, league_id: int) -> Season:
 def download_schedule_template(
     season_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> StreamingResponse:
     _get_season_or_404(db, season_id, league_id)
@@ -56,7 +56,7 @@ def import_schedule(
     file: UploadFile = File(...),
     confirm: bool = Query(False),
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> ImportResult:
     season = _get_season_or_404(db, season_id, league_id)

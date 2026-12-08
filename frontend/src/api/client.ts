@@ -17,11 +17,13 @@ import type {
   LineupRowIn,
   LineupRowOut,
   Media,
+  Membership,
   PitchingLeaderboardRow,
   PitchingLineIn,
   PitchingLineOut,
   Player,
   PlayerStats,
+  PlayerTransferInput,
   Position,
   Report,
   ReportHighlights,
@@ -32,11 +34,20 @@ import type {
   TeamTotalsSide,
   ValidateResult,
 } from "./types";
+import { getViewLeagueId } from "@/auth/viewLeague";
+import { clearServiceWorkerApiCache } from "@/pwa/registerServiceWorker";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+// The access token stays in localStorage (15 min TTL — a deliberate trade-off,
+// SPEC §4.4). The refresh token is an httpOnly cookie the browser sends to
+// /auth/* by itself; this module never sees it.
 const TOKEN_KEY = "sc_access_token";
-const REFRESH_TOKEN_KEY = "sc_refresh_token";
+/** Endpoints that read the refresh cookie require this CSRF header (SPEC §4.3). */
+const CSRF_HEADERS = { "X-Requested-With": "statscenter" };
+
+// Drop the refresh token older versions kept in localStorage.
+localStorage.removeItem("sc_refresh_token");
 
 /** Local-storage media URLs come back origin-relative (e.g. "/media/x.jpg");
  * Supabase/S3-backed ones are already absolute. */
@@ -63,17 +74,8 @@ export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
 }
 
-export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_TOKEN_KEY);
-}
-
-export function setRefreshToken(token: string): void {
-  localStorage.setItem(REFRESH_TOKEN_KEY, token);
-}
-
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
 type AuthExpiredListener = () => void;
@@ -98,20 +100,17 @@ interface RefreshResponse {
 
 // The access token is short-lived (15 min) and a single save action can
 // fire many sequential requests, so concurrent 401s must share one refresh
-// call rather than each racing the endpoint with the same refresh token.
+// call rather than each racing the endpoint with the same (rotating) cookie.
 let refreshPromise: Promise<string | null> | null = null;
 
 function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return Promise.resolve(null);
-
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
         const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          credentials: "include",
+          headers: CSRF_HEADERS,
         });
         if (!res.ok) return null;
         const body = (await res.json()) as RefreshResponse;
@@ -140,14 +139,45 @@ function buildHeaders(options: RequestInit, token: string | null): Headers {
   return headers;
 }
 
-/** Fetches with the current access token attached, transparently refreshing
- * and retrying once on a 401 before giving up. `/auth/login` is exempt: a
- * 401 there means bad credentials, not an expired session. */
-async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = false): Promise<Response> {
-  const headers = buildHeaders(options, getToken());
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+/** A 401 from these means wrong email/password, not an expired session. */
+function isCredentialCheck(path: string): boolean {
+  return path === "/auth/login" || /^\/invitations\/[^/]+\/accept$/.test(path);
+}
 
-  if (res.status === 401 && path !== "/auth/login") {
+/** The `role` claim of the access token (a JWT), or null if unreadable. The
+ * server still enforces everything; this only decides what the client sends. */
+function tokenRole(token: string | null): string | null {
+  if (!token) return null;
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload)) as { role?: unknown };
+    return typeof claims.role === "string" ? claims.role : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SPEC §3.7 super_admin view: every GET gets `league_id=<viewed league>`
+ * (replacing any league_id already in the path). Other methods, and every
+ * other role, are left untouched even if sessionStorage has a value. */
+function withViewLeague(path: string, options: RequestInit, token: string | null): string {
+  if ((options.method ?? "GET").toUpperCase() !== "GET") return path;
+  const viewLeagueId = getViewLeagueId();
+  if (viewLeagueId === null || tokenRole(token) !== "super_admin") return path;
+  const url = new URL(path, "http://placeholder");
+  url.searchParams.set("league_id", String(viewLeagueId));
+  return `${url.pathname}${url.search}`;
+}
+
+/** Fetches with the current access token attached, transparently refreshing
+ * and retrying once on a 401 before giving up. Login and invitation accept
+ * are exempt (see isCredentialCheck). */
+async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = false): Promise<Response> {
+  const token = getToken();
+  const headers = buildHeaders(options, token);
+  const res = await fetch(`${API_BASE_URL}${withViewLeague(path, options, token)}`, { ...options, headers });
+
+  if (res.status === 401 && !isCredentialCheck(path)) {
     if (!isRetry) {
       const newToken = await refreshAccessToken();
       if (newToken) {
@@ -209,21 +239,56 @@ export function fetchHealth(): Promise<HealthResponse> {
 
 export interface LoginResponse {
   access_token: string;
-  refresh_token: string;
   token_type: string;
 }
 
 export async function login(email: string, password: string): Promise<void> {
   const body = await apiFetch<LoginResponse>("/auth/login", {
     method: "POST",
+    credentials: "include", // receive the sc_refresh cookie
     body: JSON.stringify({ email, password }),
   });
   setToken(body.access_token);
-  setRefreshToken(body.refresh_token);
+  clearServiceWorkerApiCache();
 }
 
-export function logout(): void {
-  clearToken();
+export interface SwitchLeagueResponse {
+  access_token: string;
+  token_type: string;
+  active_league_id: number | null;
+  memberships: Membership[];
+}
+
+/** SPEC §3.7: swaps the session to another league the user belongs to. The
+ * server rotates the refresh cookie, so this must send it (credentials) and
+ * the CSRF header; the old league's cached API responses are dropped. */
+export async function switchLeague(leagueId: number): Promise<SwitchLeagueResponse> {
+  const body = await apiFetch<SwitchLeagueResponse>("/auth/switch-league", {
+    method: "POST",
+    credentials: "include",
+    headers: CSRF_HEADERS,
+    body: JSON.stringify({ league_id: leagueId }),
+  });
+  setToken(body.access_token);
+  clearServiceWorkerApiCache();
+  return body;
+}
+
+/** Revokes the refresh cookie server-side, then clears local state — the
+ * local part happens even if the API call fails (offline, server down). */
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: CSRF_HEADERS,
+    });
+  } catch {
+    // ignore: being logged out locally is what matters to the user
+  } finally {
+    clearToken();
+    clearServiceWorkerApiCache();
+  }
 }
 
 export interface CurrentUser {
@@ -234,6 +299,7 @@ export interface CurrentUser {
   league_id: number | null;
   league_name: string | null;
   status: string;
+  memberships: Membership[];
 }
 
 export function fetchMe(): Promise<CurrentUser> {
@@ -495,6 +561,24 @@ export function createLeague(input: LeagueCreateInput): Promise<League> {
   return apiFetch<League>("/admin/leagues", { method: "POST", body: JSON.stringify(input) });
 }
 
+export interface LeagueUpdateInput {
+  name?: string;
+  logo_url?: string | null;
+  status?: "active" | "inactive";
+  public_enabled?: boolean;
+}
+
+export function updateLeague(leagueId: number, input: LeagueUpdateInput): Promise<League> {
+  return apiFetch<League>(`/admin/leagues/${leagueId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function publicLeagueUrl(slug: string): string {
+  return `${window.location.origin}/p/${slug}`;
+}
+
 export interface LeagueAdminCreateInput {
   email: string;
   display_name: string;
@@ -548,6 +632,15 @@ export interface PlayerCreateInput {
   title?: string;
   email?: string;
   phone?: string;
+}
+
+/** SPEC §5.3: move a player to another team in the same league. 409
+ * (`conflict`) means the jersey number is taken on the target team. */
+export function transferPlayer(playerId: number, input: PlayerTransferInput): Promise<Player> {
+  return apiFetch<Player>(`/players/${playerId}/transfer`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function addPlayer(teamId: number, input: PlayerCreateInput): Promise<Player> {
@@ -702,10 +795,11 @@ export interface InvitationAcceptInput {
 export async function acceptInvitation(token: string, input: InvitationAcceptInput): Promise<void> {
   const body = await apiFetch<LoginResponse>(`/invitations/${token}/accept`, {
     method: "POST",
+    credentials: "include", // accepting signs in: receive the sc_refresh cookie
     body: JSON.stringify(input),
   });
   setToken(body.access_token);
-  setRefreshToken(body.refresh_token);
+  clearServiceWorkerApiCache();
 }
 
 export function invitationLinkUrl(token: string): string {

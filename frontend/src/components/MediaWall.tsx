@@ -1,7 +1,14 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
 import { Link2, Play } from "lucide-react";
+import { useState } from "react";
+import type { FormEvent } from "react";
 
 import {
   ApiError,
@@ -13,21 +20,10 @@ import {
   uploadPhoto,
 } from "@/api/client";
 import type { Media } from "@/api/types";
-import { useMe } from "@/hooks/useMe";
-import { FormError } from "@/components/FormStatus";
 import { EmptyState } from "@/components/EmptyState";
+import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { useMe } from "@/hooks/useMe";
 
 export function MediaWall({ gameId }: { gameId: number }) {
   const queryClient = useQueryClient();
@@ -46,8 +42,8 @@ export function MediaWall({ gameId }: { gameId: number }) {
     queryClient.invalidateQueries({ queryKey: ["media", "game", gameId] });
   }
 
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function handleFileChange(files: File | File[] | null) {
+    const file = Array.isArray(files) ? files[0] : files;
     if (!file) return;
     setBusy(true);
     setError(null);
@@ -58,17 +54,16 @@ export function MediaWall({ gameId }: { gameId: number }) {
       setError(err instanceof ApiError ? err.message : "上傳失敗");
     } finally {
       setBusy(false);
-      e.target.value = "";
     }
   }
 
   async function handleLinkSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!linkUrl) return;
+    if (!linkUrl.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      await uploadMediaLink(gameId, linkType, linkUrl);
+      await uploadMediaLink(gameId, linkType, linkUrl.trim());
       setLinkUrl("");
       refresh();
     } catch (err) {
@@ -89,11 +84,15 @@ export function MediaWall({ gameId }: { gameId: number }) {
   }
 
   const isAdmin = meQuery.data?.role === "admin";
+  // super_admin only ever sees a league read-only (SPEC §3.7): no upload/add/delete.
+  const isSuperAdmin = meQuery.data?.role === "super_admin";
   const myUserId = meQuery.data?.id;
 
   return (
     <div className="no-print mt-8">
-      <h2 className="mb-3 text-lg font-semibold text-foreground">媒體牆</h2>
+      <div className="mb-3">
+        <Heading level={2}>媒體牆</Heading>
+      </div>
       {mediaQuery.isLoading && <LoadingBlock />}
       {mediaQuery.data && mediaQuery.data.length === 0 && <EmptyState message="尚無媒體。" />}
 
@@ -102,84 +101,89 @@ export function MediaWall({ gameId }: { gameId: number }) {
           {mediaQuery.data.map((m) => (
             <Card
               key={m.id}
-              className={cn("gap-2 overflow-hidden py-3", m.status === "inactive" && "opacity-40")}
+              padding={3}
+              className={m.status === "inactive" ? "opacity-40" : undefined}
             >
-              <CardContent className="px-3">
+              <div className="grid gap-2">
                 {m.type === "photo" ? (
                   <img src={resolveMediaUrl(m.url)} alt="" className="block w-full rounded-md object-cover" />
                 ) : (
-                  <a
-                    href={m.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 text-sm text-primary hover:underline"
-                  >
-                    {m.type === "video" ? <Play className="size-4" /> : <Link2 className="size-4" />}
-                    {m.type === "video" ? "影片連結" : "連結"}
-                  </a>
+                  <Link href={m.url} target="_blank" rel="noreferrer" size="sm">
+                    <span className="inline-flex items-center gap-1.5">
+                      {m.type === "video" ? <Play className="size-4" /> : <Link2 className="size-4" />}
+                      {m.type === "video" ? "影片連結" : "連結"}
+                    </span>
+                  </Link>
                 )}
                 {m.status === "inactive" && (
-                  <div className="mt-1 text-xs text-muted-foreground">(已隱藏)</div>
+                  <Text type="supporting" size="sm">
+                    (已隱藏)
+                  </Text>
                 )}
-                <div className="mt-2 flex gap-3">
+                <div className="flex flex-wrap gap-2">
                   {isAdmin && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
+                      label={m.status === "active" ? "隱藏" : "顯示"}
                       onClick={() => handleToggleHide(m)}
-                      className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                    >
-                      {m.status === "active" ? "隱藏" : "顯示"}
-                    </button>
+                    />
                   )}
-                  {(isAdmin || m.uploader_id === myUserId) && (
-                    <button
+                  {!isSuperAdmin && (isAdmin || m.uploader_id === myUserId) && (
+                    <Button
                       type="button"
+                      variant="destructive"
+                      size="sm"
+                      label="刪除"
                       onClick={() => handleDelete(m)}
-                      className="text-xs text-destructive hover:underline"
-                    >
-                      刪除
-                    </button>
+                    />
                   )}
                 </div>
-              </CardContent>
+              </div>
             </Card>
           ))}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm text-foreground">
-          上傳照片
-          <Input
-            type="file"
-            accept="image/jpeg,image/png,image/gif,image/webp"
-            onChange={handleFileChange}
-            disabled={busy}
-            className="w-auto"
-          />
-        </label>
-      </div>
-      <form onSubmit={handleLinkSubmit} className="mt-2 flex flex-wrap items-center gap-2">
-        <Select value={linkType} onValueChange={(v) => setLinkType(v as "video" | "link")}>
-          <SelectTrigger className="w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="video">影片連結（YouTube）</SelectItem>
-            <SelectItem value="link">其他連結</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input
-          type="url"
-          placeholder="https://..."
-          value={linkUrl}
-          onChange={(e) => setLinkUrl(e.target.value)}
-          className="max-w-sm flex-1"
-        />
-        <Button type="submit" disabled={busy}>
-          新增
-        </Button>
-      </form>
+      {!isSuperAdmin && (
+        <div className="grid gap-3">
+          <div className="max-w-xs">
+            <FileInput
+              label="上傳照片"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              placeholder="選擇圖片檔案"
+              value={null}
+              onChange={(files) => void handleFileChange(files)}
+              isDisabled={busy}
+              isLoading={busy}
+              width="100%"
+            />
+          </div>
+          <form onSubmit={handleLinkSubmit} className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              label="連結類型"
+              value={linkType}
+              onChange={(v) => setLinkType(v as "video" | "link")}
+            >
+              <SegmentedControlItem value="video" label="影片連結（YouTube）" />
+              <SegmentedControlItem value="link" label="其他連結" />
+            </SegmentedControl>
+            <div className="min-w-48 max-w-sm flex-1">
+              <TextInput
+                label="連結網址"
+                isLabelHidden
+                type="url"
+                placeholder="https://..."
+                value={linkUrl}
+                onChange={(value) => setLinkUrl(value)}
+                width="100%"
+              />
+            </div>
+            <Button type="submit" variant="primary" label="新增" isLoading={busy} />
+          </form>
+        </div>
+      )}
       <FormError message={error} />
     </div>
   );

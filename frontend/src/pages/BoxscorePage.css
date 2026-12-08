@@ -9,8 +9,8 @@
   font-size: 0.9rem;
 }
 
-/* DESIGN_SPEC §7: mobile keeps only the key columns, so most stat cells
- * hide below the tablet breakpoint instead of relying on horizontal scroll. */
+/* Mobile keeps only the key columns, so secondary stat cells hide below the
+ * tablet breakpoint instead of forcing horizontal scroll. */
 @media (max-width: 767px) {
   .boxscore-table .col-secondary {
     display: none;
@@ -19,24 +19,25 @@
 
 .boxscore-table th,
 .boxscore-table td {
-  border: 1px solid var(--line);
-  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--color-border, #d4d4d8);
+  padding: 0.35rem 0.5rem;
   text-align: center;
 }
 
 .boxscore-table td {
-  font-family: var(--font-stat);
+  font-family: var(--font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-variant-numeric: tabular-nums;
 }
 
 .boxscore-table th {
-  background: var(--card-2);
-  font-family: var(--font-sans);
+  background: var(--color-background-muted, #f4f4f5);
+  font-family: var(--font-family-body, system-ui, sans-serif);
+  font-weight: 600;
 }
 
 .boxscore-table td.name-cell {
   text-align: left;
-  font-family: var(--font-sans);
+  font-family: var(--font-family-body, system-ui, sans-serif);
 }
 
 .boxscore-notes {
@@ -48,7 +49,6 @@
 .boxscore-team-heading {
   margin-top: 2rem;
   margin-bottom: 0.5rem;
-  font-family: var(--font-condensed);
 }
 
 @media print {

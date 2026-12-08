@@ -1,30 +1,25 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { Selector } from "@astryxdesign/core/Selector";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ApiError, createGame, fetchSeasons, fetchTeams } from "@/api/client";
-import { PageHeader } from "@/components/PageHeader";
-import { FormField } from "@/components/FormField";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { PageHeader } from "@/components/PageHeader";
 
 export function NewGamePage() {
   const navigate = useNavigate();
   const seasonsQuery = useQuery({ queryKey: ["seasons"], queryFn: fetchSeasons });
   const teamsQuery = useQuery({ queryKey: ["teams"], queryFn: fetchTeams });
 
-  const [gameDate, setGameDate] = useState("");
+  const [gameDate, setGameDate] = useState<DateInputProps["value"]>(undefined);
   const [venue, setVenue] = useState("");
   const [code, setCode] = useState("");
   const [homeTeamId, setHomeTeamId] = useState<number | "">("");
@@ -33,11 +28,20 @@ export function NewGamePage() {
   const [submitting, setSubmitting] = useState(false);
 
   const currentSeason = seasonsQuery.data?.find((s) => s.is_current) ?? seasonsQuery.data?.[0];
+  const teamOptions = (teamsQuery.data ?? []).map((t) => ({ value: String(t.id), label: t.name }));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!currentSeason || homeTeamId === "" || awayTeamId === "") return;
+    if (!currentSeason) return;
+    if (!gameDate) {
+      setError("請選擇比賽日期");
+      return;
+    }
+    if (awayTeamId === "" || homeTeamId === "") {
+      setError("請選擇客隊與主隊");
+      return;
+    }
     if (homeTeamId === awayTeamId) {
       setError("主隊與客隊不可相同");
       return;
@@ -69,63 +73,59 @@ export function NewGamePage() {
         description={currentSeason ? `球季：${currentSeason.name}（${currentSeason.year}）` : undefined}
       />
       <Card>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            <FormField label="日期" htmlFor="game-date" required>
-              <Input
-                id="game-date"
-                type="date"
-                value={gameDate}
-                onChange={(e) => setGameDate(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label="客隊" htmlFor="away-team" required>
-              <Select
-                value={awayTeamId ? String(awayTeamId) : ""}
-                onValueChange={(v) => setAwayTeamId(v ? Number(v) : "")}
-              >
-                <SelectTrigger id="away-team" className="w-full">
-                  <SelectValue placeholder="請選擇" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teamsQuery.data?.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-            <FormField label="主隊" htmlFor="home-team" required>
-              <Select
-                value={homeTeamId ? String(homeTeamId) : ""}
-                onValueChange={(v) => setHomeTeamId(v ? Number(v) : "")}
-              >
-                <SelectTrigger id="home-team" className="w-full">
-                  <SelectValue placeholder="請選擇" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teamsQuery.data?.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </FormField>
-            <FormField label="場地" htmlFor="venue">
-              <Input id="venue" value={venue} onChange={(e) => setVenue(e.target.value)} />
-            </FormField>
-            <FormField label="賽事代碼" htmlFor="code">
-              <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} />
-            </FormField>
-            <FormError message={error} />
-            <Button type="submit" disabled={submitting || !currentSeason}>
-              {submitting ? "建立中…" : "建立比賽並開始計分"}
-            </Button>
-          </form>
-        </CardContent>
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <DateInput
+            id="game-date"
+            label="日期"
+            format="system_date"
+            value={gameDate}
+            onChange={(value) => setGameDate(value)}
+            isRequired
+            width="100%"
+          />
+          <Selector
+            id="away-team"
+            label="客隊"
+            isRequired
+            placeholder="請選擇"
+            value={awayTeamId ? String(awayTeamId) : undefined}
+            onChange={(v) => setAwayTeamId(v ? Number(v) : "")}
+            options={teamOptions}
+            width="100%"
+          />
+          <Selector
+            id="home-team"
+            label="主隊"
+            isRequired
+            placeholder="請選擇"
+            value={homeTeamId ? String(homeTeamId) : undefined}
+            onChange={(v) => setHomeTeamId(v ? Number(v) : "")}
+            options={teamOptions}
+            width="100%"
+          />
+          <TextInput
+            id="venue"
+            label="場地"
+            value={venue}
+            onChange={(value) => setVenue(value)}
+            width="100%"
+          />
+          <TextInput
+            id="code"
+            label="賽事代碼"
+            value={code}
+            onChange={(value) => setCode(value)}
+            width="100%"
+          />
+          <FormError message={error} />
+          <Button
+            type="submit"
+            variant="primary"
+            label={submitting ? "建立中…" : "建立比賽並開始計分"}
+            isLoading={submitting}
+            isDisabled={!currentSeason}
+          />
+        </form>
       </Card>
     </div>
   );

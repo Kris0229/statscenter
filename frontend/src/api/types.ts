@@ -28,8 +28,9 @@ export interface Game {
 export interface BoxscoreBattingRow {
   order: number | null;
   sub: number;
-  player_id: number;
+  player_id: number | null;
   name: string;
+  is_ghost: boolean;
   pos: string | null;
   ab: number;
   r: number;
@@ -37,7 +38,7 @@ export interface BoxscoreBattingRow {
   rbi: number;
   bb: number;
   so: number;
-  avg: string;
+  avg: string | null;
 }
 
 export interface BoxscoreBattingNotes {
@@ -49,8 +50,9 @@ export interface BoxscoreBattingNotes {
 }
 
 export interface BoxscorePitchingRow {
-  player_id: number;
+  player_id: number | null;
   name: string;
+  is_ghost: boolean;
   ip: string;
   h: number;
   r: number;
@@ -248,6 +250,7 @@ export interface League {
   sport: "baseball" | "softball";
   logo_url: string | null;
   status: string;
+  public_enabled: boolean;
   created_at: string;
 }
 
@@ -326,10 +329,12 @@ export interface BattingLineIn extends BattingStatFields {
 export interface BattingLineOut extends BattingLineIn {
   id: number;
   pa: number; // server-computed (ab+bb+hp+sh+sf), read-only
-  roster_id: number;
-  player_id: number;
+  roster_id: number | null;
+  player_id: number | null;
   name: string;
-  number: number;
+  number: number | null;
+  is_ghost: boolean;
+  ghost_no: number | null;
   bat_order: number;
   sub_index: number;
   is_pinch: boolean;
@@ -362,17 +367,22 @@ export interface PitchingStatFields {
   is_save_opportunity: boolean;
 }
 
-/** Server payload for PUT .../pitching/{team_id} — resolved by jersey number, not player_id. */
+/** Server payload for PUT .../pitching/{team_id} — resolved by jersey number or ghost_no. */
 export interface PitchingLineIn extends PitchingStatFields {
-  number: number;
+  number?: number;
+  ghost_no?: number;
   seq: number;
 }
 
-export interface PitchingLineOut extends PitchingLineIn {
+export interface PitchingLineOut extends PitchingStatFields {
   id: number;
-  roster_id: number;
-  player_id: number;
+  roster_id: number | null;
+  player_id: number | null;
   name: string;
+  number: number | null;
+  is_ghost: boolean;
+  ghost_no: number | null;
+  seq: number;
 }
 
 export interface Position {
@@ -385,18 +395,26 @@ export interface Position {
 }
 
 export interface LineupRowIn {
-  number: number;
+  number?: number;
+  ghost_no?: number;
   bat_order: number;
   sub_index: number;
   is_pinch: boolean;
   position_id: number | null; // §5.2: dropdown from /positions, never free text
 }
 
-export interface LineupRowOut extends LineupRowIn {
+export interface LineupRowOut {
   id: number; // game_lineups.id — this is the lineup_id batting lines key off
-  roster_id: number;
-  player_id: number;
+  roster_id: number | null;
+  player_id: number | null;
   name: string;
+  number: number | null;
+  is_ghost: boolean;
+  ghost_no: number | null;
+  bat_order: number;
+  sub_index: number;
+  is_pinch: boolean;
+  position_id: number | null;
   position_code: string | null;
   position_name_zh: string | null;
 }
@@ -487,4 +505,19 @@ export interface ReportImage {
   data_version: number;
   generated_at: string;
   cached: boolean;
+}
+
+/** A league the current user belongs to (SPEC §3.7), from `/me` and
+ * `/auth/switch-league`. */
+export interface Membership {
+  league_id: number;
+  league_name: string;
+  role: string;
+}
+
+/** `POST /players/{id}/transfer` (SPEC §5.3). `number: null` keeps the
+ * player's current jersey number. */
+export interface PlayerTransferInput {
+  to_team_id: number;
+  number: number | null;
 }

@@ -13,7 +13,7 @@ def test_report_image_generates_and_caches(client, db_session) -> None:
     body = resp.json()
     assert body["cached"] is False
     assert body["url"]
-    assert body["template_version"] == "1"
+    assert body["template_version"] == "2"  # bumped by T03 (Ghost rows, SPEC §2.4)
     first_url = body["url"]
 
     # A second request with the same data_version reuses the cached PNG.

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class PlayerOut(BaseModel):
@@ -38,3 +38,8 @@ class PlayerPhotoUpdate(BaseModel):
 class PlayerAccountCreate(BaseModel):
     email: str
     password: str
+
+
+class PlayerTransferRequest(BaseModel):
+    to_team_id: int
+    number: int | None = Field(default=None, ge=0, le=99)

@@ -2,7 +2,10 @@ from pydantic import BaseModel
 
 
 class LineupRowIn(BaseModel):
-    number: int  # jersey number -> resolved to a season_rosters row server-side
+    # Exactly one of: jersey number (-> season_rosters row, server-side) or
+    # ghost_no (a Ghost, "Ghost #n", no roster row; SPEC §2.3).
+    number: int | None = None
+    ghost_no: int | None = None
     bat_order: int
     sub_index: int = 0
     is_pinch: bool = False
@@ -11,10 +14,12 @@ class LineupRowIn(BaseModel):
 
 class LineupRowOut(BaseModel):
     id: int  # game_lineups.id
-    roster_id: int
-    player_id: int
+    roster_id: int | None
+    player_id: int | None
     name: str
-    number: int
+    number: int | None
+    is_ghost: bool
+    ghost_no: int | None
     bat_order: int
     sub_index: int
     is_pinch: bool

@@ -5,8 +5,8 @@
   "start_url": "/games",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4efe2",
-  "theme_color": "#f4efe2",
+  "background_color": "#f1f1f1",
+  "theme_color": "#ffffff",
   "lang": "zh-Hant",
   "icons": [
     {

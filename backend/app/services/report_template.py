@@ -25,9 +25,12 @@ from app.models import (
     Team,
 )
 from app.services import stats
+from app.services.ghost import ghost_label
 from app.services.reports import build_report_highlights
 
-TEMPLATE_VERSION = "1"
+# "2": Ghost rows (SPEC §2.4) now appear in pitcher cards / highlights, so
+# cached images rendered under "1" must be regenerated.
+TEMPLATE_VERSION = "2"
 
 CANVAS_W = 2048
 CANVAS_H = 1280
@@ -85,15 +88,16 @@ def _decision_badge(line: PitchingLine) -> str:
 def _pitcher_cards(db, game: Game, team_id: int, season: Season) -> list[dict]:
     rows = (
         db.query(PitchingLine, Player)
-        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
-        .join(Player, Player.id == SeasonRoster.player_id)
+        # OUTER: a Ghost pitcher has no roster/player (SPEC §2.4).
+        .outerjoin(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .outerjoin(Player, Player.id == SeasonRoster.player_id)
         .filter(PitchingLine.game_id == game.id, PitchingLine.team_id == team_id)
         .order_by(PitchingLine.seq)
         .all()
     )
     return [
         {
-            "name": player.name,
+            "name": ghost_label(line.ghost_no) if line.ghost_no is not None else player.name,
             "ip": stats.ip_display(line.outs),
             "h": line.h, "r": line.r, "er": line.er, "bb": line.bb, "so": line.so,
             "era": stats.format_rate2(stats.era(line.er, line.outs, season.innings_per_game)),

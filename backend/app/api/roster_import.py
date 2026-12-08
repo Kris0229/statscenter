@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Player, Team, User
+from app.models import Player, Team
 from app.schemas.roster_import import ImportResult, ImportRowError
 from app.services.roster_import import build_template_workbook, parse_roster_workbook
 
@@ -28,7 +28,7 @@ def _get_team_or_404(db: Session, team_id: int, league_id: int) -> Team:
 def download_roster_template(
     team_id: int,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> StreamingResponse:
     _get_team_or_404(db, team_id, league_id)
@@ -50,7 +50,7 @@ def import_roster(
     mode: str = Query("append", pattern="^(append|replace)$"),
     confirm: bool = Query(False),
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> ImportResult:
     team = _get_team_or_404(db, team_id, league_id)

@@ -1,27 +1,37 @@
 """Auto-fill helpers for the admin report editor (§4.7: derives score, W/L,
 hold/save, multi-hit batters, HR counts, and notable pitching totals)."""
 from app.models import BattingLine, Game, GameLineup, PitchingLine, Player, SeasonRoster, Team
+from app.services.ghost import ghost_label
 
 
-def _team_batting(db, game_id: int, team_id: int) -> list[tuple[BattingLine, Player]]:
-    return (
-        db.query(BattingLine, Player)
+def _display_name(player: Player | None, ghost_no: int | None) -> str:
+    return ghost_label(ghost_no) if ghost_no is not None else player.name
+
+
+# OUTER joins: Ghost rows have no roster/player but their runs still count
+# toward the team score (SPEC §2.4). Rows are (line, display name).
+
+def _team_batting(db, game_id: int, team_id: int) -> list[tuple[BattingLine, str]]:
+    rows = (
+        db.query(BattingLine, GameLineup.ghost_no, Player)
         .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
-        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
-        .join(Player, Player.id == SeasonRoster.player_id)
+        .outerjoin(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .outerjoin(Player, Player.id == SeasonRoster.player_id)
         .filter(GameLineup.game_id == game_id, GameLineup.team_id == team_id)
         .all()
     )
+    return [(line, _display_name(player, ghost_no)) for line, ghost_no, player in rows]
 
 
-def _team_pitching(db, game_id: int, team_id: int) -> list[tuple[PitchingLine, Player]]:
-    return (
+def _team_pitching(db, game_id: int, team_id: int) -> list[tuple[PitchingLine, str]]:
+    rows = (
         db.query(PitchingLine, Player)
-        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
-        .join(Player, Player.id == SeasonRoster.player_id)
+        .outerjoin(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .outerjoin(Player, Player.id == SeasonRoster.player_id)
         .filter(PitchingLine.game_id == game_id, PitchingLine.team_id == team_id)
         .all()
     )
+    return [(line, _display_name(player, line.ghost_no)) for line, player in rows]
 
 
 def build_report_highlights(db, game: Game) -> dict:
@@ -44,20 +54,20 @@ def build_report_highlights(db, game: Game) -> dict:
         "away_team_name": away_team.name if away_team else "",
         "home_score": sum(bl.r for bl, _p in home_batting),
         "away_score": sum(bl.r for bl, _p in away_batting),
-        "winning_pitcher": win[1].name if win else None,
-        "losing_pitcher": loss[1].name if loss else None,
-        "save_pitcher": save[1].name if save else None,
+        "winning_pitcher": win[1] if win else None,
+        "losing_pitcher": loss[1] if loss else None,
+        "save_pitcher": save[1] if save else None,
         "home_runs": [
-            {"player": p.name, "count": bl.hr}
-            for bl, p in all_batting if bl.hr > 0
+            {"player": name, "count": bl.hr}
+            for bl, name in all_batting if bl.hr > 0
         ],
         "multi_hit_batters": [
-            {"player": p.name, "hits": bl.h}
-            for bl, p in all_batting if bl.h >= 2
+            {"player": name, "hits": bl.h}
+            for bl, name in all_batting if bl.h >= 2
         ],
         "big_strikeout_pitchers": [
-            {"player": p.name, "so": pl.so}
-            for pl, p in all_pitching if pl.so >= 10
+            {"player": name, "so": pl.so}
+            for pl, name in all_pitching if pl.so >= 10
         ],
     }
 

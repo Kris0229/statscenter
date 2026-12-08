@@ -35,3 +35,12 @@ export function registerServiceWorker(): void {
     window.location.reload();
   });
 }
+
+/** Drop the SW's cached API GET responses (sw.js `CLEAR_API_CACHE`) so a
+ * different account/league never sees the previous one's data offline.
+ * Call on login, logout, and league switches (SPEC §4.4). No-op without an
+ * active worker (dev, tests, unsupported browsers). */
+export function clearServiceWorkerApiCache(): void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.controller?.postMessage("CLEAR_API_CACHE");
+}

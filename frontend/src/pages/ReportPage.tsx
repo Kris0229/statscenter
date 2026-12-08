@@ -1,7 +1,13 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Link } from "@astryxdesign/core/Link";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Printer } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
 
 import {
   ApiError,
@@ -11,16 +17,12 @@ import {
   resolveMediaUrl,
   updateReport,
 } from "@/api/client";
-import { useMe } from "@/hooks/useMe";
-import { FormField } from "@/components/FormField";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
+import { RouterLink } from "@/components/RouterLink";
 import { ReportStatusBadge } from "@/components/StatusBadge";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { useMe } from "@/hooks/useMe";
 import "./ReportPage.css";
 
 export function ReportPage() {
@@ -97,17 +99,19 @@ export function ReportPage() {
   return (
     <div className="max-w-2xl">
       <div className="no-print mb-4 flex items-center justify-between gap-3">
-        <Link
-          to={`/games/${report.game_id}/boxscore`}
-          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-        >
-          <ArrowLeft className="size-4" />
-          回比賽紀錄表
+        <Link as={RouterLink} href={`/games/${report.game_id}/boxscore`} size="sm">
+          <span className="inline-flex items-center gap-1">
+            <ArrowLeft className="size-4" />
+            回比賽紀錄表
+          </span>
         </Link>
-        <Button type="button" variant="outline" onClick={() => window.print()}>
-          <Printer />
-          列印
-        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          icon={<Printer className="size-4" />}
+          label="列印"
+          onClick={() => window.print()}
+        />
       </div>
 
       {cover && cover.type === "photo" && (
@@ -119,50 +123,56 @@ export function ReportPage() {
           {/* Admin sees the edit form on screen; on paper that form is
            * meaningless, so a plain formatted article prints instead. */}
           <div className="print-only">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
-            <div className="mt-4 whitespace-pre-wrap text-foreground">{content}</div>
+            <Heading level={1}>{title}</Heading>
+            <div className="mt-4 whitespace-pre-wrap">{content}</div>
           </div>
           <Card className="no-print">
-            <CardContent className="grid gap-4">
+            <div className="grid gap-4">
               <div className="flex items-center gap-2">
                 <ReportStatusBadge publishedAt={report.published_at} />
               </div>
-              <FormField label="標題" htmlFor="report-title">
-                <Input
-                  id="report-title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="text-lg font-semibold"
-                />
-              </FormField>
-              <FormField label="內容" htmlFor="report-content">
-                <Textarea
-                  id="report-content"
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  rows={12}
-                />
-              </FormField>
+              <TextInput
+                id="report-title"
+                label="標題"
+                value={title}
+                onChange={(value) => setTitle(value)}
+                width="100%"
+              />
+              <TextArea
+                id="report-content"
+                label="內容"
+                value={content}
+                onChange={(value) => setContent(value)}
+                rows={12}
+                width="100%"
+              />
               <FormError message={error} />
               <div className="flex gap-3">
-                <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
-                  {saving ? "儲存中…" : "儲存"}
-                </Button>
                 <Button
                   type="button"
+                  variant="secondary"
+                  label={saving ? "儲存中…" : "儲存"}
+                  onClick={handleSave}
+                  isLoading={saving}
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  label={report.published_at ? "已發布" : publishing ? "發布中…" : "發布"}
                   onClick={() => setConfirmPublishOpen(true)}
-                  disabled={publishing || !!report.published_at}
-                >
-                  {report.published_at ? "已發布" : publishing ? "發布中…" : "發布"}
-                </Button>
+                  isLoading={publishing}
+                  isDisabled={!!report.published_at}
+                />
               </div>
-            </CardContent>
+            </div>
           </Card>
         </>
       ) : (
         <>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{report.title}</h1>
-          <div className="mt-4 whitespace-pre-wrap text-foreground">{report.content}</div>
+          <Heading level={1}>{report.title}</Heading>
+          <Text as="div" className="mt-4 whitespace-pre-wrap">
+            {report.content}
+          </Text>
         </>
       )}
 

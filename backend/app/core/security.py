@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from fastapi import Response
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
@@ -44,11 +45,27 @@ def create_access_token(*, user_id: int, role: str, league_id: int | None) -> st
     )
 
 
-def create_refresh_token(*, user_id: int, role: str, league_id: int | None) -> str:
+# --- refresh-token cookie (SPEC §4.3). The refresh token itself is an opaque
+# string from app/services/refresh_tokens.py, not a JWT. ---
+
+REFRESH_COOKIE_NAME = "sc_refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+
+
+def set_refresh_cookie(response: Response, raw_token: str) -> None:
     settings = get_settings()
-    return _create_token(
-        user_id=user_id, role=role, league_id=league_id,
-        ttl_seconds=settings.JWT_REFRESH_TTL, token_type="refresh",
+    response.set_cookie(
+        REFRESH_COOKIE_NAME, raw_token,
+        max_age=settings.JWT_REFRESH_TTL, path=REFRESH_COOKIE_PATH,
+        httponly=True, secure=settings.COOKIE_SECURE, samesite=settings.COOKIE_SAMESITE,
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(
+        REFRESH_COOKIE_NAME, path=REFRESH_COOKIE_PATH,
+        httponly=True, secure=settings.COOKIE_SECURE, samesite=settings.COOKIE_SAMESITE,
     )
 
 

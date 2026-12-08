@@ -14,6 +14,7 @@ from app.api.leaderboards import router as leaderboards_router
 from app.api.media import router as media_router
 from app.api.players import router as players_router
 from app.api.positions import router as positions_router
+from app.api.public import router as public_router
 from app.api.reports import router as reports_router
 from app.api.roster_import import router as roster_import_router
 from app.api.schedule_import import router as schedule_import_router
@@ -30,7 +31,7 @@ app = FastAPI(title="StatsCenter API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_credentials=True,
+    allow_credentials=settings.cors_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -53,6 +54,7 @@ app.include_router(reports_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
 app.include_router(standings_router, prefix="/api/v1")
 app.include_router(invitations_router, prefix="/api/v1")
+app.include_router(public_router, prefix="/api/v1")
 
 # Local-disk media (STORAGE_BACKEND=local only; harmless no-op otherwise —
 # nothing ever gets written there so the mount just serves an empty dir).

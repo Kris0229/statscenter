@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token, hash_password
 from app.db.session import SessionLocal
 from app.models import Game, League, Player, Position, Season, Team, User
+from app.services.memberships import add_membership
 from app.services.position_seed import seed_default_positions
 
 SEED_ADMIN_PASSWORD = "ChangeMe123!"
@@ -162,6 +163,7 @@ def _get_or_create_admin(db: Session, league: League, email: str, display_name: 
     )
     db.add(user)
     db.flush()
+    add_membership(db, user.id, league.id, "admin")
     return user
 
 

@@ -1,41 +1,48 @@
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { Badge } from "@astryxdesign/core/Badge";
+import type { BadgeProps } from "@astryxdesign/core/Badge";
 
-const GAME_STATUS: Record<string, { label: string; className: string }> = {
-  scheduled: { label: "未開賽", className: "border-border bg-transparent text-muted-foreground" },
-  in_progress: { label: "進行中", className: "border-transparent bg-warning text-warning-foreground" },
-  final: { label: "已完成", className: "border-transparent bg-success text-success-foreground" },
-  reopened: { label: "修訂中", className: "border-transparent bg-warning text-warning-foreground" },
-  postponed: { label: "延賽", className: "border-transparent bg-muted text-muted-foreground" },
-  cancelled: { label: "取消", className: "border-transparent bg-destructive text-white" },
-  void: { label: "已作廢", className: "border-transparent bg-destructive text-white" },
+type Variant = NonNullable<BadgeProps["variant"]>;
+type Meta = { label: string; variant: Variant };
+
+const GAME_STATUS: Record<string, Meta> = {
+  scheduled: { label: "未開賽", variant: "neutral" },
+  in_progress: { label: "進行中", variant: "warning" },
+  final: { label: "已完成", variant: "success" },
+  reopened: { label: "修訂中", variant: "warning" },
+  postponed: { label: "延賽", variant: "neutral" },
+  cancelled: { label: "取消", variant: "error" },
+  void: { label: "已作廢", variant: "error" },
 };
 
-const ENTITY_STATUS: Record<string, { label: string; className: string }> = {
-  active: { label: "啟用", className: "border-transparent bg-success text-success-foreground" },
-  inactive: { label: "已隱藏", className: "border-border bg-transparent text-muted-foreground" },
+const ENTITY_STATUS: Record<string, Meta> = {
+  active: { label: "啟用", variant: "success" },
+  inactive: { label: "已隱藏", variant: "neutral" },
+};
+
+const INVITATION_STATUS: Record<string, Meta> = {
+  pending: { label: "待接受", variant: "warning" },
+  accepted: { label: "已接受", variant: "success" },
+  revoked: { label: "已撤銷", variant: "neutral" },
 };
 
 interface StatusBadgeProps {
   className?: string;
 }
 
+function StatusBadge({ meta, className }: { meta: Meta } & StatusBadgeProps) {
+  return <Badge label={meta.label} variant={meta.variant} className={className} />;
+}
+
+function lookup(table: Record<string, Meta>, status: string): Meta {
+  return table[status] ?? { label: status, variant: "neutral" };
+}
+
 export function GameStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
-  const meta = GAME_STATUS[status] ?? { label: status, className: "border-border bg-transparent text-muted-foreground" };
-  return (
-    <Badge variant="outline" className={cn(meta.className, className)}>
-      {meta.label}
-    </Badge>
-  );
+  return <StatusBadge meta={lookup(GAME_STATUS, status)} className={className} />;
 }
 
 export function EntityStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
-  const meta = ENTITY_STATUS[status] ?? { label: status, className: "border-border bg-transparent text-muted-foreground" };
-  return (
-    <Badge variant="outline" className={cn(meta.className, className)}>
-      {meta.label}
-    </Badge>
-  );
+  return <StatusBadge meta={lookup(ENTITY_STATUS, status)} className={className} />;
 }
 
 export function MediaStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
@@ -44,31 +51,10 @@ export function MediaStatusBadge({ status, className }: { status: string } & Sta
 }
 
 export function ReportStatusBadge({ publishedAt, className }: { publishedAt: string | null } & StatusBadgeProps) {
-  if (publishedAt) {
-    return (
-      <Badge variant="outline" className={cn("border-transparent bg-success text-success-foreground", className)}>
-        已發佈
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="outline" className={cn("border-transparent bg-warning text-warning-foreground", className)}>
-      草稿
-    </Badge>
-  );
+  const meta: Meta = publishedAt ? { label: "已發佈", variant: "success" } : { label: "草稿", variant: "warning" };
+  return <StatusBadge meta={meta} className={className} />;
 }
 
-const INVITATION_STATUS: Record<string, { label: string; className: string }> = {
-  pending: { label: "待接受", className: "border-transparent bg-warning text-warning-foreground" },
-  accepted: { label: "已接受", className: "border-transparent bg-success text-success-foreground" },
-  revoked: { label: "已撤銷", className: "border-border bg-transparent text-muted-foreground" },
-};
-
 export function InvitationStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
-  const meta = INVITATION_STATUS[status] ?? { label: status, className: "border-border bg-transparent text-muted-foreground" };
-  return (
-    <Badge variant="outline" className={cn(meta.className, className)}>
-      {meta.label}
-    </Badge>
-  );
+  return <StatusBadge meta={lookup(INVITATION_STATUS, status)} className={className} />;
 }

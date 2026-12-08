@@ -1,6 +1,5 @@
+import { Field } from "@astryxdesign/core/Field";
 import type { ReactNode } from "react";
-
-import { Label } from "@/components/ui/label";
 
 interface FormFieldProps {
   label: string;
@@ -10,18 +9,13 @@ interface FormFieldProps {
   className?: string;
 }
 
+/** Label + required marker around a control that has no label of its own
+ * (native inputs, the score-entry cells). Astryx inputs (TextInput, Selector,
+ * NumberInput, …) carry their own label and don't need this. */
 export function FormField({ label, htmlFor, required, children, className }: FormFieldProps) {
   return (
-    <div className={className ?? "grid gap-1.5"}>
-      <div className="flex items-center gap-1">
-        <Label htmlFor={htmlFor}>{label}</Label>
-        {required && (
-          <span className="text-destructive" aria-hidden="true">
-            *
-          </span>
-        )}
-      </div>
+    <Field label={label} inputID={htmlFor} isRequired={required} className={className}>
       {children}
-    </div>
+    </Field>
   );
 }

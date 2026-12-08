@@ -11,9 +11,10 @@
     { "id": "06_walkoff_game", "spec_item": 6, "description": "Walk-off game." },
     { "id": "07_fifteen_slot_lineup_pinch_hitters", "spec_item": 7, "description": "15-slot lineup with multiple pinch hitters." },
     { "id": "08_player_in_two_leagues", "spec_item": 8, "description": "Player in two leagues under one user account — adapted to the shipped per-league identity schema; see the fixture's own description for why." },
-    { "id": "09_player_transfer_preserves_past_totals", "spec_item": 9, "description": "Player transfers next season; past team totals remain unchanged." },
+    { "id": "09_player_transfer_preserves_past_totals", "spec_item": 9, "description": "Player transfers via POST /players/{id}/transfer (offseason & midseason); past totals stay with original team, midseason leaderboard splits by team, and per_season merges both stints." },
     { "id": "10_reopen_correction_refinalize", "spec_item": 10, "description": "Final -> reopen -> correction -> re-finalize; report cache/version updates." },
     { "id": "11_excel_import_edge_cases", "spec_item": 11, "description": "Excel append/replace, duplicate number, minimal name+number row." },
-    { "id": "12_cross_league_read_write_attempts", "spec_item": 12, "description": "Cross-league read/write attempts." }
+    { "id": "12_cross_league_read_write_attempts", "spec_item": 12, "description": "Cross-league read/write attempts." },
+    { "id": "13_ghost_player", "spec_item": 13, "description": "Ghost players (SPEC_UPDATE §9.3 item 10): 2 Ghost batters + 1 Ghost pitcher; team score/standings and boxscore labels include Ghosts, leaderboards exclude Ghosts, opponent stats against Ghosts remain counted." }
   ]
 }

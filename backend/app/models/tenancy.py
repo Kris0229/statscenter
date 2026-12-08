@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Text, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +19,9 @@ class League(Base):
     status: Mapped[str] = mapped_column(
         entity_status_enum, nullable=False, server_default="active",
     )
+    public_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(),
     )
@@ -36,10 +39,16 @@ class User(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    # The account's *default* league (where login lands when none is asked
+    # for); NULL for super_admin. Which leagues the account belongs to, and
+    # its role in each, live in LeagueMembership (SPEC §3.2).
     league_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("leagues.id"))
     email: Mapped[str] = mapped_column(CITEXT(), nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    # Only use this to tell super_admin apart. For everyone else the real
+    # role is per league, in LeagueMembership.role — this column can drift
+    # from it and must never be used for authorization (SPEC §3.2).
     role: Mapped[str] = mapped_column(
         user_role_enum, nullable=False, server_default="user",
     )
@@ -52,4 +61,27 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False,
         server_default=func.now(), onupdate=func.now(),
+    )
+
+
+class LeagueMembership(Base):
+    """A non-super_admin account's role in one league (SPEC §3.2). Read and
+    written only through app/services/memberships.py."""
+
+    __tablename__ = "league_memberships"
+    __table_args__ = (
+        CheckConstraint("role <> 'super_admin'", name="ck_league_memberships_role"),
+        UniqueConstraint("league_id", "user_id", name="uq_league_memberships_league_user"),
+        Index("idx_league_memberships_user", "user_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    role: Mapped[str] = mapped_column(user_role_enum, nullable=False)
+    status: Mapped[str] = mapped_column(
+        entity_status_enum, nullable=False, server_default="active",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
     )

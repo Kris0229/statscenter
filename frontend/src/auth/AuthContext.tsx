@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { clearToken, getToken, login as apiLogin, onAuthExpired } from "../api/client";
+import { getToken, login as apiLogin, logout as apiLogout, onAuthExpired } from "../api/client";
 
 interface AuthContextValue {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  /** Revokes the refresh cookie via the API; local state is cleared either way. */
+  logout: () => Promise<void>;
   /** For flows that store tokens themselves outside of login() (e.g.
-   * accepting an invite) — call once the tokens are in localStorage. */
+   * accepting an invite) — call once the access token is stored. */
   markAuthenticated: () => void;
 }
 
@@ -27,8 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(true);
   }, []);
 
-  const logout = useCallback(() => {
-    clearToken();
+  const logout = useCallback(async () => {
+    await apiLogout();
     setIsAuthenticated(false);
   }, []);
 

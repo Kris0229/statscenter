@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import type { LucideIcon } from "lucide-react";
 import { Inbox } from "lucide-react";
+import type { ReactNode } from "react";
 
 interface EmptyStateProps {
   message: string;
@@ -9,11 +10,5 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({ message, icon: Icon = Inbox, action }: EmptyStateProps) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-12 text-center">
-      <Icon className="size-8 text-muted-foreground" />
-      <p className="text-sm text-muted-foreground">{message}</p>
-      {action}
-    </div>
-  );
+  return <AstryxEmptyState title={message} icon={<Icon className="size-8" />} actions={action} isCompact />;
 }

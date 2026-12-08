@@ -1,6 +1,25 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import type { DateInputProps } from "@astryxdesign/core/DateInput";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { Selector } from "@astryxdesign/core/Selector";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
+import { Heading } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { TimeInput } from "@astryxdesign/core/TimeInput";
+import type { TimeInputProps } from "@astryxdesign/core/TimeInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
+import type { FormEvent } from "react";
 
 import {
   ApiError,
@@ -12,26 +31,14 @@ import {
   importSchedule,
 } from "@/api/client";
 import type { ImportResult } from "@/api/types";
-import { PageHeader } from "@/components/PageHeader";
-import { FormField } from "@/components/FormField";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError, FormSuccess } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
 
 interface ManualRow {
-  gameDate: string;
-  startTime: string;
+  gameDate: DateInputProps["value"];
+  startTime: TimeInputProps["value"];
   venue: string;
   matchNo: string;
   awayTeamId: number | "";
@@ -39,11 +46,15 @@ interface ManualRow {
 }
 
 function emptyRow(): ManualRow {
-  return { gameDate: "", startTime: "", venue: "", matchNo: "", awayTeamId: "", homeTeamId: "" };
+  return {
+    gameDate: undefined,
+    startTime: undefined,
+    venue: "",
+    matchNo: "",
+    awayTeamId: "",
+    homeTeamId: "",
+  };
 }
-
-const nativeInputClass =
-  "h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export function SchedulePage() {
   const queryClient = useQueryClient();
@@ -51,19 +62,25 @@ export function SchedulePage() {
   const teamsQuery = useQuery({ queryKey: ["teams"], queryFn: fetchTeams });
 
   const currentSeason = seasonsQuery.data?.find((s) => s.is_current) ?? seasonsQuery.data?.[0];
+  const teamOptions = (teamsQuery.data ?? []).map((t) => ({ value: String(t.id), label: t.name }));
 
   // --- create season (only shown when none exists yet) ---
-  const [seasonYear, setSeasonYear] = useState(new Date().getFullYear());
+  const [seasonYear, setSeasonYear] = useState<number | null>(new Date().getFullYear());
+  const [seasonYearEntryError, setSeasonYearEntryError] = useState(false);
   const [seasonName, setSeasonName] = useState("");
   const [seasonError, setSeasonError] = useState<string | null>(null);
   const [seasonSubmitting, setSeasonSubmitting] = useState(false);
 
   async function handleCreateSeason(e: FormEvent) {
     e.preventDefault();
+    if (seasonYear === null || seasonYearEntryError || !seasonName.trim()) {
+      setSeasonError("請輸入有效年度與球季名稱");
+      return;
+    }
     setSeasonError(null);
     setSeasonSubmitting(true);
     try {
-      await createSeason({ year: seasonYear, name: seasonName, is_current: true });
+      await createSeason({ year: seasonYear, name: seasonName.trim(), is_current: true });
       setSeasonName("");
       queryClient.invalidateQueries({ queryKey: ["seasons"] });
     } catch (err) {
@@ -92,7 +109,7 @@ export function SchedulePage() {
     let created = 0;
     try {
       for (const row of rows) {
-        if (row.gameDate === "" || row.awayTeamId === "" || row.homeTeamId === "") continue;
+        if (!row.gameDate || row.awayTeamId === "" || row.homeTeamId === "") continue;
         await createGame({
           season_id: currentSeason.id,
           game_date: row.gameDate,
@@ -122,8 +139,8 @@ export function SchedulePage() {
   const [importBusy, setImportBusy] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
 
-  async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function handleImportFile(files: File | File[] | null) {
+    const file = Array.isArray(files) ? files[0] : files;
     if (!file || !currentSeason) return;
     setImportError(null);
     setImportResult(null);
@@ -138,7 +155,6 @@ export function SchedulePage() {
       setImportError(err instanceof ApiError ? err.message : "匯入失敗");
     } finally {
       setImportBusy(false);
-      e.target.value = "";
     }
   }
 
@@ -165,156 +181,182 @@ export function SchedulePage() {
       <div className="max-w-md">
         <PageHeader title="賽程管理" description="尚未建立球季，請先建立球季才能安排賽程。" />
         <Card>
-          <CardContent>
-            <form onSubmit={handleCreateSeason} className="grid gap-4">
-              <FormField label="年度" htmlFor="season-year" required>
-                <Input
-                  id="season-year"
-                  type="number"
-                  value={seasonYear}
-                  onChange={(e) => setSeasonYear(Number(e.target.value))}
-                  required
-                />
-              </FormField>
-              <FormField label="球季名稱" htmlFor="season-name" required>
-                <Input id="season-name" value={seasonName} onChange={(e) => setSeasonName(e.target.value)} required />
-              </FormField>
-              <FormError message={seasonError} />
-              <Button type="submit" disabled={seasonSubmitting}>
-                {seasonSubmitting ? "建立中…" : "建立球季"}
-              </Button>
-            </form>
-          </CardContent>
+          <form onSubmit={handleCreateSeason} className="grid gap-4">
+            <NumberInput
+              id="season-year"
+              label="年度"
+              isRequired
+              isIntegerOnly
+              value={seasonYear}
+              onChange={(value) => setSeasonYear(value)}
+              onEntryErrorChange={(entryError) => setSeasonYearEntryError(entryError !== null)}
+              width="100%"
+            />
+            <TextInput
+              id="season-name"
+              label="球季名稱"
+              isRequired
+              value={seasonName}
+              onChange={(value) => setSeasonName(value)}
+              width="100%"
+            />
+            <FormError message={seasonError} />
+            <Button
+              type="submit"
+              variant="primary"
+              label={seasonSubmitting ? "建立中…" : "建立球季"}
+              isLoading={seasonSubmitting}
+            />
+          </form>
         </Card>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-5xl">
       <PageHeader title="賽程管理" description={`球季：${currentSeason.name}（${currentSeason.year}）`} />
 
       <Card className="mb-6">
-        <CardHeader>
-          <CardTitle>手動新增賽程</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmitManual}>
-            <Table className="mb-3">
+        <div className="grid gap-4">
+          <Heading level={2}>手動新增賽程</Heading>
+          <form onSubmit={handleSubmitManual} className="grid gap-3">
+            <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>場次</TableHead>
-                  <TableHead>日期</TableHead>
-                  <TableHead>時間</TableHead>
-                  <TableHead>場地</TableHead>
-                  <TableHead>先攻（客隊）</TableHead>
-                  <TableHead>後攻（主隊）</TableHead>
+                <TableRow isHeaderRow>
+                  <TableHeaderCell>場次</TableHeaderCell>
+                  <TableHeaderCell>日期</TableHeaderCell>
+                  <TableHeaderCell>時間</TableHeaderCell>
+                  <TableHeaderCell>場地</TableHeaderCell>
+                  <TableHeaderCell>先攻（客隊）</TableHeaderCell>
+                  <TableHeaderCell>後攻（主隊）</TableHeaderCell>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((row, i) => (
                   <TableRow key={i}>
                     <TableCell>
-                      <input
+                      <TextInput
+                        label={`第 ${i + 1} 列場次`}
+                        isLabelHidden
+                        size="sm"
                         value={row.matchNo}
-                        onChange={(e) => updateRow(i, { matchNo: e.target.value })}
-                        className={nativeInputClass}
+                        onChange={(value) => updateRow(i, { matchNo: value })}
+                        width="100%"
                       />
                     </TableCell>
                     <TableCell>
-                      <input
-                        type="date"
+                      <DateInput
+                        label={`第 ${i + 1} 列日期`}
+                        isLabelHidden
+                        size="sm"
+                        format="system_date"
                         value={row.gameDate}
-                        onChange={(e) => updateRow(i, { gameDate: e.target.value })}
-                        className={nativeInputClass}
+                        onChange={(value) => updateRow(i, { gameDate: value })}
+                        width="100%"
                       />
                     </TableCell>
                     <TableCell>
-                      <input
-                        type="time"
+                      <TimeInput
+                        label={`第 ${i + 1} 列時間`}
+                        isLabelHidden
+                        size="sm"
+                        hourFormat="24h"
                         value={row.startTime}
-                        onChange={(e) => updateRow(i, { startTime: e.target.value })}
-                        className={nativeInputClass}
+                        onChange={(value) => updateRow(i, { startTime: value })}
+                        width="100%"
                       />
                     </TableCell>
                     <TableCell>
-                      <input
+                      <TextInput
+                        label={`第 ${i + 1} 列場地`}
+                        isLabelHidden
+                        size="sm"
                         value={row.venue}
-                        onChange={(e) => updateRow(i, { venue: e.target.value })}
-                        className={nativeInputClass}
+                        onChange={(value) => updateRow(i, { venue: value })}
+                        width="100%"
                       />
                     </TableCell>
                     <TableCell>
-                      <select
-                        value={row.awayTeamId}
-                        onChange={(e) => updateRow(i, { awayTeamId: e.target.value ? Number(e.target.value) : "" })}
-                        className={nativeInputClass}
-                      >
-                        <option value="">請選擇</option>
-                        {teamsQuery.data?.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Selector
+                        label={`第 ${i + 1} 列先攻（客隊）`}
+                        isLabelHidden
+                        size="sm"
+                        placeholder="請選擇"
+                        value={row.awayTeamId ? String(row.awayTeamId) : undefined}
+                        onChange={(v) => updateRow(i, { awayTeamId: v ? Number(v) : "" })}
+                        options={teamOptions}
+                        width="100%"
+                      />
                     </TableCell>
                     <TableCell>
-                      <select
-                        value={row.homeTeamId}
-                        onChange={(e) => updateRow(i, { homeTeamId: e.target.value ? Number(e.target.value) : "" })}
-                        className={nativeInputClass}
-                      >
-                        <option value="">請選擇</option>
-                        {teamsQuery.data?.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Selector
+                        label={`第 ${i + 1} 列後攻（主隊）`}
+                        isLabelHidden
+                        size="sm"
+                        placeholder="請選擇"
+                        value={row.homeTeamId ? String(row.homeTeamId) : undefined}
+                        onChange={(v) => updateRow(i, { homeTeamId: v ? Number(v) : "" })}
+                        options={teamOptions}
+                        width="100%"
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" onClick={() => setRows((prev) => [...prev, emptyRow()])}>
-                + 新增一列
-              </Button>
-              <Button type="submit" disabled={manualSubmitting}>
-                {manualSubmitting ? "建立中…" : "全部建立"}
-              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                label="+ 新增一列"
+                onClick={() => setRows((prev) => [...prev, emptyRow()])}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                label={manualSubmitting ? "建立中…" : "全部建立"}
+                isLoading={manualSubmitting}
+              />
             </div>
             <FormError message={manualError} />
             <FormSuccess message={manualResult} />
           </form>
-        </CardContent>
+        </div>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Excel 批次匯入賽程</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" onClick={() => downloadScheduleTemplate(currentSeason.id)}>
-              下載範本
-            </Button>
-            <Input
-              type="file"
-              accept=".xlsx"
-              onChange={handleImportFile}
-              disabled={importBusy}
-              className="max-w-xs"
+        <div className="grid gap-4">
+          <Heading level={2}>Excel 批次匯入賽程</Heading>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              label="下載範本"
+              onClick={() => downloadScheduleTemplate(currentSeason.id)}
             />
+            <div className="w-72">
+              <FileInput
+                label="匯入賽程 Excel"
+                isLabelHidden
+                accept=".xlsx"
+                placeholder="選擇 .xlsx 檔案"
+                value={null}
+                onChange={(files) => void handleImportFile(files)}
+                isDisabled={importBusy}
+                isLoading={importBusy}
+                width="100%"
+              />
+            </div>
           </div>
           <FormError message={importError} />
           {importResult && importResult.errors.length > 0 && (
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>列</TableHead>
-                  <TableHead>欄位</TableHead>
-                  <TableHead>錯誤</TableHead>
+                <TableRow isHeaderRow>
+                  <TableHeaderCell>列</TableHeaderCell>
+                  <TableHeaderCell>欄位</TableHeaderCell>
+                  <TableHeaderCell>錯誤</TableHeaderCell>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -331,7 +373,7 @@ export function SchedulePage() {
           {importResult && importResult.committed && (
             <FormSuccess message={`匯入成功，共 ${importResult.valid_rows} 場。`} />
           )}
-        </CardContent>
+        </div>
       </Card>
 
       <ConfirmDialog

@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.db.seed import _LEAGUES, seed
-from app.models import League, Player, Season, Team, User
+from app.models import League, LeagueMembership, Player, Season, Team, User
 
 
 def _counts(conn) -> dict:
@@ -12,6 +12,12 @@ def _counts(conn) -> dict:
         result[spec["slug"]] = {
             "admins": session.query(User)
                 .filter(User.league_id == league.id, User.role == "admin").count(),
+            "admin_memberships": session.query(LeagueMembership)
+                .filter(
+                    LeagueMembership.league_id == league.id,
+                    LeagueMembership.role == "admin",
+                    LeagueMembership.status == "active",
+                ).count(),
             "seasons": session.query(Season).filter(Season.league_id == league.id).count(),
             "teams": session.query(Team).filter(Team.league_id == league.id).count(),
             "players": session.query(Player).filter(Player.league_id == league.id).count(),
@@ -29,6 +35,7 @@ def test_seed_creates_two_isolated_leagues(db_engine, migrated_schema) -> None:
     assert set(counts.keys()) == {spec["slug"] for spec in _LEAGUES}
     for slug, c in counts.items():
         assert c["admins"] == 1, slug
+        assert c["admin_memberships"] == 1, slug
         assert c["seasons"] == 1, slug
         assert c["teams"] == 2, slug
         assert c["players"] == 9, slug

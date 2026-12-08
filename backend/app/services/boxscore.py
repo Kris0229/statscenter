@@ -13,6 +13,7 @@ from app.models import (
     Team,
 )
 from app.services import stats
+from app.services.ghost import ghost_label
 
 
 def _team_summary(team: Team) -> dict:
@@ -45,8 +46,9 @@ def _batting(db, game: Game, team_id: int) -> tuple[list[dict], list[BattingLine
     rows_raw = (
         db.query(BattingLine, GameLineup, Player)
         .join(GameLineup, GameLineup.id == BattingLine.lineup_id)
-        .join(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
-        .join(Player, Player.id == SeasonRoster.player_id)
+        # OUTER: Ghost rows have no roster/player (SPEC §2.4) and must still show.
+        .outerjoin(SeasonRoster, SeasonRoster.id == GameLineup.roster_id)
+        .outerjoin(Player, Player.id == SeasonRoster.player_id)
         .filter(GameLineup.game_id == game.id, GameLineup.team_id == team_id)
         .order_by(GameLineup.bat_order, GameLineup.sub_index)
         .all()
@@ -58,12 +60,17 @@ def _batting(db, game: Game, team_id: int) -> tuple[list[dict], list[BattingLine
     for line, lineup, player in rows_raw:
         lines.append(line)
         position = positions.get(lineup.position_id) if lineup.position_id else None
+        is_ghost = lineup.ghost_no is not None
         rows.append({
-            "order": lineup.bat_order, "sub": lineup.sub_index, "player_id": player.id,
-            "name": player.name, "pos": position.code if position else None,
+            "order": lineup.bat_order, "sub": lineup.sub_index,
+            "player_id": None if is_ghost else player.id,
+            "name": ghost_label(lineup.ghost_no) if is_ghost else player.name,
+            "is_ghost": is_ghost,
+            "pos": position.code if position else None,
             "ab": line.ab, "r": line.r, "h": line.h, "rbi": line.rbi,
             "bb": line.bb, "so": line.so,
-            "avg": _running_avg_as_of(db, player.id, game.season_id, game),
+            # A Ghost has no season to accumulate an average over.
+            "avg": None if is_ghost else _running_avg_as_of(db, player.id, game.season_id, game),
         })
     return rows, lines
 
@@ -85,8 +92,8 @@ def _batting_notes(rows: list[dict], lines: list[BattingLine]) -> dict:
 def _pitching(db, game: Game, team_id: int, season: Season) -> list[dict]:
     rows_raw = (
         db.query(PitchingLine, Player)
-        .join(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
-        .join(Player, Player.id == SeasonRoster.player_id)
+        .outerjoin(SeasonRoster, SeasonRoster.id == PitchingLine.roster_id)
+        .outerjoin(Player, Player.id == SeasonRoster.player_id)
         .filter(PitchingLine.game_id == game.id, PitchingLine.team_id == team_id)
         .order_by(PitchingLine.seq)
         .all()
@@ -101,8 +108,11 @@ def _pitching(db, game: Game, team_id: int, season: Season) -> list[dict]:
             decision = "L"
         elif line.is_save:
             decision = "SV"
+        is_ghost = line.ghost_no is not None
         rows.append({
-            "player_id": player.id, "name": player.name,
+            "player_id": None if is_ghost else player.id,
+            "name": ghost_label(line.ghost_no) if is_ghost else player.name,
+            "is_ghost": is_ghost,
             "ip": stats.ip_display(line.outs),
             "h": line.h, "r": line.r, "er": line.er, "bb": line.bb, "so": line.so, "hr": line.hr,
             "era": stats.format_rate2(stats.era(line.er, line.outs, season.innings_per_game)),

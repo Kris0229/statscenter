@@ -1,14 +1,7 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -36,27 +29,25 @@ export function ConfirmDialog({
   destructive = false,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
+    <Dialog isOpen={open} onOpenChange={onOpenChange} width={440} padding={4}>
+      <div className="grid gap-4">
+        <DialogHeader title={title} onOpenChange={onOpenChange} />
+        {description && (
+          <Text as="p" type="supporting">
+            {description}
+          </Text>
+        )}
         {children}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            {cancelLabel}
-          </Button>
+        <div className="flex justify-end gap-2">
+          <Button label={cancelLabel} variant="secondary" onClick={() => onOpenChange(false)} isDisabled={busy} />
           <Button
-            type="button"
-            variant={destructive ? "destructive" : "default"}
+            label={busy ? "處理中…" : confirmLabel}
+            variant={destructive ? "destructive" : "primary"}
             onClick={onConfirm}
-            disabled={busy}
-          >
-            {busy ? "處理中…" : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+            isLoading={busy}
+          />
+        </div>
+      </div>
     </Dialog>
   );
 }

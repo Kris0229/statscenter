@@ -1,10 +1,11 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 
 import { invitationLinkUrl } from "@/api/client";
 import type { Invitation } from "@/api/types";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 
 /** Shown right after generating an invite link — the one chance to copy it
  * before the dialog closes (the token itself isn't shown again in any list). */
@@ -30,30 +31,27 @@ export function InvitationLinkDialog({
     }
   }
 
+  function handleOpenChange(open: boolean) {
+    if (!open) setCopied(false);
+    onOpenChange(open);
+  }
+
   return (
-    <Dialog
-      open={invitation !== null}
-      onOpenChange={(open) => {
-        if (!open) setCopied(false);
-        onOpenChange(open);
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
+    <Dialog isOpen={invitation !== null} onOpenChange={handleOpenChange} width={520} padding={4}>
+      <div className="grid gap-4">
+        <DialogHeader title={title} onOpenChange={handleOpenChange} />
+        <Text as="p" type="supporting">
           把這個連結傳給對方,對方點開後自己設定帳號密碼即可加入。連結
           {invitation ? `於 ${new Date(invitation.expires_at).toLocaleDateString()} 前` : ""}
           有效。
-        </p>
-        <div className="flex items-center gap-2">
-          <Input readOnly value={link} onFocus={(e) => e.target.select()} />
-          <Button type="button" onClick={handleCopy}>
-            {copied ? "已複製" : "複製連結"}
-          </Button>
+        </Text>
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <TextInput label="邀請連結" isLabelHidden value={link} isReadOnly width="100%" />
+          </div>
+          <Button label={copied ? "已複製" : "複製連結"} variant="primary" onClick={handleCopy} />
         </div>
-      </DialogContent>
+      </div>
     </Dialog>
   );
 }

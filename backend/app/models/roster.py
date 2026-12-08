@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -107,6 +108,13 @@ class Player(Base):
             deferrable=True, initially="DEFERRED",
         ),
         Index("idx_players_league", "league_id"),
+        Index(
+            "ux_players_league_user",
+            "league_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("user_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -158,6 +166,13 @@ class SeasonRoster(Base):
         CheckConstraint("number BETWEEN 0 AND 99", name="ck_season_rosters_number_range"),
         UniqueConstraint("season_id", "team_id", "player_id", name="uq_season_rosters_season_team_player"),
         Index("idx_season_rosters_season_team", "season_id", "team_id"),
+        Index(
+            "ux_season_rosters_active_player",
+            "season_id",
+            "player_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

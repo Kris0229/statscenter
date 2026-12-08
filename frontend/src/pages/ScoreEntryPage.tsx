@@ -1,3 +1,6 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -23,11 +26,9 @@ import {
   reopenGame,
   validateGame,
 } from "@/api/client";
-import type { InningRow, LineupRowIn, TeamTotalsSide, ValidateResult } from "@/api/types";
+import type { InningRow, TeamTotalsSide, ValidateResult } from "@/api/types";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
 import { BattingGrid, ScoreEntryLegend, blankBattingRow } from "./scoreEntry/BattingGrid";
 import { LineScoreEntry } from "./scoreEntry/LineScoreEntry";
@@ -35,9 +36,18 @@ import type { PitchingRowLine, PitchingRowState } from "./scoreEntry/PitchingGri
 import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/PitchingGrid";
 import "./scoreEntry/ScoreEntryPage.css";
 import { TerminologyDialog } from "./scoreEntry/Terminology";
-import { sortByBattingOrder } from "./scoreEntry/validation";
+import {
+  buildLineupRows,
+  buildPitchingLines,
+  nextGhostNo,
+  sortByBattingOrder,
+} from "./scoreEntry/validation";
 
 const DEFAULT_BATTING_ROWS = 9;
+
+// Pass/fail colours for the server's validation checks (Astryx theme tokens).
+const CHECK_OK_CLASS = "text-[var(--color-text-success)]";
+const CHECK_FAIL_CLASS = "text-[var(--color-text-error)]";
 
 // Mirrors backend `_EDITABLE_STATUSES` (games.py) — drives the readonly cell
 // state so the grids visually match what the server will actually accept.
@@ -54,7 +64,7 @@ export function ScoreEntryPage() {
       const game = await fetchGame(gameId);
       const [
         seasons, positions, homeTeam, awayTeam, homePlayers, awayPlayers,
-        homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
+        homeLineup, awayLineup, battingLines, homePitchingLines, awayPitchingLines, innings, teamTotals,
       ] = await Promise.all([
         fetchSeasons(),
         fetchPositions(),
@@ -65,13 +75,14 @@ export function ScoreEntryPage() {
         fetchLineup(gameId, game.home_team_id),
         fetchLineup(gameId, game.away_team_id),
         fetchBattingLines(gameId),
-        fetchPitchingLines(gameId),
+        fetchPitchingLines(gameId, game.home_team_id),
+        fetchPitchingLines(gameId, game.away_team_id),
         fetchInnings(gameId),
         fetchTeamTotals(gameId),
       ]);
       return {
         game, seasons, positions, homeTeam, awayTeam, homePlayers, awayPlayers,
-        homeLineup, awayLineup, battingLines, pitchingLines, innings, teamTotals,
+        homeLineup, awayLineup, battingLines, homePitchingLines, awayPitchingLines, innings, teamTotals,
       };
     },
     enabled: Number.isFinite(gameId),
@@ -111,8 +122,8 @@ export function ScoreEntryPage() {
   useEffect(() => {
     if (seeded || !initialDataQuery.data) return;
     const {
-      game, seasons, homePlayers, awayPlayers, homeLineup, awayLineup,
-      battingLines, pitchingLines, innings: inningsData, teamTotals,
+      game, seasons, homeLineup, awayLineup,
+      battingLines, homePitchingLines, awayPitchingLines, innings: inningsData, teamTotals,
     } = initialDataQuery.data;
 
     const season = seasons.find((s) => s.id === game.season_id);
@@ -120,12 +131,14 @@ export function ScoreEntryPage() {
     setInnings(inn);
     setDataVersion(game.data_version);
 
-    const battingByRoster = new Map(battingLines.map((l) => [l.roster_id, l]));
+    const battingByLineup = new Map(battingLines.map((l) => [l.lineup_id, l]));
 
     const seedBattingTeam = (lineup: typeof homeLineup): BattingRow[] => {
-      const sorted = [...lineup].sort((a, b) => a.bat_order - b.bat_order);
+      const sorted = [...lineup].sort(
+        (a, b) => a.bat_order - b.bat_order || a.sub_index - b.sub_index,
+      );
       const rows: BattingRow[] = sorted.map((row) => {
-        const bl = battingByRoster.get(row.roster_id);
+        const bl = battingByLineup.get(row.id);
         const line: BattingRowLine = {
           lineup_id: row.id, bat_order: row.bat_order, sub_index: row.sub_index,
           is_pinch: row.is_pinch, position_id: row.position_id,
@@ -134,7 +147,10 @@ export function ScoreEntryPage() {
           rbi: bl?.rbi ?? 0, so: bl?.so ?? 0, sb: bl?.sb ?? 0, cs: bl?.cs ?? 0,
           gidp: bl?.gidp ?? 0, e: bl?.e ?? 0,
         };
-        return { line, numberText: String(row.number) };
+        if (row.is_ghost && row.ghost_no !== null) {
+          return { line, numberText: "", ghostNo: row.ghost_no };
+        }
+        return { line, numberText: row.number !== null ? String(row.number) : "", ghostNo: null };
       });
       // Pre-fill the standard 1-9 batting order on the empty rows so the
       // scorer only has to fill in jersey numbers — inserting a pinch
@@ -150,7 +166,7 @@ export function ScoreEntryPage() {
     setHomeBattingSaved(seededHomeBatting);
     setAwayBattingSaved(seededAwayBatting);
 
-    const seedPitchingTeam = (teamPitching: typeof pitchingLines): PitchingRowState[] => {
+    const seedPitchingTeam = (teamPitching: typeof homePitchingLines): PitchingRowState[] => {
       const rows: PitchingRowState[] = teamPitching.map((pl) => {
         const line: PitchingRowLine = {
           seq: pl.seq, outs: pl.outs, np: pl.np, bf: pl.bf, ab: pl.ab, h: pl.h, hr: pl.hr,
@@ -159,16 +175,15 @@ export function ScoreEntryPage() {
           is_win: pl.is_win, is_loss: pl.is_loss, is_save: pl.is_save, is_hold: pl.is_hold,
           is_blown_save: pl.is_blown_save, is_save_opportunity: pl.is_save_opportunity,
         };
-        return { line, numberText: String(pl.number) };
+        if (pl.is_ghost && pl.ghost_no !== null) {
+          return { line, numberText: "", ghostNo: pl.ghost_no };
+        }
+        return { line, numberText: pl.number !== null ? String(pl.number) : "", ghostNo: null };
       });
       return rows.length > 0 ? rows : [blankPitchingRow()];
     };
-    const seededHomePitching = seedPitchingTeam(
-      pitchingLines.filter((p) => homePlayers.some((hp) => hp.id === p.player_id)),
-    );
-    const seededAwayPitching = seedPitchingTeam(
-      pitchingLines.filter((p) => awayPlayers.some((ap) => ap.id === p.player_id)),
-    );
+    const seededHomePitching = seedPitchingTeam(homePitchingLines);
+    const seededAwayPitching = seedPitchingTeam(awayPitchingLines);
     setHomePitching(seededHomePitching);
     setAwayPitching(seededAwayPitching);
     setHomePitchingSaved(seededHomePitching);
@@ -209,6 +224,22 @@ export function ScoreEntryPage() {
     setter((prev) => [...prev, blankBattingRow(prev.length + 1)]);
   }
 
+  function handleToggleBattingGhost(team: "home" | "away", index: number) {
+    const batting = team === "home" ? homeBatting : awayBatting;
+    const pitching = team === "home" ? homePitching : awayPitching;
+    const setter = team === "home" ? setHomeBatting : setAwayBatting;
+    const target = batting[index];
+    if (!target) return;
+    if (target.ghostNo !== null) {
+      setter((prev) => prev.map((row, i) => (i === index ? { ...row, ghostNo: null } : row)));
+      return;
+    }
+    const assigned = nextGhostNo(batting, pitching);
+    setter((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, numberText: "", ghostNo: assigned } : row)),
+    );
+  }
+
   function handlePitchingChange(
     team: "home" | "away",
     index: number,
@@ -224,9 +255,53 @@ export function ScoreEntryPage() {
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, numberText: value } : row)));
   }
 
+  function handleTogglePitchingGhost(team: "home" | "away", index: number) {
+    const batting = team === "home" ? homeBatting : awayBatting;
+    const pitching = team === "home" ? homePitching : awayPitching;
+    const setter = team === "home" ? setHomePitching : setAwayPitching;
+    const target = pitching[index];
+    if (!target) return;
+    if (target.ghostNo !== null) {
+      setter((prev) => prev.map((row, i) => (i === index ? { ...row, ghostNo: null } : row)));
+      return;
+    }
+    const assigned = nextGhostNo(batting, pitching);
+    setter((prev) =>
+      prev.map((row, i) =>
+        i === index
+          ? {
+              ...row,
+              numberText: "",
+              ghostNo: assigned,
+              line: {
+                ...row.line,
+                is_win: false,
+                is_loss: false,
+                is_save: false,
+                is_hold: false,
+                is_blown_save: false,
+                is_save_opportunity: false,
+              },
+            }
+          : row,
+      ),
+    );
+  }
+
+  function handleSelectPitchingGhostNo(team: "home" | "away", index: number, value: number | "new") {
+    const batting = team === "home" ? homeBatting : awayBatting;
+    const pitching = team === "home" ? homePitching : awayPitching;
+    const setter = team === "home" ? setHomePitching : setAwayPitching;
+    const nextNo = value === "new" ? nextGhostNo(batting, pitching) : value;
+    setter((prev) => prev.map((row, i) => (i === index ? { ...row, ghostNo: nextNo } : row)));
+  }
+
   function handleAddPitcher(team: "home" | "away") {
     const setter = team === "home" ? setHomePitching : setAwayPitching;
-    setter((prev) => [...prev, { line: { ...blankPitchingLine(), seq: prev.length + 1 }, numberText: "" }]);
+    setter((prev) => [
+      ...prev,
+      { line: { ...blankPitchingLine(), seq: prev.length + 1 }, numberText: "", ghostNo: null },
+    ]);
   }
 
   function handleRemovePitcher(team: "home" | "away", index: number) {
@@ -256,16 +331,8 @@ export function ScoreEntryPage() {
     try {
       let v = dataVersion;
 
-      // Step 1: save lineups (only rows with a resolvable jersey number) —
+      // Step 1: save lineups (rows with a resolvable jersey number or Ghost #n) —
       // this is what creates/updates the game_lineups the batting PUT keys off.
-      const buildLineupRows = (rows: BattingRow[]): LineupRowIn[] =>
-        rows
-          .filter((r) => r.numberText.trim() !== "" && r.line.bat_order !== null)
-          .map((r) => ({
-            number: Number(r.numberText), bat_order: r.line.bat_order as number,
-            sub_index: r.line.sub_index, is_pinch: r.line.is_pinch, position_id: r.line.position_id,
-          }));
-
       const homeLineupResult = await putLineup(game.id, homeTeam.id, buildLineupRows(homeBatting), v);
       v += 1;
       setDataVersion(v);
@@ -276,10 +343,25 @@ export function ScoreEntryPage() {
       // Re-attach the lineup_ids the server just assigned/reassigned.
       const reattach = (rows: BattingRow[], lineupResult: typeof homeLineupResult): BattingRow[] =>
         rows.map((row) => {
-          if (row.numberText.trim() === "" || row.line.bat_order === null) return row;
-          const match = lineupResult.find(
-            (l) => l.number === Number(row.numberText) && l.bat_order === row.line.bat_order,
-          );
+          if ((row.ghostNo === null && row.numberText.trim() === "") || row.line.bat_order === null) {
+            return { ...row, line: { ...row.line, lineup_id: null } };
+          }
+          const match =
+            row.ghostNo !== null
+              ? lineupResult.find(
+                  (l) =>
+                    l.is_ghost &&
+                    l.ghost_no === row.ghostNo &&
+                    l.bat_order === row.line.bat_order &&
+                    l.sub_index === row.line.sub_index,
+                )
+              : lineupResult.find(
+                  (l) =>
+                    !l.is_ghost &&
+                    l.number === Number(row.numberText) &&
+                    l.bat_order === row.line.bat_order &&
+                    l.sub_index === row.line.sub_index,
+                );
           return match ? { ...row, line: { ...row.line, lineup_id: match.id } } : row;
         });
       const homeBattingReattached = sortByBattingOrder(reattach(homeBatting, homeLineupResult));
@@ -305,12 +387,7 @@ export function ScoreEntryPage() {
       setHomeBattingSaved(homeBattingReattached);
       setAwayBattingSaved(awayBattingReattached);
 
-      // Step 3: pitching, resolved by jersey number directly (no lineup dependency).
-      const buildPitchingLines = (rows: PitchingRowState[]) =>
-        rows
-          .filter((r) => r.numberText.trim() !== "")
-          .map((r) => ({ number: Number(r.numberText), ...r.line }));
-
+      // Step 3: pitching, resolved by jersey number or ghost_no directly (no lineup dependency).
       await putPitchingLines(game.id, homeTeam.id, buildPitchingLines(homePitching), v);
       v += 1;
       setDataVersion(v);
@@ -402,23 +479,32 @@ export function ScoreEntryPage() {
 
   const { game, homeTeam, awayTeam, homePlayers, awayPlayers, positions } = initialDataQuery.data;
   const readOnly = !EDITABLE_STATUSES.has(game.status);
+  const awayLineupGhostNos = Array.from(
+    new Set(awayBatting.map((r) => r.ghostNo).filter((n): n is number => n !== null)),
+  ).sort((a, b) => a - b);
+  const homeLineupGhostNos = Array.from(
+    new Set(homeBatting.map((r) => r.ghostNo).filter((n): n is number => n !== null)),
+  ).sort((a, b) => a - b);
+  const awayNextGhostNo = nextGhostNo(awayBatting, awayPitching);
+  const homeNextGhostNo = nextGhostNo(homeBatting, homePitching);
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <Heading level={1}>
           {awayTeam.name} @ {homeTeam.name} — 計分表
-        </h1>
+        </Heading>
         <TerminologyDialog />
       </div>
 
       {conflict && (
-        <div className="mt-4 rounded-md border border-destructive bg-destructive/10 p-4 text-sm text-destructive">
-          <p className="font-semibold">資料已被其他人更新，無法直接儲存。</p>
-          <p className="mt-1">請重新載入最新資料後再繼續（未儲存的輸入可能需要重新輸入）。</p>
-          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={handleReopenAndReload}>
-            重新載入最新資料
-          </Button>
+        <div role="alert" className="mt-4">
+          <Banner
+            status="error"
+            title="資料已被其他人更新，無法直接儲存。"
+            description="請重新載入最新資料後再繼續（未儲存的輸入可能需要重新輸入）。"
+            endContent={<Button label="重新載入最新資料" size="sm" onClick={handleReopenAndReload} />}
+          />
         </div>
       )}
 
@@ -441,7 +527,7 @@ export function ScoreEntryPage() {
         />
       </div>
 
-      <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{awayTeam.name}（客隊）打擊</h2>
+      <Heading level={2} className="mt-6 mb-2">{awayTeam.name}（客隊）打擊</Heading>
       <BattingGrid
         players={awayPlayers}
         positions={positions}
@@ -451,22 +537,27 @@ export function ScoreEntryPage() {
         onChange={(i, field, value) => handleBattingChange("away", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("away", i, v)}
         onNumberBlur={() => {}}
+        onToggleGhost={(i) => handleToggleBattingGhost("away", i)}
         onAddRow={() => handleAddBattingRow("away")}
       />
-      <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{awayTeam.name} 投手</h2>
+      <Heading level={2} className="mt-6 mb-2">{awayTeam.name} 投手</Heading>
       <PitchingGrid
         players={awayPlayers}
         rows={awayPitching}
         savedRows={awayPitchingSaved}
+        lineupGhostNos={awayLineupGhostNos}
+        nextNewGhostNo={awayNextGhostNo}
         readOnly={readOnly}
         onChange={(i, field, value) => handlePitchingChange("away", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("away", i, v)}
         onNumberBlur={() => {}}
+        onToggleGhost={(i) => handleTogglePitchingGhost("away", i)}
+        onSelectGhostNo={(i, v) => handleSelectPitchingGhostNo("away", i, v)}
         onAddPitcher={() => handleAddPitcher("away")}
         onRemovePitcher={(i) => handleRemovePitcher("away", i)}
       />
 
-      <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{homeTeam.name}（主隊）打擊</h2>
+      <Heading level={2} className="mt-6 mb-2">{homeTeam.name}（主隊）打擊</Heading>
       <BattingGrid
         players={homePlayers}
         positions={positions}
@@ -476,17 +567,22 @@ export function ScoreEntryPage() {
         onChange={(i, field, value) => handleBattingChange("home", i, field, value)}
         onNumberChange={(i, v) => handleBattingNumberChange("home", i, v)}
         onNumberBlur={() => {}}
+        onToggleGhost={(i) => handleToggleBattingGhost("home", i)}
         onAddRow={() => handleAddBattingRow("home")}
       />
-      <h2 className="mt-6 mb-2 text-lg font-semibold text-foreground">{homeTeam.name} 投手</h2>
+      <Heading level={2} className="mt-6 mb-2">{homeTeam.name} 投手</Heading>
       <PitchingGrid
         players={homePlayers}
         rows={homePitching}
         savedRows={homePitchingSaved}
+        lineupGhostNos={homeLineupGhostNos}
+        nextNewGhostNo={homeNextGhostNo}
         readOnly={readOnly}
         onChange={(i, field, value) => handlePitchingChange("home", i, field, value)}
         onNumberChange={(i, v) => handlePitchingNumberChange("home", i, v)}
         onNumberBlur={() => {}}
+        onToggleGhost={(i) => handleTogglePitchingGhost("home", i)}
+        onSelectGhostNo={(i, v) => handleSelectPitchingGhostNo("home", i, v)}
         onAddPitcher={() => handleAddPitcher("home")}
         onRemovePitcher={(i) => handleRemovePitcher("home", i)}
       />
@@ -494,15 +590,20 @@ export function ScoreEntryPage() {
       <ScoreEntryLegend />
 
       <div className="mt-4 flex flex-wrap gap-3">
-        <Button type="button" variant="outline" onClick={handleSave} disabled={saving}>
-          {saving ? "儲存中…" : "儲存"}
-        </Button>
-        <Button type="button" variant="outline" onClick={handleValidate} disabled={validating}>
-          {validating ? "驗證中…" : "伺服器驗證"}
-        </Button>
-        <Button type="button" onClick={() => handleFinalize(false)} disabled={finalizing || !validateResult?.ok}>
-          {finalizing ? "完賽中…" : "完賽"}
-        </Button>
+        <Button label={saving ? "儲存中…" : "儲存"} variant="secondary" onClick={handleSave} isLoading={saving} />
+        <Button
+          label={validating ? "驗證中…" : "伺服器驗證"}
+          variant="secondary"
+          onClick={handleValidate}
+          isLoading={validating}
+        />
+        <Button
+          label={finalizing ? "完賽中…" : "完賽"}
+          variant="primary"
+          onClick={() => handleFinalize(false)}
+          isLoading={finalizing}
+          isDisabled={!validateResult?.ok}
+        />
       </div>
 
       <FormError message={actionError} />
@@ -510,7 +611,7 @@ export function ScoreEntryPage() {
       {validateResult && (
         <ul className="mt-4 grid gap-1 text-sm">
           {validateResult.checks.map((c) => (
-            <li key={c.name} className={cn(c.ok ? "text-success" : "text-destructive")}>
+            <li key={c.name} className={c.ok ? CHECK_OK_CLASS : CHECK_FAIL_CLASS}>
               {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
             </li>
           ))}
@@ -518,29 +619,30 @@ export function ScoreEntryPage() {
       )}
 
       {needsConfirmation && (
-        <div className="mt-4 rounded-md border border-warning bg-warning/10 p-4 text-sm">
-          <p className="font-semibold">定稿前有以下項目雙方數字不一致，請確認：</p>
-          <ul className="mt-2 grid gap-1">
-            {needsConfirmation.map((c) => (
-              <li key={c.name} className={c.ok ? "text-success" : "text-destructive"}>
-                {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setNeedsConfirmation(null)}>
-              返回修改
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={() => handleFinalize(true)}
-              disabled={finalizing}
-            >
-              已知悉，仍要定稿
-            </Button>
-          </div>
+        <div className="mt-4">
+          <Banner
+            status="warning"
+            title="定稿前有以下項目雙方數字不一致，請確認："
+            collapsible={false}
+          >
+            <ul className="grid gap-1 text-sm">
+              {needsConfirmation.map((c) => (
+                <li key={c.name} className={c.ok ? CHECK_OK_CLASS : CHECK_FAIL_CLASS}>
+                  {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex gap-2">
+              <Button label="返回修改" variant="secondary" size="sm" onClick={() => setNeedsConfirmation(null)} />
+              <Button
+                label="已知悉，仍要定稿"
+                variant="destructive"
+                size="sm"
+                onClick={() => handleFinalize(true)}
+                isLoading={finalizing}
+              />
+            </div>
+          </Banner>
         </div>
       )}
     </div>

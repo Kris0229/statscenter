@@ -103,19 +103,45 @@ def build_career_stats(db: Session, player: Player) -> dict:
     return {"batting": batting, "pitching": pitching}
 
 
+_MV_BATTING_SUM_FIELDS = (
+    "g", "pa", "ab", "r", "h", "b2", "b3", "hr", "rbi", "bb", "hp", "sf", "sh", "so", "sb", "cs",
+)
+_MV_PITCHING_SUM_FIELDS = (
+    "g", "gs", "w", "l", "sv", "cg", "sho", "outs", "np", "bf", "ab", "h", "hr", "bb", "hp", "so", "r", "er",
+)
+
+
+def _merge_season_rows(rows, sum_fields: tuple[str, ...]) -> dict[int, dict]:
+    """Sum multiple per-team MV rows within the same season into one row
+    (midseason transfers produce one MV row per team, SPEC §5.4). Single-team
+    seasons retain `team_id`; multi-team seasons set `team_id=None`."""
+    merged: dict[int, dict] = {}
+    for raw in rows:
+        sid = raw["season_id"]
+        if sid not in merged:
+            merged[sid] = dict(raw)
+        else:
+            acc = merged[sid]
+            if acc.get("team_id") != raw.get("team_id"):
+                acc["team_id"] = None
+            for field in sum_fields:
+                acc[field] = (acc[field] or 0) + (raw[field] or 0)
+    return merged
+
+
 def build_per_season_stats(db: Session, player: Player) -> list[dict]:
-    b_rows = {
-        row["season_id"]: dict(row)
-        for row in db.execute(
+    b_rows = _merge_season_rows(
+        db.execute(
             select(mv_batting_season).where(mv_batting_season.c.player_id == player.id),
-        ).mappings()
-    }
-    p_rows = {
-        row["season_id"]: dict(row)
-        for row in db.execute(
+        ).mappings(),
+        _MV_BATTING_SUM_FIELDS,
+    )
+    p_rows = _merge_season_rows(
+        db.execute(
             select(mv_pitching_season).where(mv_pitching_season.c.player_id == player.id),
-        ).mappings()
-    }
+        ).mappings(),
+        _MV_PITCHING_SUM_FIELDS,
+    )
 
     season_ids = set(b_rows) | set(p_rows)
     if not season_ids:

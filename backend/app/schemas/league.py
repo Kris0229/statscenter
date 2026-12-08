@@ -15,6 +15,7 @@ class LeagueUpdate(BaseModel):
     name: str | None = None
     logo_url: str | None = None
     status: str | None = None  # 'active' | 'inactive'
+    public_enabled: bool | None = None
 
 
 class LeagueOut(BaseModel):
@@ -24,6 +25,7 @@ class LeagueOut(BaseModel):
     sport: str
     logo_url: str | None
     status: str
+    public_enabled: bool
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -36,10 +38,17 @@ class LeagueAdminBootstrapRequest(BaseModel):
 
 
 class LeagueAdminPromoteRequest(BaseModel):
-    user_id: int
+    """Exactly one of (SPEC §3.5): `user_id` — must already be a member of
+    this league; `email` — any existing non-super_admin account, which gains
+    an admin membership here if it isn't a member yet."""
+
+    user_id: int | None = None
+    email: str | None = None
 
 
 class LeagueAdminOut(BaseModel):
+    """`role` / `league_id` are the account's membership in *this* league."""
+
     id: int
     email: str
     display_name: str
@@ -51,7 +60,8 @@ class LeagueAdminOut(BaseModel):
 
 class LeagueUserOut(BaseModel):
     """A non-admin account (team captain or player login) in the league —
-    the candidate pool for promoting to admin without minting a new login."""
+    the candidate pool for promoting to admin without minting a new login.
+    `role` is the account's membership role in this league."""
 
     id: int
     email: str

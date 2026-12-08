@@ -1,7 +1,16 @@
+import { Button } from "@astryxdesign/core/Button";
+import type { KeyboardEvent } from "react";
+
 import type { Player } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
 import { RowStatusPill } from "./BattingGrid";
-import { CELL_STATE_CLASS, cellState } from "./validation";
+import {
+  CELL_STATE_CLASS,
+  GHOST_FORBIDDEN_DECISIONS,
+  cellState,
+  ghostLabel,
+  rowIdentityKey,
+} from "./validation";
 import type { CellState } from "./validation";
 
 /** Local editing shape for one pitching row. Resolved to a season_rosters
@@ -34,6 +43,7 @@ export interface PitchingRowLine {
 export interface PitchingRowState {
   line: PitchingRowLine;
   numberText: string;
+  ghostNo: number | null;
 }
 
 export function blankPitchingLine(): PitchingRowLine {
@@ -46,7 +56,7 @@ export function blankPitchingLine(): PitchingRowLine {
 }
 
 export function blankPitchingRow(): PitchingRowState {
-  return { line: blankPitchingLine(), numberText: "" };
+  return { line: blankPitchingLine(), numberText: "", ghostNo: null };
 }
 
 interface NumCol {
@@ -88,10 +98,14 @@ interface PitchingGridProps {
   players: Player[];
   rows: PitchingRowState[];
   savedRows: PitchingRowState[];
+  lineupGhostNos: number[];
+  nextNewGhostNo: number;
   readOnly: boolean;
   onChange: (index: number, field: keyof PitchingRowLine, value: number | boolean) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
+  onToggleGhost: (index: number) => void;
+  onSelectGhostNo: (index: number, value: number | "new") => void;
   onAddPitcher: () => void;
   onRemovePitcher: (index: number) => void;
 }
@@ -110,11 +124,35 @@ function aggregateRowState(states: CellState[]): CellState {
 }
 
 export function PitchingGrid({
-  players, rows, savedRows, readOnly, onChange, onNumberChange, onNumberBlur, onAddPitcher, onRemovePitcher,
+  players,
+  rows,
+  savedRows,
+  lineupGhostNos,
+  nextNewGhostNo,
+  readOnly,
+  onChange,
+  onNumberChange,
+  onNumberBlur,
+  onToggleGhost,
+  onSelectGhostNo,
+  onAddPitcher,
+  onRemovePitcher,
 }: PitchingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
   const numericColOffset = 1;
   const flagColOffset = numericColOffset + NUMERIC_COLUMNS.length;
+
+  function handleNumberKeyDown(rowIndex: number) {
+    const navHandler = handleKeyDown(rowIndex, 0);
+    return (e: KeyboardEvent<HTMLInputElement>) => {
+      if (!readOnly && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "G")) {
+        e.preventDefault();
+        onToggleGhost(rowIndex);
+        return;
+      }
+      navHandler(e);
+    };
+  }
 
   return (
     <div>
@@ -136,11 +174,24 @@ export function PitchingGrid({
         <tbody>
           {rows.map((row, rowIndex) => {
             const { line } = row;
-            const player = players.find((p) => p.number === Number(row.numberText));
+            const isGhost = row.ghostNo !== null;
+            const player =
+              !isGhost && row.numberText.trim() !== ""
+                ? players.find((p) => p.number === Number(row.numberText))
+                : undefined;
+            const displayName = isGhost ? ghostLabel(row.ghostNo as number) : (player?.name ?? "");
             const savedRow = savedRows[rowIndex];
             const hasSnapshot = savedRow !== undefined;
+            const isGhostFromLineup = isGhost && lineupGhostNos.includes(row.ghostNo as number);
 
-            const numberState = cellState(row.numberText, savedRow?.numberText, hasSnapshot, "", false, readOnly);
+            const numberState = cellState(
+              rowIdentityKey(row),
+              savedRow ? rowIdentityKey(savedRow) : undefined,
+              hasSnapshot,
+              "",
+              false,
+              readOnly,
+            );
             const numericStates = NUMERIC_COLUMNS.map((col) =>
               cellState(line[col.key], savedRow?.line[col.key], hasSnapshot, 0, false, readOnly),
             );
@@ -151,24 +202,68 @@ export function PitchingGrid({
 
             return (
               <tr key={rowIndex}>
-                <td className="name-cell">{player?.name ?? ""}</td>
+                <td className="name-cell">{displayName}</td>
                 <td>
-                  <input
-                    ref={registerCell(rowIndex, 0)}
-                    type="number"
-                    className={cellClass(numberState)}
-                    value={row.numberText}
-                    disabled={readOnly}
-                    onChange={(e) => onNumberChange(rowIndex, e.target.value)}
-                    onBlur={() => onNumberBlur(rowIndex)}
-                    onKeyDown={handleKeyDown(rowIndex, 0)}
-                  />
+                  <div className="number-cell-wrap">
+                    <input
+                      ref={registerCell(rowIndex, 0)}
+                      type={isGhost ? "text" : "number"}
+                      aria-label="背號"
+                      className={isGhost ? `${cellClass(numberState)} is-ghost` : cellClass(numberState)}
+                      value={isGhost ? ghostLabel(row.ghostNo as number) : row.numberText}
+                      readOnly={isGhost}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        if (!isGhost) onNumberChange(rowIndex, e.target.value);
+                      }}
+                      onBlur={() => onNumberBlur(rowIndex)}
+                      onKeyDown={handleNumberKeyDown(rowIndex)}
+                    />
+                    <button
+                      type="button"
+                      className={isGhost ? "ghost-toggle-btn is-active" : "ghost-toggle-btn"}
+                      onClick={() => onToggleGhost(rowIndex)}
+                      disabled={readOnly}
+                      tabIndex={-1}
+                      aria-label={isGhost ? "還原為正式球員" : "切換為 Ghost"}
+                      aria-pressed={isGhost}
+                      title={isGhost ? "還原為正式球員 (g)" : "切換為 Ghost (g)"}
+                    >
+                      G
+                    </button>
+                  </div>
+                  {isGhost && lineupGhostNos.length > 0 && (
+                    <select
+                      className="ghost-select"
+                      aria-label="選擇 Ghost 編號"
+                      value={String(row.ghostNo)}
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        onSelectGhostNo(rowIndex, e.target.value === "new" ? "new" : Number(e.target.value))
+                      }
+                    >
+                      {!isGhostFromLineup && (
+                        <option value={String(row.ghostNo)}>
+                          新的 Ghost（{ghostLabel(row.ghostNo as number)}）
+                        </option>
+                      )}
+                      {lineupGhostNos.map((n) => (
+                        <option key={n} value={String(n)}>
+                          沿用打序 {ghostLabel(n)}
+                        </option>
+                      ))}
+                      {isGhostFromLineup && (
+                        <option value="new">新的 Ghost（{ghostLabel(nextNewGhostNo)}）</option>
+                      )}
+                    </select>
+                  )}
                 </td>
                 {NUMERIC_COLUMNS.map((col, i) => (
                   <td key={col.key}>
                     <input
                       ref={registerCell(rowIndex, numericColOffset + i)}
                       type="number"
+                      aria-label={col.label}
                       className={cellClass(numericStates[i])}
                       value={line[col.key] as number}
                       disabled={readOnly}
@@ -177,19 +272,23 @@ export function PitchingGrid({
                     />
                   </td>
                 ))}
-                {FLAG_COLUMNS.map((col, i) => (
-                  <td key={col.key}>
-                    <input
-                      ref={registerCell(rowIndex, flagColOffset + i)}
-                      type="checkbox"
-                      className={CELL_STATE_CLASS[flagStates[i]]}
-                      checked={line[col.key] as boolean}
-                      disabled={readOnly}
-                      onChange={(e) => onChange(rowIndex, col.key, e.target.checked)}
-                      onKeyDown={handleKeyDown(rowIndex, flagColOffset + i)}
-                    />
-                  </td>
-                ))}
+                {FLAG_COLUMNS.map((col, i) => {
+                  const forbiddenForGhost = isGhost && GHOST_FORBIDDEN_DECISIONS.has(col.key);
+                  return (
+                    <td key={col.key}>
+                      <input
+                        ref={registerCell(rowIndex, flagColOffset + i)}
+                        type="checkbox"
+                        aria-label={col.label}
+                        className={CELL_STATE_CLASS[flagStates[i]]}
+                        checked={line[col.key] as boolean}
+                        disabled={readOnly || forbiddenForGhost}
+                        onChange={(e) => onChange(rowIndex, col.key, e.target.checked)}
+                        onKeyDown={handleKeyDown(rowIndex, flagColOffset + i)}
+                      />
+                    </td>
+                  );
+                })}
                 <td>
                   <RowStatusPill state={rowStatus} />
                 </td>
@@ -197,7 +296,7 @@ export function PitchingGrid({
                   <button
                     type="button"
                     onClick={() => onRemovePitcher(rowIndex)}
-                    className="text-xs text-destructive hover:underline"
+                    className="row-remove-btn"
                     disabled={readOnly}
                   >
                     移除
@@ -208,14 +307,7 @@ export function PitchingGrid({
           })}
         </tbody>
       </table>
-      <button
-        type="button"
-        onClick={onAddPitcher}
-        className="text-sm text-primary hover:underline"
-        disabled={readOnly}
-      >
-        + 新增投手
-      </button>
+      <Button label="+ 新增投手" variant="ghost" size="sm" onClick={onAddPitcher} isDisabled={readOnly} />
     </div>
   );
 }

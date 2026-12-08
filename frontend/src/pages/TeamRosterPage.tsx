@@ -1,7 +1,25 @@
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { Selector } from "@astryxdesign/core/Selector";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+} from "@astryxdesign/core/Table";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import type { FormEvent } from "react";
+import { useParams } from "react-router-dom";
 
 import {
   addPlayer,
@@ -15,39 +33,16 @@ import {
   fetchTeamPlayers,
   importRoster,
 } from "@/api/client";
-import type { ImportResult, Invitation } from "@/api/types";
+import type { ImportResult, Invitation, Player } from "@/api/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { FormError, FormSuccess } from "@/components/FormStatus";
+import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
+import { LoadingBlock } from "@/components/Loading";
+import { PageHeader } from "@/components/PageHeader";
+import { RouterLink } from "@/components/RouterLink";
+import { TransferPlayerDialog } from "@/components/TransferPlayerDialog";
 import { useIsDesktopWidth } from "@/hooks/useIsDesktopWidth";
 import { useMe } from "@/hooks/useMe";
-import { PageHeader } from "@/components/PageHeader";
-import { FormField } from "@/components/FormField";
-import { FormError, FormSuccess } from "@/components/FormStatus";
-import { LoadingBlock } from "@/components/Loading";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 const TITLE_LABELS: Record<string, string> = {
   manager: "領隊",
@@ -55,6 +50,13 @@ const TITLE_LABELS: Record<string, string> = {
   captain: "隊長",
   member: "隊員",
 };
+
+const TITLE_OPTIONS = Object.entries(TITLE_LABELS).map(([value, label]) => ({ value, label }));
+
+const IMPORT_MODE_OPTIONS = [
+  { value: "append", label: "附加（保留原名單）" },
+  { value: "replace", label: "取代（原名單設為離隊）" },
+];
 
 export function TeamRosterPage() {
   const { teamId: teamIdParam } = useParams();
@@ -90,11 +92,17 @@ export function TeamRosterPage() {
 
   async function handleCreateCaptain(e: FormEvent) {
     e.preventDefault();
+    if (!captainEmail.trim() || !captainName.trim() || !captainPassword) {
+      setCaptainError("請填寫隊長 Email、姓名與初始密碼");
+      return;
+    }
     setCaptainError(null);
     setCaptainSubmitting(true);
     try {
       await createTeamCaptainAccount(teamId, {
-        email: captainEmail, password: captainPassword, display_name: captainName,
+        email: captainEmail.trim(),
+        password: captainPassword,
+        display_name: captainName.trim(),
       });
       setShowCaptainForm(false);
       setCaptainEmail("");
@@ -107,6 +115,9 @@ export function TeamRosterPage() {
       setCaptainSubmitting(false);
     }
   }
+
+  // --- transfer (SPEC §5.5) ---
+  const [transferPlayer, setTransferPlayer] = useState<Player | null>(null);
 
   // --- invite links (alternative to setting a password directly) ---
   const [generatedInvitation, setGeneratedInvitation] = useState<Invitation | null>(null);
@@ -145,10 +156,17 @@ export function TeamRosterPage() {
   async function handleCreatePlayerAccount(e: FormEvent) {
     e.preventDefault();
     if (accountFormPlayerId === null) return;
+    if (!accountEmail.trim() || !accountPassword) {
+      setAccountError("請填寫 Email 與初始密碼");
+      return;
+    }
     setAccountError(null);
     setAccountSubmitting(true);
     try {
-      await createPlayerAccount(accountFormPlayerId, { email: accountEmail, password: accountPassword });
+      await createPlayerAccount(accountFormPlayerId, {
+        email: accountEmail.trim(),
+        password: accountPassword,
+      });
       setAccountFormPlayerId(null);
       setAccountEmail("");
       setAccountPassword("");
@@ -162,7 +180,8 @@ export function TeamRosterPage() {
 
   // --- manual add player ---
   const [pName, setPName] = useState("");
-  const [pNumber, setPNumber] = useState("");
+  const [pNumber, setPNumber] = useState<number | null>(null);
+  const [pNumberEntryError, setPNumberEntryError] = useState(false);
   const [pPositions, setPPositions] = useState("");
   const [pTitle, setPTitle] = useState("member");
   const [pEmail, setPEmail] = useState("");
@@ -172,19 +191,23 @@ export function TeamRosterPage() {
 
   async function handleAddPlayer(e: FormEvent) {
     e.preventDefault();
+    if (!pName.trim() || pNumber === null || pNumberEntryError) {
+      setAddError("請填寫球員姓名與有效背號（0–99 整數）");
+      return;
+    }
     setAddError(null);
     setAddSubmitting(true);
     try {
       await addPlayer(teamId, {
-        name: pName,
-        number: Number(pNumber),
+        name: pName.trim(),
+        number: pNumber,
         positions: pPositions || undefined,
         title: pTitle,
         email: pEmail || undefined,
         phone: pPhone || undefined,
       });
       setPName("");
-      setPNumber("");
+      setPNumber(null);
       setPPositions("");
       setPTitle("member");
       setPEmail("");
@@ -204,8 +227,8 @@ export function TeamRosterPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
 
-  async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function handleImportFile(files: File | File[] | null) {
+    const file = Array.isArray(files) ? files[0] : files;
     if (!file) return;
     setImportError(null);
     setImportResult(null);
@@ -224,7 +247,6 @@ export function TeamRosterPage() {
       setImportError(err instanceof ApiError ? err.message : "匯入失敗");
     } finally {
       setImportBusy(false);
-      e.target.value = "";
     }
   }
 
@@ -255,15 +277,21 @@ export function TeamRosterPage() {
         action={
           isAdmin ? (
             team?.captain_user_id ? (
-              <span className="text-sm text-muted-foreground">此球隊已有隊長帳號。</span>
+              <Text type="supporting">此球隊已有隊長帳號。</Text>
             ) : (
               <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" onClick={handleGenerateCaptainInvite}>
-                  產生隊長邀請連結
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setShowCaptainForm(true)}>
-                  直接建立隊長帳號
-                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  label="產生隊長邀請連結"
+                  onClick={handleGenerateCaptainInvite}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  label="直接建立隊長帳號"
+                  onClick={() => setShowCaptainForm(true)}
+                />
               </div>
             )
           ) : undefined
@@ -272,30 +300,29 @@ export function TeamRosterPage() {
       {isAdmin && <FormError message={inviteError} />}
 
       <Card className="mb-6">
-        <CardHeader>
-          <CardTitle>球員名單</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
+        <div className="grid gap-4">
+          <Heading level={2}>球員名單</Heading>
+          <Table hasHover>
             <TableHeader>
-              <TableRow>
-                <TableHead>背號</TableHead>
-                <TableHead>姓名</TableHead>
-                <TableHead>職稱</TableHead>
-                <TableHead>守位</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>電話</TableHead>
-                {isAdmin && <TableHead>帳號</TableHead>}
+              <TableRow isHeaderRow>
+                <TableHeaderCell>背號</TableHeaderCell>
+                <TableHeaderCell>姓名</TableHeaderCell>
+                <TableHeaderCell>職稱</TableHeaderCell>
+                <TableHeaderCell>守位</TableHeaderCell>
+                <TableHeaderCell>Email</TableHeaderCell>
+                <TableHeaderCell>電話</TableHeaderCell>
+                {isAdmin && <TableHeaderCell>帳號</TableHeaderCell>}
+                {isAdmin && <TableHeaderCell>操作</TableHeaderCell>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {playersQuery.data?.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell>
-                    <span className="jersey-badge">{p.number}</span>
+                    <Badge label={String(p.number)} variant="neutral" />
                   </TableCell>
                   <TableCell>
-                    <Link to={`/players/${p.id}`} className="font-medium hover:underline">
+                    <Link as={RouterLink} href={`/players/${p.id}`} weight="medium">
                       {p.name}
                     </Link>
                   </TableCell>
@@ -306,133 +333,167 @@ export function TeamRosterPage() {
                   {isAdmin && (
                     <TableCell>
                       {p.user_id ? (
-                        <span className="text-sm text-muted-foreground">已建立</span>
+                        <Text type="supporting">已建立</Text>
                       ) : (
                         <div className="flex items-center gap-2">
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
+                            label="產生邀請連結"
                             onClick={() => handleGeneratePlayerInvite(p.id)}
-                          >
-                            產生邀請連結
-                          </Button>
+                          />
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
+                            label="直接建立帳號"
                             onClick={() => {
                               setAccountFormPlayerId(p.id);
                               setAccountError(null);
                             }}
-                          >
-                            直接建立帳號
-                          </Button>
+                          />
                         </div>
                       )}
+                    </TableCell>
+                  )}
+                  {isAdmin && (
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        label="轉隊"
+                        onClick={() => setTransferPlayer(p)}
+                      />
                     </TableCell>
                   )}
                 </TableRow>
               ))}
               {playersQuery.data?.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={isAdmin ? 7 : 6} className="text-center text-muted-foreground">
-                    尚無球員。
+                  <TableCell colSpan={isAdmin ? 8 : 6} className="text-center">
+                    <Text type="supporting">尚無球員。</Text>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-        </CardContent>
+        </div>
       </Card>
 
       {isAdmin && (
         <>
           <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>手動新增球員</CardTitle>
-            </CardHeader>
-            <CardContent>
+            <div className="grid gap-4">
+              <Heading level={2}>手動新增球員</Heading>
               <form onSubmit={handleAddPlayer} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <FormField label="姓名" htmlFor="p-name" required>
-                  <Input id="p-name" value={pName} onChange={(e) => setPName(e.target.value)} required />
-                </FormField>
-                <FormField label="背號" htmlFor="p-number" required>
-                  <Input
-                    id="p-number"
-                    type="number"
-                    value={pNumber}
-                    onChange={(e) => setPNumber(e.target.value)}
-                    required
-                  />
-                </FormField>
-                <FormField label="守位" htmlFor="p-positions">
-                  <Input id="p-positions" value={pPositions} onChange={(e) => setPPositions(e.target.value)} />
-                </FormField>
-                <FormField label="職稱" htmlFor="p-title">
-                  <Select value={pTitle} onValueChange={setPTitle}>
-                    <SelectTrigger id="p-title" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(TITLE_LABELS).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </FormField>
-                <FormField label="Email" htmlFor="p-email">
-                  <Input id="p-email" type="email" value={pEmail} onChange={(e) => setPEmail(e.target.value)} />
-                </FormField>
-                <FormField label="電話" htmlFor="p-phone">
-                  <Input id="p-phone" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
-                </FormField>
+                <TextInput
+                  id="p-name"
+                  label="姓名"
+                  isRequired
+                  value={pName}
+                  onChange={(value) => setPName(value)}
+                  width="100%"
+                />
+                <NumberInput
+                  id="p-number"
+                  label="背號"
+                  isRequired
+                  isIntegerOnly
+                  min={0}
+                  max={99}
+                  value={pNumber}
+                  onChange={(value) => setPNumber(value)}
+                  onEntryErrorChange={(entryError) => setPNumberEntryError(entryError !== null)}
+                  width="100%"
+                />
+                <TextInput
+                  id="p-positions"
+                  label="守位"
+                  value={pPositions}
+                  onChange={(value) => setPPositions(value)}
+                  width="100%"
+                />
+                <Selector
+                  id="p-title"
+                  label="職稱"
+                  value={pTitle}
+                  onChange={(value) => setPTitle(value)}
+                  options={TITLE_OPTIONS}
+                  width="100%"
+                />
+                <TextInput
+                  id="p-email"
+                  label="Email"
+                  type="email"
+                  value={pEmail}
+                  onChange={(value) => setPEmail(value)}
+                  width="100%"
+                />
+                <TextInput
+                  id="p-phone"
+                  label="電話"
+                  type="tel"
+                  value={pPhone}
+                  onChange={(value) => setPPhone(value)}
+                  width="100%"
+                />
                 <div className="col-span-2 sm:col-span-4">
-                  <Button type="submit" disabled={addSubmitting}>
-                    {addSubmitting ? "新增中…" : "新增球員"}
-                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    label={addSubmitting ? "新增中…" : "新增球員"}
+                    isLoading={addSubmitting}
+                  />
                 </div>
               </form>
               <FormError message={addError} />
-            </CardContent>
+            </div>
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Excel 匯入球員名單</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="mb-3 flex flex-wrap items-center gap-3">
-                <Button type="button" variant="outline" onClick={() => downloadRosterTemplate(teamId)}>
-                  下載範本
-                </Button>
-                <Select value={importMode} onValueChange={(v) => setImportMode(v as "append" | "replace")}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="append">附加（保留原名單）</SelectItem>
-                    <SelectItem value="replace">取代（原名單設為離隊）</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Input
-                  type="file"
-                  accept=".xlsx"
-                  onChange={handleImportFile}
-                  disabled={importBusy}
-                  className="max-w-xs"
+            <div className="grid gap-4">
+              <Heading level={2}>Excel 匯入球員名單</Heading>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  label="下載範本"
+                  onClick={() => downloadRosterTemplate(teamId)}
                 />
+                <div className="w-52">
+                  <Selector
+                    label="匯入模式"
+                    isLabelHidden
+                    value={importMode}
+                    onChange={(v) => setImportMode(v as "append" | "replace")}
+                    options={IMPORT_MODE_OPTIONS}
+                    width="100%"
+                  />
+                </div>
+                <div className="w-72">
+                  <FileInput
+                    label="匯入名單 Excel"
+                    isLabelHidden
+                    accept=".xlsx"
+                    placeholder="選擇 .xlsx 檔案"
+                    value={null}
+                    onChange={(files) => void handleImportFile(files)}
+                    isDisabled={importBusy}
+                    isLoading={importBusy}
+                    width="100%"
+                  />
+                </div>
               </div>
               <FormError message={importError} />
               {importResult && importResult.errors.length > 0 && (
                 <Table>
                   <TableHeader>
-                    <TableRow>
-                      <TableHead>列</TableHead>
-                      <TableHead>欄位</TableHead>
-                      <TableHead>錯誤</TableHead>
+                    <TableRow isHeaderRow>
+                      <TableHeaderCell>列</TableHeaderCell>
+                      <TableHeaderCell>欄位</TableHeaderCell>
+                      <TableHeaderCell>錯誤</TableHeaderCell>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -449,86 +510,98 @@ export function TeamRosterPage() {
               {importResult && importResult.committed && (
                 <FormSuccess message={`匯入成功，共 ${importResult.valid_rows} 筆。`} />
               )}
-            </CardContent>
+            </div>
           </Card>
         </>
       )}
 
-      <Dialog open={showCaptainForm} onOpenChange={setShowCaptainForm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>建立隊長帳號</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreateCaptain} className="grid gap-4">
-            <FormField label="隊長 Email" htmlFor="captain-email" required>
-              <Input
-                id="captain-email"
-                type="email"
-                value={captainEmail}
-                onChange={(e) => setCaptainEmail(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label="姓名" htmlFor="captain-name" required>
-              <Input
-                id="captain-name"
-                value={captainName}
-                onChange={(e) => setCaptainName(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label="初始密碼" htmlFor="captain-password" required>
-              <Input
-                id="captain-password"
-                type="password"
-                value={captainPassword}
-                onChange={(e) => setCaptainPassword(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormError message={captainError} />
-            <Button type="submit" disabled={captainSubmitting}>
-              {captainSubmitting ? "建立中…" : "建立"}
-            </Button>
-          </form>
-        </DialogContent>
+      <Dialog
+        isOpen={showCaptainForm}
+        onOpenChange={setShowCaptainForm}
+        width={440}
+        padding={4}
+        purpose="form"
+      >
+        <form onSubmit={handleCreateCaptain} className="grid gap-4">
+          <DialogHeader title="建立隊長帳號" onOpenChange={setShowCaptainForm} />
+          <TextInput
+            id="captain-email"
+            label="隊長 Email"
+            type="email"
+            isRequired
+            value={captainEmail}
+            onChange={(value) => setCaptainEmail(value)}
+            width="100%"
+          />
+          <TextInput
+            id="captain-name"
+            label="姓名"
+            isRequired
+            value={captainName}
+            onChange={(value) => setCaptainName(value)}
+            width="100%"
+          />
+          <TextInput
+            id="captain-password"
+            label="初始密碼"
+            type="password"
+            isRequired
+            value={captainPassword}
+            onChange={(value) => setCaptainPassword(value)}
+            width="100%"
+          />
+          <FormError message={captainError} />
+          <Button
+            type="submit"
+            variant="primary"
+            label={captainSubmitting ? "建立中…" : "建立"}
+            isLoading={captainSubmitting}
+          />
+        </form>
       </Dialog>
 
       <Dialog
-        open={accountFormPlayerId !== null}
+        isOpen={accountFormPlayerId !== null}
         onOpenChange={(open) => {
           if (!open) setAccountFormPlayerId(null);
         }}
+        width={440}
+        padding={4}
+        purpose="form"
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>為球員建立登入帳號</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreatePlayerAccount} className="grid gap-4">
-            <FormField label="Email" htmlFor="account-email" required>
-              <Input
-                id="account-email"
-                type="email"
-                value={accountEmail}
-                onChange={(e) => setAccountEmail(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormField label="初始密碼" htmlFor="account-password" required>
-              <Input
-                id="account-password"
-                type="password"
-                value={accountPassword}
-                onChange={(e) => setAccountPassword(e.target.value)}
-                required
-              />
-            </FormField>
-            <FormError message={accountError} />
-            <Button type="submit" disabled={accountSubmitting}>
-              {accountSubmitting ? "建立中…" : "建立"}
-            </Button>
-          </form>
-        </DialogContent>
+        <form onSubmit={handleCreatePlayerAccount} className="grid gap-4">
+          <DialogHeader
+            title="為球員建立登入帳號"
+            onOpenChange={(open) => {
+              if (!open) setAccountFormPlayerId(null);
+            }}
+          />
+          <TextInput
+            id="account-email"
+            label="Email"
+            type="email"
+            isRequired
+            value={accountEmail}
+            onChange={(value) => setAccountEmail(value)}
+            width="100%"
+          />
+          <TextInput
+            id="account-password"
+            label="初始密碼"
+            type="password"
+            isRequired
+            value={accountPassword}
+            onChange={(value) => setAccountPassword(value)}
+            width="100%"
+          />
+          <FormError message={accountError} />
+          <Button
+            type="submit"
+            variant="primary"
+            label={accountSubmitting ? "建立中…" : "建立"}
+            isLoading={accountSubmitting}
+          />
+        </form>
       </Dialog>
 
       <ConfirmDialog
@@ -543,6 +616,8 @@ export function TeamRosterPage() {
         busy={importBusy}
         destructive
       />
+
+      <TransferPlayerDialog player={transferPlayer} onClose={() => setTransferPlayer(null)} />
 
       <InvitationLinkDialog
         invitation={generatedInvitation}

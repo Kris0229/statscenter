@@ -2,14 +2,17 @@
 // Caches the app shell + recently-viewed GET responses so cached view pages
 // stay readable offline. Mutations (non-GET) always hit the network — never
 // served from cache, never queued — offline write attempts fail naturally.
-const CACHE_VERSION = "sc-v1";
+const CACHE_VERSION = "sc-v2";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_URLS)).then(() => self.skipWaiting()),
+    // No skipWaiting() here: an update must wait for the user's 「立即更新」
+    // (SKIP_WAITING message below), or the page would reload mid-entry.
+    // A first install has no controller to wait for and activates at once.
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_URLS)),
   );
 });
 
@@ -32,6 +35,9 @@ self.addEventListener("activate", (event) => {
 // waiting worker (see registerServiceWorker's "有新版本" prompt).
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+  // Sent on login / logout / league switch: cached API reads belong to the
+  // previous account or league and must not be served offline (SPEC §4.4).
+  if (event.data === "CLEAR_API_CACHE") event.waitUntil(caches.delete(RUNTIME_CACHE));
 });
 
 self.addEventListener("fetch", (event) => {

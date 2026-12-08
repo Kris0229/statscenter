@@ -1,14 +1,14 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { FormError } from "@/components/FormStatus";
-import { FormField } from "@/components/FormField";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -23,6 +23,11 @@ export function LoginPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    // Astryx TextInput sets aria-required, not native `required`; check here.
+    if (!email.trim() || !password) {
+      setError("請輸入 Email 和密碼");
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
@@ -45,39 +50,41 @@ export function LoginPage() {
         backgroundPosition: "center",
       }}
     >
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">登入</h1>
-          <CardDescription>棒壘聯盟成績管理系統</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            <FormField label="Email" htmlFor="login-email" required>
-              <Input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete="username"
-              />
-            </FormField>
-            <FormField label="密碼" htmlFor="login-password" required>
-              <Input
-                id="login-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </FormField>
-            <FormError message={error} />
-            <Button type="submit" disabled={submitting} className="w-full">
-              {submitting ? "登入中…" : "登入"}
-            </Button>
-          </form>
-        </CardContent>
+      <Card width="100%" maxWidth={384} elevation="low">
+        <div className="mb-4 grid gap-1">
+          <Heading level={1}>登入</Heading>
+          <Text as="p" type="supporting">
+            棒壘聯盟成績管理系統
+          </Text>
+        </div>
+        <form onSubmit={handleSubmit} className="grid gap-4">
+          <TextInput
+            id="login-email"
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(value) => setEmail(value)}
+            isRequired
+            autoComplete="username"
+          />
+          <TextInput
+            id="login-password"
+            label="密碼"
+            type="password"
+            value={password}
+            onChange={(value) => setPassword(value)}
+            isRequired
+            autoComplete="current-password"
+          />
+          <FormError message={error} />
+          <Button
+            type="submit"
+            variant="primary"
+            label={submitting ? "登入中…" : "登入"}
+            isLoading={submitting}
+            width="100%"
+          />
+        </form>
       </Card>
     </div>
   );

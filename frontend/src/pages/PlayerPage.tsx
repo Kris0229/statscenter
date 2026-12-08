@@ -1,21 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-
-import { fetchPlayerDetail, fetchPlayerStats, fetchTeam } from "@/api/client";
-import { PageHeader } from "@/components/PageHeader";
-import { EmptyState } from "@/components/EmptyState";
-import { LoadingBlock } from "@/components/Loading";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Card } from "@astryxdesign/core/Card";
+import { Link } from "@astryxdesign/core/Link";
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
+  TableHeaderCell,
   TableRow,
-} from "@/components/ui/table";
+} from "@astryxdesign/core/Table";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useParams } from "react-router-dom";
+
+import { fetchPlayerDetail, fetchPlayerStats, fetchTeam } from "@/api/client";
+import { EmptyState } from "@/components/EmptyState";
+import { LoadingBlock } from "@/components/Loading";
+import { PageHeader } from "@/components/PageHeader";
+import { RouterLink } from "@/components/RouterLink";
 
 const TITLE_LABELS: Record<string, string> = {
   manager: "領隊",
@@ -43,6 +47,7 @@ export function PlayerPage() {
   const { playerId: playerIdParam } = useParams();
   const playerId = Number(playerIdParam);
   const [seasonId, setSeasonId] = useState<number | undefined>(undefined);
+  const [activeTab, setActiveTab] = useState<"season" | "gamelog">("season");
 
   const playerQuery = useQuery({
     queryKey: ["player", playerId],
@@ -70,48 +75,66 @@ export function PlayerPage() {
     <div className="max-w-4xl">
       <PageHeader
         title={player.name}
-        description={teamQuery.data ? `${teamQuery.data.name} · ${TITLE_LABELS[player.title] ?? player.title}` : undefined}
-        action={<span className="jersey-badge">{player.number}</span>}
+        description={
+          teamQuery.data ? `${teamQuery.data.name} · ${TITLE_LABELS[player.title] ?? player.title}` : undefined
+        }
+        action={<Badge label={`#${player.number}`} variant="neutral" />}
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         {hasBatting && (
-          <div className="stage-panel p-5">
-            <p className="mb-3 text-xs tracking-wide text-stage-text/70">生涯打擊三圍</p>
+          <Card variant="muted" padding={5}>
+            <Text as="p" type="supporting" size="sm" className="mb-3">
+              生涯打擊三圍
+            </Text>
             <div className="grid grid-cols-3 gap-3 text-center">
               <div>
-                <div className="stage-figure text-3xl">{fmtRate(career!.batting.avg, 3)}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">打擊率</div>
+                <div className="stat-figure text-2xl">{fmtRate(career!.batting.avg, 3)}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  打擊率
+                </Text>
               </div>
               <div>
-                <div className="stage-figure text-3xl">{fmtRate(career!.batting.obp, 3)}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">上壘率</div>
+                <div className="stat-figure text-2xl">{fmtRate(career!.batting.obp, 3)}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  上壘率
+                </Text>
               </div>
               <div>
-                <div className="stage-figure text-3xl">{fmtRate(career!.batting.slg, 3)}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">長打率</div>
+                <div className="stat-figure text-2xl">{fmtRate(career!.batting.slg, 3)}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  長打率
+                </Text>
               </div>
             </div>
-          </div>
+          </Card>
         )}
         {hasPitching && (
-          <div className="stage-panel p-5">
-            <p className="mb-3 text-xs tracking-wide text-stage-text/70">生涯投手成績</p>
+          <Card variant="muted" padding={5}>
+            <Text as="p" type="supporting" size="sm" className="mb-3">
+              生涯投手成績
+            </Text>
             <div className="grid grid-cols-3 gap-3 text-center">
               <div>
-                <div className="stage-figure text-3xl">{fmtRate(career!.pitching.era, 2)}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">防禦率</div>
+                <div className="stat-figure text-2xl">{fmtRate(career!.pitching.era, 2)}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  防禦率
+                </Text>
               </div>
               <div>
-                <div className="stage-figure text-3xl">{fmtRate(career!.pitching.whip, 2)}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">WHIP</div>
+                <div className="stat-figure text-2xl">{fmtRate(career!.pitching.whip, 2)}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  WHIP
+                </Text>
               </div>
               <div>
-                <div className="stage-figure text-3xl">{num(career!.pitching, "so")}</div>
-                <div className="mt-1 text-[11px] text-stage-text/70">奪三振</div>
+                <div className="stat-figure text-2xl">{num(career!.pitching, "so")}</div>
+                <Text as="div" type="supporting" size="sm" className="mt-1">
+                  奪三振
+                </Text>
               </div>
             </div>
-          </div>
+          </Card>
         )}
         {!hasBatting && !hasPitching && !statsQuery.isLoading && (
           <div className="sm:col-span-2">
@@ -120,47 +143,50 @@ export function PlayerPage() {
         )}
       </div>
 
-      <Tabs defaultValue="season">
-        <TabsList>
-          <TabsTrigger value="season">賽季成績</TabsTrigger>
-          <TabsTrigger value="gamelog">逐場記錄</TabsTrigger>
-        </TabsList>
+      <div className="grid gap-4">
+        <TabList
+          role="tablist"
+          hasDivider
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as "season" | "gamelog")}
+        >
+          <Tab value="season" label="賽季成績" panelId="player-panel-season" />
+          <Tab value="gamelog" label="逐場記錄" panelId="player-panel-gamelog" />
+        </TabList>
 
-        <TabsContent value="season">
-          <Card>
-            <CardHeader>
-              <CardTitle>各賽季成績</CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
+        {activeTab === "season" ? (
+          <div id="player-panel-season" role="tabpanel">
+            <Card padding={0}>
+              <div className="border-b border-border px-4 py-3">
+                <Heading level={2}>各賽季成績</Heading>
+              </div>
               {statsQuery.isLoading ? (
-                <LoadingBlock rows={3} />
+                <div className="p-4">
+                  <LoadingBlock rows={3} />
+                </div>
               ) : !statsQuery.data?.per_season.length ? (
-                <EmptyState message="尚無賽季成績。" />
+                <div className="p-6">
+                  <EmptyState message="尚無賽季成績。" />
+                </div>
               ) : (
-                <Table>
+                <Table hasHover>
                   <TableHeader>
-                    <TableRow className="table-header-row">
-                      <TableHead>賽季</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">打數</TableHead>
-                      <TableHead className="text-center">安打</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">全壘打</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">打點</TableHead>
-                      <TableHead className="text-center">打擊率</TableHead>
-                      <TableHead className="text-center">防禦率</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">奪三振</TableHead>
+                    <TableRow isHeaderRow>
+                      <TableHeaderCell>賽季</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">打數</TableHeaderCell>
+                      <TableHeaderCell className="text-center">安打</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">全壘打</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">打點</TableHeaderCell>
+                      <TableHeaderCell className="text-center">打擊率</TableHeaderCell>
+                      <TableHeaderCell className="text-center">防禦率</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">奪三振</TableHeaderCell>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {statsQuery.data.per_season.map((row) => (
                       <TableRow key={row.season_id}>
                         <TableCell>
-                          <button
-                            type="button"
-                            className="hover:underline"
-                            onClick={() => setSeasonId(row.season_id)}
-                          >
-                            {row.season_name}
-                          </button>
+                          <Link onClick={() => setSeasonId(row.season_id)}>{row.season_name}</Link>
                         </TableCell>
                         <TableCell className="stat-figure hidden text-center md:table-cell">
                           {num(row.batting, "ab")}
@@ -186,34 +212,36 @@ export function PlayerPage() {
                   </TableBody>
                 </Table>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="gamelog">
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                逐場記錄{seasonId ? "（已篩選賽季，點選上方賽季名稱可切換）" : ""}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
+            </Card>
+          </div>
+        ) : (
+          <div id="player-panel-gamelog" role="tabpanel">
+            <Card padding={0}>
+              <div className="border-b border-border px-4 py-3">
+                <Heading level={2}>
+                  逐場記錄{seasonId ? "（已篩選賽季，點選上方賽季名稱可切換）" : ""}
+                </Heading>
+              </div>
               {statsQuery.isLoading ? (
-                <LoadingBlock rows={4} />
+                <div className="p-4">
+                  <LoadingBlock rows={4} />
+                </div>
               ) : !statsQuery.data?.gamelog.length ? (
-                <EmptyState message="尚無比賽記錄。" />
+                <div className="p-6">
+                  <EmptyState message="尚無比賽記錄。" />
+                </div>
               ) : (
-                <Table>
+                <Table hasHover>
                   <TableHeader>
-                    <TableRow className="table-header-row">
-                      <TableHead>日期</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">打數</TableHead>
-                      <TableHead className="text-center">安打</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">全壘打</TableHead>
-                      <TableHead className="text-center">打點</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">保送</TableHead>
-                      <TableHead className="hidden text-center md:table-cell">三振</TableHead>
-                      <TableHead />
+                    <TableRow isHeaderRow>
+                      <TableHeaderCell>日期</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">打數</TableHeaderCell>
+                      <TableHeaderCell className="text-center">安打</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">全壘打</TableHeaderCell>
+                      <TableHeaderCell className="text-center">打點</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">保送</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">三振</TableHeaderCell>
+                      <TableHeaderCell />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -235,10 +263,7 @@ export function PlayerPage() {
                           {num(g.batting, "so")}
                         </TableCell>
                         <TableCell>
-                          <Link
-                            to={`/games/${g.game_id}/boxscore`}
-                            className="text-sm text-amber-text hover:underline"
-                          >
+                          <Link as={RouterLink} href={`/games/${g.game_id}/boxscore`} size="sm">
                             Boxscore
                           </Link>
                         </TableCell>
@@ -247,10 +272,10 @@ export function PlayerPage() {
                   </TableBody>
                 </Table>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+            </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,9 @@
+import { Button } from "@astryxdesign/core/Button";
+import type { KeyboardEvent } from "react";
+
 import type { Player, Position } from "../../api/types";
 import { useGridNav } from "./gridNavigation";
-import { CELL_STATE_CLASS, cellState, hitsInconsistent } from "./validation";
+import { CELL_STATE_CLASS, cellState, ghostLabel, hitsInconsistent, rowIdentityKey } from "./validation";
 import type { CellState } from "./validation";
 
 /** Local editing shape for one batting row. `lineup_id` is null until the
@@ -33,6 +36,7 @@ export interface BattingRowLine {
 export interface BattingRow {
   line: BattingRowLine;
   numberText: string;
+  ghostNo: number | null;
 }
 
 export function blankBattingLine(batOrder: number | null = null): BattingRowLine {
@@ -44,7 +48,7 @@ export function blankBattingLine(batOrder: number | null = null): BattingRowLine
 }
 
 export function blankBattingRow(batOrder: number | null = null): BattingRow {
-  return { line: blankBattingLine(batOrder), numberText: "" };
+  return { line: blankBattingLine(batOrder), numberText: "", ghostNo: null };
 }
 
 interface ColDef {
@@ -85,15 +89,37 @@ interface BattingGridProps {
   onChange: (index: number, field: keyof BattingRowLine, value: number | string | boolean | null) => void;
   onNumberChange: (index: number, value: string) => void;
   onNumberBlur: (index: number) => void;
+  onToggleGhost: (index: number) => void;
   onAddRow: () => void;
 }
 
 const ERROR_STAT_KEYS: (keyof BattingRowLine)[] = ["h", "b2", "b3", "hr"];
 
 export function BattingGrid({
-  players, positions, rows, savedRows, readOnly, onChange, onNumberChange, onNumberBlur, onAddRow,
+  players,
+  positions,
+  rows,
+  savedRows,
+  readOnly,
+  onChange,
+  onNumberChange,
+  onNumberBlur,
+  onToggleGhost,
+  onAddRow,
 }: BattingGridProps) {
   const { registerCell, handleKeyDown } = useGridNav();
+
+  function handleNumberKeyDown(rowIndex: number) {
+    const navHandler = handleKeyDown(rowIndex, 1);
+    return (e: KeyboardEvent<HTMLInputElement>) => {
+      if (!readOnly && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "g" || e.key === "G")) {
+        e.preventDefault();
+        onToggleGhost(rowIndex);
+        return;
+      }
+      navHandler(e);
+    };
+  }
 
   return (
     <div>
@@ -119,7 +145,12 @@ export function BattingGrid({
         <tbody>
           {rows.map((row, rowIndex) => {
             const { line } = row;
-            const player = players.find((p) => p.number === Number(row.numberText));
+            const isGhost = row.ghostNo !== null;
+            const player =
+              !isGhost && row.numberText.trim() !== ""
+                ? players.find((p) => p.number === Number(row.numberText))
+                : undefined;
+            const displayName = isGhost ? ghostLabel(row.ghostNo as number) : (player?.name ?? "");
             const hasError = hitsInconsistent(line);
             const savedRow = savedRows[rowIndex];
             const hasSnapshot = savedRow !== undefined;
@@ -128,7 +159,12 @@ export function BattingGrid({
               line.bat_order, savedRow?.line.bat_order, hasSnapshot, null, false, readOnly,
             );
             const numberState = cellState(
-              row.numberText, savedRow?.numberText, hasSnapshot, "", false, readOnly,
+              rowIdentityKey(row),
+              savedRow ? rowIdentityKey(savedRow) : undefined,
+              hasSnapshot,
+              "",
+              false,
+              readOnly,
             );
             const positionState = cellState(
               line.position_id, savedRow?.line.position_id, hasSnapshot, null, false, readOnly,
@@ -143,11 +179,12 @@ export function BattingGrid({
 
             return (
               <tr key={rowIndex} className={hasError ? "row-error" : undefined}>
-                <td className="name-cell">{player?.name ?? ""}</td>
+                <td className="name-cell">{displayName}</td>
                 <td>
                   <input
                     ref={registerCell(rowIndex, 0)}
                     type="number"
+                    aria-label="打序"
                     className={cellClass(batOrderState)}
                     value={line.bat_order ?? ""}
                     disabled={readOnly}
@@ -158,19 +195,38 @@ export function BattingGrid({
                   />
                 </td>
                 <td>
-                  <input
-                    ref={registerCell(rowIndex, 1)}
-                    type="number"
-                    className={cellClass(numberState)}
-                    value={row.numberText}
-                    disabled={readOnly}
-                    onChange={(e) => onNumberChange(rowIndex, e.target.value)}
-                    onBlur={() => onNumberBlur(rowIndex)}
-                    onKeyDown={handleKeyDown(rowIndex, 1)}
-                  />
+                  <div className="number-cell-wrap">
+                    <input
+                      ref={registerCell(rowIndex, 1)}
+                      type={isGhost ? "text" : "number"}
+                      aria-label="背號"
+                      className={isGhost ? `${cellClass(numberState)} is-ghost` : cellClass(numberState)}
+                      value={isGhost ? ghostLabel(row.ghostNo as number) : row.numberText}
+                      readOnly={isGhost}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        if (!isGhost) onNumberChange(rowIndex, e.target.value);
+                      }}
+                      onBlur={() => onNumberBlur(rowIndex)}
+                      onKeyDown={handleNumberKeyDown(rowIndex)}
+                    />
+                    <button
+                      type="button"
+                      className={isGhost ? "ghost-toggle-btn is-active" : "ghost-toggle-btn"}
+                      onClick={() => onToggleGhost(rowIndex)}
+                      disabled={readOnly}
+                      tabIndex={-1}
+                      aria-label={isGhost ? "還原為正式球員" : "切換為 Ghost"}
+                      aria-pressed={isGhost}
+                      title={isGhost ? "還原為正式球員 (g)" : "切換為 Ghost (g)"}
+                    >
+                      G
+                    </button>
+                  </div>
                 </td>
                 <td>
                   <select
+                    aria-label="守位"
                     className={CELL_STATE_CLASS[positionState]}
                     value={line.position_id ?? ""}
                     disabled={readOnly}
@@ -191,6 +247,7 @@ export function BattingGrid({
                     <input
                       ref={registerCell(rowIndex, i + 2)}
                       type="number"
+                      aria-label={col.label}
                       className={cellClass(statStates[i])}
                       value={cellValue(line, col.key)}
                       disabled={readOnly}
@@ -207,9 +264,7 @@ export function BattingGrid({
           })}
         </tbody>
       </table>
-      <button type="button" onClick={onAddRow} className="text-sm text-primary hover:underline" disabled={readOnly}>
-        + 新增打者
-      </button>
+      <Button label="+ 新增打者" variant="ghost" size="sm" onClick={onAddRow} isDisabled={readOnly} />
     </div>
   );
 }
@@ -249,17 +304,18 @@ export function ScoreEntryLegend() {
   return (
     <div className="score-entry-legend">
       <span>
-        <span className="legend-swatch" style={{ background: "var(--amber)" }} /> 未儲存
+        <span className="legend-swatch" style={{ background: "var(--color-warning)" }} /> 未儲存
       </span>
       <span>
-        <span className="legend-swatch" style={{ background: "var(--mint)" }} /> 已儲存
+        <span className="legend-swatch" style={{ background: "var(--color-success)" }} /> 已儲存
       </span>
       <span>
-        <span className="legend-swatch" style={{ background: "var(--red)" }} /> 錯誤
+        <span className="legend-swatch" style={{ background: "var(--color-error)" }} /> 錯誤
       </span>
       <span>
-        <span className="legend-swatch" style={{ background: "var(--card-2)" }} /> 唯讀
+        <span className="legend-swatch" style={{ background: "var(--color-background-muted)" }} /> 唯讀
       </span>
+      <span>背號欄按 G 切換 Ghost</span>
     </div>
   );
 }

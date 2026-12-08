@@ -27,12 +27,17 @@ class InvitationPreview(BaseModel):
 
 
 class InvitationAcceptRequest(BaseModel):
+    """New email: creates the account with this password. Existing email:
+    `password` must be that account's password (SPEC §3.5) and
+    `display_name` is ignored."""
+
     email: str
     password: str
     display_name: str | None = None
 
 
 class InvitationAcceptResponse(BaseModel):
+    """Refresh token goes in the `sc_refresh` cookie, not the body (SPEC §4.3)."""
+
     access_token: str
-    refresh_token: str
     token_type: str = "bearer"

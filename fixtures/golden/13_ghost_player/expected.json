@@ -1,0 +1,425 @@
+{
+  "four_checks": {
+    "ok": true,
+    "checks": [
+      {
+        "name": "batting_h_vs_opponent_pitching_h",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_r_vs_opponent_pitching_r_and_innings",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_so_vs_opponent_pitching_so",
+        "ok": true,
+        "detail": "ok"
+      },
+      {
+        "name": "batting_bbhp_vs_opponent_pitching_bbhp",
+        "ok": true,
+        "detail": "ok"
+      }
+    ]
+  },
+  "standings": {
+    "grouped": false,
+    "groups": [
+      {
+        "division": null,
+        "teams": [
+          {
+            "rank": 1,
+            "team_id": 1,
+            "team_name": "Golden13主隊",
+            "division": null,
+            "wins": 1,
+            "losses": 0,
+            "ties": 0,
+            "win_pct": 1.0,
+            "games_back": null,
+            "runs_for": 4,
+            "runs_against": 2
+          },
+          {
+            "rank": 2,
+            "team_id": 2,
+            "team_name": "Golden13客隊",
+            "division": null,
+            "wins": 0,
+            "losses": 1,
+            "ties": 0,
+            "win_pct": 0.0,
+            "games_back": 1.0,
+            "runs_for": 2,
+            "runs_against": 4
+          }
+        ]
+      }
+    ]
+  },
+  "boxscore": {
+    "game": {
+      "id": 1,
+      "date": "2026-05-01",
+      "venue": null,
+      "code": "G13",
+      "status": "final",
+      "data_version": 9,
+      "mvp_roster_id": null
+    },
+    "line_score": {
+      "home": [
+        1,
+        2,
+        0,
+        1,
+        0,
+        0,
+        null
+      ],
+      "away": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      "home_totals": {
+        "r": 4,
+        "h": 4,
+        "e": 0
+      },
+      "away_totals": {
+        "r": 2,
+        "h": 3,
+        "e": 0
+      }
+    },
+    "home": {
+      "team": {
+        "id": 1,
+        "name": "Golden13主隊",
+        "logo_url": null
+      },
+      "batting": [
+        {
+          "order": 1,
+          "sub": 0,
+          "player_id": 1,
+          "name": "主1",
+          "is_ghost": false,
+          "pos": "C",
+          "ab": 3,
+          "r": 1,
+          "h": 1,
+          "rbi": 1,
+          "bb": 0,
+          "so": 0,
+          "avg": ".333"
+        },
+        {
+          "order": 2,
+          "sub": 0,
+          "player_id": null,
+          "name": "Ghost #1",
+          "is_ghost": true,
+          "pos": "1B",
+          "ab": 3,
+          "r": 2,
+          "h": 2,
+          "rbi": 2,
+          "bb": 0,
+          "so": 1,
+          "avg": null
+        },
+        {
+          "order": 3,
+          "sub": 0,
+          "player_id": null,
+          "name": "Ghost #2",
+          "is_ghost": true,
+          "pos": "2B",
+          "ab": 3,
+          "r": 1,
+          "h": 1,
+          "rbi": 1,
+          "bb": 0,
+          "so": 1,
+          "avg": null
+        }
+      ],
+      "batting_notes": {
+        "2B": [],
+        "3B": [],
+        "HR": [
+          "Ghost #1"
+        ],
+        "SB": [],
+        "LOB": null
+      },
+      "pitching": [
+        {
+          "player_id": 2,
+          "name": "主投",
+          "is_ghost": false,
+          "ip": "5.0",
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "bb": 0,
+          "so": 1,
+          "hr": 0,
+          "era": "1.40",
+          "decision": "W"
+        },
+        {
+          "player_id": null,
+          "name": "Ghost #1",
+          "is_ghost": true,
+          "ip": "2.0",
+          "h": 2,
+          "r": 1,
+          "er": 1,
+          "bb": 0,
+          "so": 1,
+          "hr": 0,
+          "era": "3.50",
+          "decision": null
+        }
+      ]
+    },
+    "away": {
+      "team": {
+        "id": 2,
+        "name": "Golden13客隊",
+        "logo_url": null
+      },
+      "batting": [
+        {
+          "order": 1,
+          "sub": 0,
+          "player_id": 3,
+          "name": "客1",
+          "is_ghost": false,
+          "pos": "SS",
+          "ab": 4,
+          "r": 1,
+          "h": 2,
+          "rbi": 1,
+          "bb": 0,
+          "so": 1,
+          "avg": ".500"
+        },
+        {
+          "order": 2,
+          "sub": 0,
+          "player_id": 4,
+          "name": "客2",
+          "is_ghost": false,
+          "pos": "P",
+          "ab": 3,
+          "r": 1,
+          "h": 1,
+          "rbi": 1,
+          "bb": 0,
+          "so": 1,
+          "avg": ".333"
+        }
+      ],
+      "batting_notes": {
+        "2B": [],
+        "3B": [],
+        "HR": [],
+        "SB": [],
+        "LOB": null
+      },
+      "pitching": [
+        {
+          "player_id": 4,
+          "name": "客2",
+          "is_ghost": false,
+          "ip": "6.0",
+          "h": 4,
+          "r": 4,
+          "er": 4,
+          "bb": 0,
+          "so": 2,
+          "hr": 1,
+          "era": "4.67",
+          "decision": "L"
+        }
+      ]
+    }
+  },
+  "leaderboard_batting": [
+    {
+      "rank": 1,
+      "player_id": 1,
+      "player_name": "主1",
+      "team_id": 1,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 0,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.333,
+      "obp": 0.333,
+      "slg": 0.333,
+      "ops": 0.666
+    },
+    {
+      "rank": 1,
+      "player_id": 3,
+      "player_name": "客1",
+      "team_id": 2,
+      "qualified": true,
+      "g": 1,
+      "pa": 4,
+      "ab": 4,
+      "r": 1,
+      "h": 2,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.5,
+      "obp": 0.5,
+      "slg": 0.5,
+      "ops": 1.0
+    },
+    {
+      "rank": 1,
+      "player_id": 4,
+      "player_name": "客2",
+      "team_id": 2,
+      "qualified": true,
+      "g": 1,
+      "pa": 3,
+      "ab": 3,
+      "r": 1,
+      "h": 1,
+      "b2": 0,
+      "b3": 0,
+      "hr": 0,
+      "rbi": 1,
+      "bb": 0,
+      "hp": 0,
+      "sf": 0,
+      "sh": 0,
+      "so": 1,
+      "sb": 0,
+      "cs": 0,
+      "avg": 0.333,
+      "obp": 0.333,
+      "slg": 0.333,
+      "ops": 0.666
+    }
+  ],
+  "leaderboard_pitching": [
+    {
+      "rank": 1,
+      "player_id": 2,
+      "player_name": "主投",
+      "team_id": 1,
+      "qualified": true,
+      "g": 1,
+      "gs": 1,
+      "w": 1,
+      "l": 0,
+      "cg": 0,
+      "sho": 0,
+      "outs": 15,
+      "np": 0,
+      "bf": 0,
+      "ab": 4,
+      "h": 1,
+      "hr": 0,
+      "bb": 0,
+      "hp": 0,
+      "so": 1,
+      "r": 1,
+      "er": 1,
+      "era": 1.4,
+      "whip": 0.2,
+      "oppavg": 0.25
+    },
+    {
+      "rank": 2,
+      "player_id": 4,
+      "player_name": "客2",
+      "team_id": 2,
+      "qualified": true,
+      "g": 1,
+      "gs": 1,
+      "w": 0,
+      "l": 1,
+      "cg": 1,
+      "sho": 0,
+      "outs": 18,
+      "np": 0,
+      "bf": 0,
+      "ab": 9,
+      "h": 4,
+      "hr": 1,
+      "bb": 0,
+      "hp": 0,
+      "so": 2,
+      "r": 4,
+      "er": 4,
+      "era": 4.67,
+      "whip": 0.67,
+      "oppavg": 0.444
+    }
+  ],
+  "report_highlights": {
+    "home_team_name": "Golden13主隊",
+    "away_team_name": "Golden13客隊",
+    "home_score": 4,
+    "away_score": 2,
+    "winning_pitcher": "主投",
+    "losing_pitcher": "客2",
+    "save_pitcher": null,
+    "home_runs": [
+      {
+        "player": "Ghost #1",
+        "count": 1
+      }
+    ],
+    "multi_hit_batters": [
+      {
+        "player": "Ghost #1",
+        "hits": 2
+      },
+      {
+        "player": "客1",
+        "hits": 2
+      }
+    ],
+    "big_strikeout_pitchers": []
+  },
+  "image_layout_snapshot": "not_applicable — same renderer/layout as scenario 01"
+}

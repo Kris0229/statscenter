@@ -1,3 +1,7 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -5,11 +9,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { acceptInvitation, ApiError, fetchInvitationPreview } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { FormError } from "@/components/FormStatus";
-import { FormField } from "@/components/FormField";
 import { LoadingBlock } from "@/components/Loading";
 
 const ROLE_LABELS: Record<string, string> = { power: "隊長", user: "隊員" };
@@ -41,13 +41,18 @@ export function AcceptInvitePage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const effectiveName = (displayName || preview?.player_name || "").trim();
+    if (!effectiveName || !email.trim() || !password) {
+      setError("請填寫姓名、Email 與密碼");
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
       await acceptInvitation(token, {
-        email,
+        email: email.trim(),
         password,
-        display_name: displayName || undefined,
+        display_name: effectiveName || undefined,
       });
       markAuthenticated();
       navigate("/games", { replace: true });
@@ -68,68 +73,80 @@ export function AcceptInvitePage() {
         backgroundPosition: "center",
       }}
     >
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">加入球隊</h1>
-          <CardDescription>棒壘聯盟成績管理系統</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {previewQuery.isLoading && <LoadingBlock />}
+      <Card width="100%" maxWidth={384} elevation="low">
+        <div className="mb-4 grid gap-1">
+          <Heading level={1}>加入球隊</Heading>
+          <Text as="p" type="supporting">
+            棒壘聯盟成績管理系統
+          </Text>
+        </div>
 
-          {preview && !preview.valid && (
-            <FormError
-              message={INVALID_REASON_MESSAGES[preview.reason ?? ""] ?? "這個邀請連結無法使用。"}
+        {previewQuery.isLoading && <LoadingBlock />}
+
+        {preview && !preview.valid && (
+          <FormError
+            message={INVALID_REASON_MESSAGES[preview.reason ?? ""] ?? "這個邀請連結無法使用。"}
+          />
+        )}
+
+        {preview?.valid && (
+          <form onSubmit={handleSubmit} className="grid gap-4">
+            <Text as="p" type="supporting">
+              你正在以「{ROLE_LABELS[preview.role ?? ""] ?? preview.role}」的身分加入{" "}
+              <Text weight="semibold" color="primary">
+                {preview.league_name}
+              </Text>{" "}
+              <Text weight="semibold" color="primary">
+                {preview.team_name}
+              </Text>
+              {preview.player_name && (
+                <>
+                  ，球員：
+                  <Text weight="semibold" color="primary">
+                    {preview.player_name}
+                  </Text>
+                </>
+              )}
+              。
+            </Text>
+            <TextInput
+              id="invite-name"
+              label="姓名"
+              value={displayName || preview.player_name || ""}
+              onChange={(value) => setDisplayName(value)}
+              isRequired
+              width="100%"
             />
-          )}
-
-          {preview?.valid && (
-            <form onSubmit={handleSubmit} className="grid gap-4">
-              <p className="text-sm text-muted-foreground">
-                你正在以「{ROLE_LABELS[preview.role ?? ""] ?? preview.role}」的身分加入{" "}
-                <span className="font-medium text-foreground">{preview.league_name}</span>{" "}
-                <span className="font-medium text-foreground">{preview.team_name}</span>
-                {preview.player_name && (
-                  <>
-                    ，球員：<span className="font-medium text-foreground">{preview.player_name}</span>
-                  </>
-                )}
-                。
-              </p>
-              <FormField label="姓名" htmlFor="invite-name" required>
-                <Input
-                  id="invite-name"
-                  value={displayName || preview.player_name || ""}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  required
-                />
-              </FormField>
-              <FormField label="Email" htmlFor="invite-email" required>
-                <Input
-                  id="invite-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="username"
-                />
-              </FormField>
-              <FormField label="設定密碼" htmlFor="invite-password" required>
-                <Input
-                  id="invite-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                />
-              </FormField>
-              <FormError message={error} />
-              <Button type="submit" disabled={submitting} className="w-full">
-                {submitting ? "加入中…" : "加入"}
-              </Button>
-            </form>
-          )}
-        </CardContent>
+            <TextInput
+              id="invite-email"
+              label="Email"
+              type="email"
+              value={email}
+              onChange={(value) => setEmail(value)}
+              isRequired
+              autoComplete="username"
+              width="100%"
+            />
+            <TextInput
+              id="invite-password"
+              label="設定密碼"
+              type="password"
+              value={password}
+              onChange={(value) => setPassword(value)}
+              isRequired
+              autoComplete="new-password"
+              width="100%"
+            />
+            <FormError message={error} />
+            <Button
+              type="submit"
+              variant="primary"
+              label={submitting ? "加入中…" : "加入"}
+              isLoading={submitting}
+              width="100%"
+            />
+          </form>
+        )}
       </Card>
     </div>
   );

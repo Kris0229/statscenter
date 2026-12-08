@@ -110,3 +110,71 @@ def test_power_cannot_create_accounts(client, db_session) -> None:
         headers=auth_headers(power),
     )
     assert resp2.status_code == 403
+
+
+# --- accounts created here get a membership and can actually operate (T09) ---
+
+def _login_headers(client, email: str, password: str) -> dict[str, str]:
+    resp = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+def test_created_captain_and_player_accounts_have_memberships_and_work(client, db_session) -> None:
+    from app.models import LeagueMembership
+
+    league, admin, team, player = _setup(db_session, "Mem")
+    assert client.post(
+        f"/api/v1/teams/{team.id}/captain-account",
+        json={"email": "cap@accts-mem.test", "password": "pw123456", "display_name": "Cap"},
+        headers=auth_headers(admin),
+    ).status_code == 201
+    assert client.post(
+        f"/api/v1/players/{player.id}/account",
+        json={"email": "ply@accts-mem.test", "password": "pw123456"},
+        headers=auth_headers(admin),
+    ).status_code == 201
+
+    for email, role in (("cap@accts-mem.test", "power"), ("ply@accts-mem.test", "user")):
+        user = db_session.query(User).filter(User.email == email).one()
+        m = db_session.query(LeagueMembership).filter(LeagueMembership.user_id == user.id).one()
+        assert (m.league_id, m.role, m.status) == (league.id, role, "active")
+
+    # captain can act as captain (invite their own player); player can view their team
+    cap = _login_headers(client, "cap@accts-mem.test", "pw123456")
+    other = Player(league_id=league.id, team_id=team.id, name="Another", number=5)
+    db_session.add(other)
+    db_session.flush()
+    assert client.post(f"/api/v1/players/{other.id}/invitations", headers=cap).status_code == 201
+    ply = _login_headers(client, "ply@accts-mem.test", "pw123456")
+    assert client.get(f"/api/v1/teams/{team.id}/players", headers=ply).status_code == 200
+
+
+def test_captain_and_linked_user_checks_use_membership(client, db_session) -> None:
+    from app.services.memberships import add_membership
+
+    league, admin, team, _player = _setup(db_session, "Chk")
+    other = make_league(db_session, name="Accts Other", slug="accts-other")
+    # default league is `other`, but also a member here -> allowed
+    multi = make_user(db_session, email="multi@accts-chk.test", role="power", league_id=other.id)
+    add_membership(db_session, multi.id, league.id, "power")
+    # only a member of `other` -> rejected here
+    outsider = make_user(db_session, email="out@accts-chk.test", role="power", league_id=other.id)
+    headers = auth_headers(admin)
+
+    ok = client.patch(f"/api/v1/teams/{team.id}", json={"captain_user_id": multi.id}, headers=headers)
+    assert ok.status_code == 200
+    bad = client.patch(f"/api/v1/teams/{team.id}", json={"captain_user_id": outsider.id}, headers=headers)
+    assert bad.status_code == 404
+    bad = client.post("/api/v1/teams", json={"name": "T2", "captain_user_id": outsider.id}, headers=headers)
+    assert bad.status_code == 404
+    ok = client.post(
+        f"/api/v1/teams/{team.id}/players",
+        json={"name": "Linked", "number": 77, "user_id": multi.id}, headers=headers,
+    )
+    assert ok.status_code == 201, ok.text
+    bad = client.post(
+        f"/api/v1/teams/{team.id}/players",
+        json={"name": "Nope", "number": 78, "user_id": outsider.id}, headers=headers,
+    )
+    assert bad.status_code == 404

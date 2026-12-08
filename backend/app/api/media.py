@@ -8,11 +8,17 @@ own") and §8's "upload MIME whitelist".
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_current_user, require_role
+from app.api.deps import (
+    Principal,
+    get_current_league_id,
+    get_current_user,
+    get_readable_league_id,
+    require_role,
+)
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Game, Media, Player, User
+from app.models import Game, Media, Player
 from app.schemas.media import MediaOut, MediaStatusUpdate
 from app.services.storage import ALLOWED_PHOTO_MIME_TYPES, get_storage_backend
 
@@ -62,7 +68,7 @@ def upload_media(
     url: str | None = Form(None),
     file: UploadFile | None = File(None),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> Media:
     if user.role not in _UPLOAD_ROLES:
@@ -110,8 +116,8 @@ def list_media(
     game_id: int | None = Query(None),
     player_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-    league_id: int = Depends(get_current_league_id),
+    user: Principal = Depends(get_current_user),
+    league_id: int = Depends(get_readable_league_id),
 ) -> list[Media]:
     if game_id is None and player_id is None:
         raise ApiError(422, "game_id or player_id query param is required", "invalid_input")
@@ -123,7 +129,7 @@ def list_media(
     if player_id is not None:
         _check_player(db, player_id, league_id)
         query = query.filter(Media.player_id == player_id)
-    if user.role != "admin":
+    if user.role not in ("admin", "super_admin"):
         query = query.filter(Media.status == "active")
 
     return query.order_by(Media.created_at.desc()).all()
@@ -134,7 +140,7 @@ def update_media_status(
     media_id: int,
     payload: MediaStatusUpdate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Media:
     media = _get_media_or_404(db, media_id, league_id)
@@ -148,7 +154,7 @@ def update_media_status(
 def delete_media(
     media_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> None:
     media = _get_media_or_404(db, media_id, league_id)

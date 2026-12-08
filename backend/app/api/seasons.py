@@ -9,10 +9,10 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_league_id, get_readable_league_id, require_role
+from app.api.deps import Principal, get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import Season, User
+from app.models import Season
 from app.schemas.season import SeasonCreate, SeasonOut
 
 router = APIRouter(tags=["seasons"])
@@ -37,7 +37,7 @@ def list_seasons(
 def create_season(
     payload: SeasonCreate,
     db: Session = Depends(get_db),
-    admin: User = Depends(_require_admin),
+    admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
 ) -> Season:
     if payload.is_current:

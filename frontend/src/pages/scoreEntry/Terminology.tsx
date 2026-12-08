@@ -1,23 +1,13 @@
 import { useState } from "react";
 import { BookOpen } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { Table, pixel } from "@astryxdesign/core/Table";
+import type { TableColumn } from "@astryxdesign/core/Table";
+import { Heading } from "@astryxdesign/core/Text";
 
-interface Term {
+interface Term extends Record<string, unknown> {
   term: string;
   desc: string;
 }
@@ -74,25 +64,19 @@ const LINE_SCORE_TERMS: Term[] = [
   { term: "E", desc: "失誤" },
 ];
 
+const TERM_COLUMNS: TableColumn<Term>[] = [
+  { key: "term", header: "縮寫", width: pixel(112) },
+  { key: "desc", header: "說明" },
+];
+
+const SECTIONS: { title: string; terms: Term[] }[] = [
+  { title: "局數表", terms: LINE_SCORE_TERMS },
+  { title: "打擊", terms: BATTING_TERMS },
+  { title: "投手", terms: PITCHING_TERMS },
+];
+
 function TermTable({ terms }: { terms: Term[] }) {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-28">縮寫</TableHead>
-          <TableHead>說明</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {terms.map((t) => (
-          <TableRow key={t.term}>
-            <TableCell className="font-medium">{t.term}</TableCell>
-            <TableCell>{t.desc}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+  return <Table data={terms} columns={TERM_COLUMNS} idKey="term" density="compact" />;
 }
 
 export function TerminologyDialog() {
@@ -100,30 +84,22 @@ export function TerminologyDialog() {
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        <BookOpen />
-        術語對照表
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>術語縮寫對照表</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-6">
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-foreground">局數表</h3>
-              <TermTable terms={LINE_SCORE_TERMS} />
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-foreground">打擊</h3>
-              <TermTable terms={BATTING_TERMS} />
-            </div>
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-foreground">投手</h3>
-              <TermTable terms={PITCHING_TERMS} />
-            </div>
-          </div>
-        </DialogContent>
+      <Button
+        label="術語對照表"
+        variant="secondary"
+        icon={<BookOpen className="size-4" />}
+        onClick={() => setOpen(true)}
+      />
+      <Dialog isOpen={open} onOpenChange={setOpen} width={672} padding={4}>
+        <div className="grid gap-6">
+          <DialogHeader title="術語縮寫對照表" onOpenChange={setOpen} />
+          {SECTIONS.map(({ title, terms }) => (
+            <section key={title} className="grid gap-2">
+              <Heading level={3}>{title}</Heading>
+              <TermTable terms={terms} />
+            </section>
+          ))}
+        </div>
       </Dialog>
     </>
   );

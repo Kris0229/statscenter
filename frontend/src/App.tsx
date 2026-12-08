@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { RequireAuth } from "./components/RequireAuth";
 import { RequireDesktop } from "./components/RequireDesktop";
-import { RequireRole } from "./components/RequireRole";
+import { RedirectSuperAdmin, RequireRole } from "./components/RequireRole";
 import { LeaguesPage } from "./pages/admin/LeaguesPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
@@ -13,6 +13,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { MyTeamPage } from "./pages/MyTeamPage";
 import { NewGamePage } from "./pages/NewGamePage";
 import { PlayerPage } from "./pages/PlayerPage";
+import { PublicLayout } from "./pages/public/PublicLayout";
+import { PublicLeaguePage } from "./pages/public/PublicLeaguePage";
+import { PublicReportPage } from "./pages/public/PublicReportPage";
+import { PublicReportsPage } from "./pages/public/PublicReportsPage";
 import { ReportPage } from "./pages/ReportPage";
 import { SchedulePage } from "./pages/SchedulePage";
 import { ScoreEntryPage } from "./pages/ScoreEntryPage";
@@ -25,6 +29,11 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/invite/:token" element={<AcceptInvitePage />} />
+      <Route path="/p/:slug" element={<PublicLayout />}>
+        <Route index element={<PublicLeaguePage />} />
+        <Route path="reports" element={<PublicReportsPage />} />
+        <Route path="reports/:reportId" element={<PublicReportPage />} />
+      </Route>
       <Route
         element={
           <RequireAuth>
@@ -36,17 +45,21 @@ export function App() {
         <Route
           path="/games/new"
           element={
-            <RequireDesktop>
-              <NewGamePage />
-            </RequireDesktop>
+            <RedirectSuperAdmin>
+              <RequireDesktop>
+                <NewGamePage />
+              </RequireDesktop>
+            </RedirectSuperAdmin>
           }
         />
         <Route
           path="/games/:gameId/score-entry"
           element={
-            <RequireDesktop>
-              <ScoreEntryPage />
-            </RequireDesktop>
+            <RedirectSuperAdmin>
+              <RequireDesktop>
+                <ScoreEntryPage />
+              </RequireDesktop>
+            </RedirectSuperAdmin>
           }
         />
         <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
@@ -59,12 +72,21 @@ export function App() {
         <Route
           path="/my-team"
           element={
-            <RequireRole roles={["power"]}>
-              <MyTeamPage />
-            </RequireRole>
+            <RedirectSuperAdmin>
+              <RequireRole roles={["power"]}>
+                <MyTeamPage />
+              </RequireRole>
+            </RedirectSuperAdmin>
           }
         />
-        <Route path="/schedule" element={<SchedulePage />} />
+        <Route
+          path="/schedule"
+          element={
+            <RedirectSuperAdmin>
+              <SchedulePage />
+            </RedirectSuperAdmin>
+          }
+        />
         <Route
           path="/admin/leagues"
           element={

@@ -2,7 +2,10 @@ from pydantic import BaseModel
 
 
 class PitchingLineIn(BaseModel):
-    number: int  # jersey number -> resolved to a season_rosters row server-side
+    # Exactly one of: jersey number (-> season_rosters row, server-side) or
+    # ghost_no (a Ghost pitcher; no decision flag may be set; SPEC §2.3).
+    number: int | None = None
+    ghost_no: int | None = None
     seq: int = 1
     outs: int = 0
     np: int = 0
@@ -29,10 +32,12 @@ class PitchingLineIn(BaseModel):
 
 class PitchingLineOut(BaseModel):
     id: int
-    roster_id: int
-    player_id: int
+    roster_id: int | None
+    player_id: int | None
     name: str
-    number: int
+    number: int | None
+    is_ghost: bool
+    ghost_no: int | None
     seq: int
     outs: int
     np: int

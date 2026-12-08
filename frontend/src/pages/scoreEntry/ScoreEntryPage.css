@@ -6,19 +6,19 @@
 
 .score-entry-table th,
 .score-entry-table td {
-  border: 1px solid var(--line);
+  border: 1px solid var(--color-border-emphasized);
   padding: 0.15rem;
   text-align: center;
 }
 
 .score-entry-table td {
-  font-family: var(--font-stat);
+  font-family: var(--font-family-body);
   font-variant-numeric: tabular-nums;
 }
 
 .score-entry-table th {
-  background: var(--card-2);
-  font-family: var(--font-sans);
+  background: var(--color-background-muted);
+  font-family: var(--font-family-body);
 }
 
 .score-entry-table td.name-cell,
@@ -28,12 +28,12 @@
   padding-left: 0.5rem;
   position: sticky;
   left: 0;
-  background: var(--card);
-  font-family: var(--font-sans);
+  background: var(--color-background-card);
+  font-family: var(--font-family-body);
 }
 
 .score-entry-table th.name-cell {
-  background: var(--card-2);
+  background: var(--color-background-muted);
   z-index: 1;
 }
 
@@ -44,13 +44,13 @@
   background: transparent;
   text-align: center;
   padding: 0.25rem;
-  color: var(--ink-text);
+  color: var(--color-text-primary);
 }
 
 .grid-cell:focus {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--amber);
-  background: var(--state-warning-bg);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  background: var(--color-warning-muted);
 }
 
 .score-entry-table select {
@@ -58,23 +58,23 @@
   box-sizing: border-box;
   border: none;
   background: transparent;
-  color: var(--ink-text);
-  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
   font-size: inherit;
   padding: 0.15rem;
 }
 
 .score-entry-table select:focus {
   outline: none;
-  box-shadow: inset 0 0 0 2px var(--amber);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
 .row-error {
-  background: var(--state-error-bg);
+  background: var(--color-error-muted);
 }
 
 .row-error .name-cell {
-  color: var(--red);
+  color: var(--color-error);
   font-weight: 600;
 }
 
@@ -84,23 +84,80 @@
  * always wins visually since it's declared last and matches the same
  * specificity as these state classes. */
 .cell-dirty {
-  box-shadow: inset 0 0 0 2px var(--amber);
+  box-shadow: inset 0 0 0 2px var(--color-warning);
 }
 .cell-saved {
-  box-shadow: inset 0 0 0 2px var(--mint);
+  box-shadow: inset 0 0 0 2px var(--color-success);
 }
 .cell-error {
-  box-shadow: inset 0 0 0 2px var(--red);
-  background: var(--state-error-bg);
+  box-shadow: inset 0 0 0 2px var(--color-error);
+  background: var(--color-error-muted);
 }
 .cell-readonly {
-  background: var(--state-readonly-bg);
-  color: var(--text-faint);
+  background: var(--color-background-muted);
+  color: var(--color-text-disabled);
 }
 .grid-cell:disabled,
 .score-entry-table select:disabled {
   cursor: not-allowed;
-  color: var(--text-faint);
+  color: var(--color-text-disabled);
+}
+
+.number-cell-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.grid-cell.is-ghost {
+  width: 5.5rem;
+  font-family: var(--font-family-body);
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+.ghost-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ghost-toggle-btn:hover:not(:disabled) {
+  border-color: var(--color-warning);
+  color: var(--color-text-primary);
+}
+
+.ghost-toggle-btn.is-active {
+  background: var(--color-warning);
+  border-color: var(--color-warning);
+  color: var(--color-on-warning);
+}
+
+.ghost-toggle-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.score-entry-table select.ghost-select {
+  display: block;
+  margin-top: 0.15rem;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-card);
+  font-size: 0.72rem;
+  max-width: 8rem;
 }
 
 .row-status-pill {
@@ -110,23 +167,23 @@
   padding: 0.05rem 0.5rem;
   border-radius: 999px;
   font-size: 0.7rem;
-  font-family: var(--font-sans);
+  font-family: var(--font-family-body);
   white-space: nowrap;
 }
 .row-status-pill.is-dirty {
-  background: var(--state-warning-bg);
-  color: var(--amber-text);
+  background: var(--color-warning-muted);
+  color: var(--color-on-warning-muted);
 }
 .row-status-pill.is-saved {
-  background: var(--state-success-bg);
-  color: var(--mint);
+  background: var(--color-success-muted);
+  color: var(--color-on-success-muted);
 }
 .row-status-pill.is-error {
-  background: var(--state-error-bg);
-  color: var(--red);
+  background: var(--color-error-muted);
+  color: var(--color-on-error-muted);
 }
 .row-status-pill.is-neutral {
-  color: var(--text-faint);
+  color: var(--color-text-disabled);
 }
 
 .score-entry-legend {
@@ -135,14 +192,37 @@
   gap: 1rem;
   margin: 0.5rem 0 1.5rem;
   font-size: 0.75rem;
-  font-family: var(--font-sans);
-  color: var(--text-dim);
+  font-family: var(--font-family-body);
+  color: var(--color-text-secondary);
 }
 .score-entry-legend .legend-swatch {
   display: inline-block;
   width: 0.85rem;
   height: 0.85rem;
-  border-radius: 3px;
+  border-radius: var(--radius-inner);
   margin-right: 0.3rem;
   vertical-align: -0.1rem;
+}
+
+.row-remove-btn {
+  border: none;
+  background: transparent;
+  padding: 0.1rem 0.25rem;
+  font-family: var(--font-family-body);
+  font-size: 0.75rem;
+  color: var(--color-text-error);
+  cursor: pointer;
+}
+.row-remove-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.row-remove-btn:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+/* Flag checkboxes (勝/敗/…) sit in narrow columns; keep each cell at least
+ * 24px wide so neighbouring targets meet WCAG 2.2 target spacing. */
+.score-entry-table td:has(> input[type="checkbox"]) {
+  min-width: 1.75rem;
 }

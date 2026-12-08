@@ -1,0 +1,142 @@
+{
+  "id": "13_ghost_player",
+  "description": "7-inning game where Home fields 2 Ghost batters (Ghost #1 scores 2 with a HR, Ghost #2 scores 1) and 1 Ghost relief pitcher (Ghost #1, no decision). Home wins 4-2; standings/boxscore/highlights include Ghost runs, boxscore labels Ghost #n with player_id=null and avg=null, leaderboards exclude all Ghosts, and opponent stats against Ghosts (away batter 2 hits vs Ghost pitcher, away pitcher 2 SO vs Ghost batters) remain counted.",
+  "spec_ref": "SPEC §2.5 / SPEC_UPDATE §9.3 item 10",
+  "innings_per_game": 7,
+  "home_batters": [
+    {
+      "number": 1,
+      "name": "主1",
+      "bat_order": 1,
+      "position_code": "C",
+      "ab": 3,
+      "h": 1,
+      "r": 1,
+      "rbi": 1
+    },
+    {
+      "ghost_no": 1,
+      "bat_order": 2,
+      "position_code": "1B",
+      "ab": 3,
+      "h": 2,
+      "hr": 1,
+      "r": 2,
+      "rbi": 2,
+      "so": 1
+    },
+    {
+      "ghost_no": 2,
+      "bat_order": 3,
+      "position_code": "2B",
+      "ab": 3,
+      "h": 1,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    }
+  ],
+  "away_batters": [
+    {
+      "number": 1,
+      "name": "客1",
+      "bat_order": 1,
+      "position_code": "SS",
+      "ab": 4,
+      "h": 2,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    },
+    {
+      "number": 2,
+      "name": "客2",
+      "bat_order": 2,
+      "position_code": "P",
+      "ab": 3,
+      "h": 1,
+      "r": 1,
+      "rbi": 1,
+      "so": 1
+    }
+  ],
+  "home_pitchers": [
+    {
+      "number": 2,
+      "name": "主投",
+      "seq": 1,
+      "outs": 15,
+      "h": 1,
+      "r": 1,
+      "er": 1,
+      "so": 1,
+      "ab": 4,
+      "gs": true,
+      "is_win": true
+    },
+    {
+      "ghost_no": 1,
+      "seq": 2,
+      "outs": 6,
+      "h": 2,
+      "r": 1,
+      "er": 1,
+      "so": 1,
+      "ab": 3
+    }
+  ],
+  "away_pitchers": [
+    {
+      "number": 2,
+      "name": "客2",
+      "seq": 1,
+      "outs": 18,
+      "h": 4,
+      "r": 4,
+      "er": 4,
+      "hr": 1,
+      "so": 2,
+      "ab": 9,
+      "gs": true,
+      "cg": true,
+      "is_loss": true
+    }
+  ],
+  "innings": [
+    {
+      "inning_no": 1,
+      "away_runs": 1,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 2,
+      "away_runs": 0,
+      "home_runs": 2
+    },
+    {
+      "inning_no": 3,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 4,
+      "away_runs": 0,
+      "home_runs": 1
+    },
+    {
+      "inning_no": 5,
+      "away_runs": 0,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 6,
+      "away_runs": 1,
+      "home_runs": 0
+    },
+    {
+      "inning_no": 7,
+      "away_runs": 0,
+      "home_runs": null
+    }
+  ]
+}
