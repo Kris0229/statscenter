@@ -14,7 +14,10 @@ _MISSING_EXECUTABLE_MARKER = "Executable doesn't exist"
 
 
 def _install_chromium() -> None:
-    subprocess.run(["playwright", "install", "chromium"], check=True)
+    # --only-shell: launch() runs headless, which only needs the ~125 MB
+    # headless shell. Pulling the full Chrome for Testing build as well
+    # pushed the 512 MB Render instance over its memory limit (2026-12-08).
+    subprocess.run(["playwright", "install", "--only-shell", "chromium"], check=True)
 
 
 def render_html_to_png(html: str) -> bytes:
