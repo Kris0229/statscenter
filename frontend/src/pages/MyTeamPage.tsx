@@ -29,6 +29,7 @@ import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
 import { InvitationStatusBadge } from "@/components/StatusBadge";
 import { useMe } from "@/hooks/useMe";
+import { LifeEntry } from "@/life/LifeEntry";
 
 const ROLE_LABELS: Record<string, string> = { power: "隊長", user: "隊員" };
 
@@ -84,6 +85,7 @@ export function MyTeamPage() {
     return (
       <div className="max-w-4xl">
         <PageHeader title="我的球隊" />
+        <LifeEntry />
         <EmptyState message="找不到你擔任隊長的球隊。" />
       </div>
     );
@@ -92,6 +94,7 @@ export function MyTeamPage() {
   return (
     <div className="max-w-4xl">
       <PageHeader title={myTeam.name} description="邀請隊上還沒有帳號的球員加入系統。" />
+      <LifeEntry />
       <FormError message={inviteError} />
 
       <Card className="mb-6">

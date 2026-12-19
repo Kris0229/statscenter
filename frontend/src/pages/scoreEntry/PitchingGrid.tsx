@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import type { KeyboardEvent } from "react";
 
 import type { Player } from "../../api/types";
+import { locateKey } from "./crossChecks";
 import { useGridNav } from "./gridNavigation";
 import { RowStatusPill } from "./BattingGrid";
 import {
@@ -95,6 +96,8 @@ const FLAG_COLUMNS: NumCol[] = [
 ];
 
 interface PitchingGridProps {
+  /** Which team's pitchers this grid edits — tags cells for cross-check locating. */
+  side?: "home" | "away";
   players: Player[];
   rows: PitchingRowState[];
   savedRows: PitchingRowState[];
@@ -124,6 +127,7 @@ function aggregateRowState(states: CellState[]): CellState {
 }
 
 export function PitchingGrid({
+  side,
   players,
   rows,
   savedRows,
@@ -264,6 +268,7 @@ export function PitchingGrid({
                       ref={registerCell(rowIndex, numericColOffset + i)}
                       type="number"
                       aria-label={col.label}
+                      data-locate={side ? locateKey(side, "pitching", col.key) : undefined}
                       className={cellClass(numericStates[i])}
                       value={line[col.key] as number}
                       disabled={readOnly}

@@ -22,6 +22,8 @@ from app.api.seasons import router as seasons_router
 from app.api.standings import router as standings_router
 from app.api.teams import router as teams_router
 from app.core.config import get_settings
+from app.life.api import LifeNoStoreMiddleware
+from app.life.api import router as life_router
 from app.core.errors import ApiError, api_error_handler
 
 settings = get_settings()
@@ -55,6 +57,8 @@ app.include_router(exports_router, prefix="/api/v1")
 app.include_router(standings_router, prefix="/api/v1")
 app.include_router(invitations_router, prefix="/api/v1")
 app.include_router(public_router, prefix="/api/v1")
+app.include_router(life_router, prefix="/api/v1")  # 野球人生；LIFE_ENABLED 未開時全部 404
+app.add_middleware(LifeNoStoreMiddleware)  # 只作用於 /api/v1/life：所有回應（含錯誤）加 private, no-store
 
 # Local-disk media (STORAGE_BACKEND=local only; harmless no-op otherwise —
 # nothing ever gets written there so the mount just serves an empty dir).

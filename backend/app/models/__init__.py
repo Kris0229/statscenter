@@ -9,6 +9,20 @@ from app.models.misc import AuditLog, Media, Report, ReportImage
 from app.models.roster import Player, Position, Season, SeasonRoster, SeasonTeamDivision, Team
 from app.models.tenancy import League, LeagueMembership, User
 
+# 野球人生的表（BL05／BL10）。放最後，避免 app.life 的子模組與核心 model 循環 import。
+from app.life.models import (  # noqa: E402
+    LifeAudit,
+    LifeBatch,
+    LifeCharacter,
+    LifeCharacterState,
+    LifeEvent,
+    LifeGameResult,
+    LifeGameSource,
+    LifeJob,
+    LifeLeagueSettings,
+    LifeRuleset,
+)
+
 __all__ = [
     "AuditLog",
     "BattingLine",
@@ -19,6 +33,16 @@ __all__ = [
     "Invitation",
     "League",
     "LeagueMembership",
+    "LifeAudit",
+    "LifeBatch",
+    "LifeCharacter",
+    "LifeCharacterState",
+    "LifeEvent",
+    "LifeGameResult",
+    "LifeGameSource",
+    "LifeJob",
+    "LifeLeagueSettings",
+    "LifeRuleset",
     "Media",
     "PitchingLine",
     "Player",

@@ -21,6 +21,7 @@ import { useMe } from "@/hooks/useMe";
 import { LeagueSwitcher } from "@/components/LeagueSwitcher";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { RouterLink } from "@/components/RouterLink";
+import { LifeNavItem } from "@/life/LifeNavItem";
 import { roleLabel } from "@/lib/roles";
 
 /** Switching league (or the super_admin's viewed league) clears the query
@@ -123,6 +124,7 @@ function AppShell({
           <NavItem to="/teams" label="球隊" />
           {role === "power" && <NavItem to="/my-team" label="我的球隊" />}
           {role === "admin" && <NavItem to="/schedule" label="賽程管理" />}
+          {!isSuperAdmin && <LifeNavItem />}
         </>
       )}
       {isSuperAdmin && (

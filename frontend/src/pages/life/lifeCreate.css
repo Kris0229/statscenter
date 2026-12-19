@@ -1,0 +1,282 @@
+/* 創角頁（BL07）。只用 Astryx 主題變數，不另訂顏色。 */
+.life-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.life-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+.life-steps li[aria-current="step"] {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.life-choice {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  cursor: pointer;
+  background: var(--color-background-card);
+}
+.life-choice:has(input:checked) {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.life-choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.life-choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.life-choice input {
+  accent-color: var(--color-accent);
+}
+
+.life-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  table-layout: fixed;
+}
+.life-compare th,
+.life-compare td {
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.25rem 0.125rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.life-compare th:first-child,
+.life-compare td:first-child {
+  text-align: left;
+}
+.life-compare .life-selected {
+  background: var(--color-accent-muted);
+}
+
+.life-die {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+  border: 2px solid var(--color-border-emphasized);
+  color: var(--color-text-primary);
+  background: var(--color-background-card);
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.life-die[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+.life-die[data-placed="true"] {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+.life-die-tag {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.life-die-rolling {
+  animation: life-die-tumble 0.3s ease-in-out infinite;
+}
+@keyframes life-die-tumble {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(18deg) scale(0.92); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .life-die-rolling {
+    animation: none;
+  }
+}
+
+.life-attr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.5rem 0;
+}
+
+.life-radar {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  overflow: visible;
+}
+.life-radar-ring {
+  fill: none;
+  stroke: var(--color-border);
+}
+.life-radar-axis {
+  stroke: var(--color-border);
+}
+.life-radar-label {
+  font-size: 11px;
+  fill: var(--color-text-secondary);
+}
+.life-radar-shape {
+  fill: var(--color-accent);
+  fill-opacity: 0.25;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+.life-radar-dot {
+  fill: var(--color-accent);
+}
+
+/* 角色首頁與賽後卡（BL11b）。同樣只用 Astryx 主題變數。 */
+.life-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.life-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+.life-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.life-toggle input {
+  accent-color: var(--color-accent);
+  width: 1rem;
+  height: 1rem;
+}
+.life-card-list {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.life-card-link {
+  display: grid;
+  gap: 0.375rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+  background: var(--color-background-card);
+}
+.life-card-link:hover {
+  border-color: var(--color-border-emphasized);
+}
+.life-card-link:focus-visible,
+.life-disclosure:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.life-card-top,
+.life-card-flags,
+.life-card-changes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.life-card-note {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+.life-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+}
+.life-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+.life-stat-grid > div {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  min-width: 0;
+}
+.life-stat-grid dt {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+.life-stat-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.life-stat-grid > div[data-missing] dd {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+.life-attr-list {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.life-change-row {
+  display: grid;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 0.5rem;
+}
+.life-attr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.life-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.life-attr-detail ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+.life-skipped {
+  color: var(--color-text-secondary);
+}

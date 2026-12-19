@@ -1,0 +1,1343 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>野球人生｜完整產品與工程規格書 v1.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f2e9;color:#193b33;font:16px/1.8 "PingFang TC","Microsoft JhengHei",sans-serif}nav{position:fixed;inset:0 auto 0 0;width:285px;overflow:auto;background:#113b33;padding:28px 18px;color:#fff}nav a{display:flex;gap:12px;font-size:14px;color:#f7f5ef;text-decoration:none;padding:7px;border-radius:6px}nav strong{font-size:23px;display:block;padding:5px 8px 16px}nav b,nav small{color:#f5c468}nav a:hover,nav a.on{background:#2c584f}main{margin-left:285px;padding:42px 5vw;max-width:1280px}h1{font-size:clamp(26px,3vw,42px);line-height:1.3;margin-bottom:0}h2{scroll-margin-top:24px;border-top:2px solid #16483c;padding-top:20px;margin-top:64px;line-height:1.5}h2 span{background:#f6c361;color:#153d32;font:700 19px monospace;margin-right:14px;padding:6px 9px;border-radius:7px}h3{margin:32px 0 8px;color:#206452}h4{font-size:17px}hr{display:none}.wide{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.65;background:#fffefa}td,th{padding:10px 12px;border:1px solid #d8dfd5;text-align:left;vertical-align:top;min-width:115px;overflow-wrap:anywhere}th{background:#17483c;color:white}tr:nth-child(even){background:#eef2e9}blockquote{margin:20px 0;background:#fff4d9;border-left:4px solid #e3ac43;padding:2px 18px}pre{background:#163c35;color:#fefdf7;padding:19px;white-space:pre-wrap;overflow-wrap:anywhere}code{font:14px/1.6 monospace;overflow-wrap:anywhere}li{margin:6px 0}a{color:#146c59}button{background:#ffce6e;padding:10px 18px;border:0;border-radius:8px;font-weight:bold;cursor:pointer;margin:16px 6px}
+@media(max-width:850px){nav{position:static;width:100%;max-height:230px}main{margin:0;padding:20px}}
+@media print{@page{size:A4;margin:16mm}nav{display:none}main{margin:0;padding:0}body{background:white;font-size:10pt}h2,h3,h4{break-after:avoid;margin-top:16pt}tr,blockquote,pre{break-inside:avoid}th,pre{color:#143a32;background:#eee}.wide{overflow:visible}td,th{font-size:9pt;min-width:0;padding:5px}h1{font-size:22pt}}
+</style><nav><strong>野球人生　<small>v1.2</small></strong><a href="#ch0"><b>00</b>閱讀指南與決策摘要</a><a href="#ch1"><b>01</b>概念</a><a href="#ch2"><b>02</b>角色建立(MMORPG 式創角)</a><a href="#ch3"><b>03</b>與現實成績連動</a><a href="#ch4"><b>04</b>遊戲幣與道具(含獲利模式)</a><a href="#ch5"><b>05</b>賽季結算與「你的模板是誰」</a><a href="#ch6"><b>06</b>分階段範圍(建議的開發切分)</a><a href="#ch7"><b>07</b>資料模型(概要)</a><a href="#ch8"><b>08</b>權限與隱私</a><a href="#ch9"><b>09</b>介面(依 DESIGN_SPEC v1.3)</a><a href="#ch10"><b>10</b>開放問題(需業主確認後才進入開發)</a><a href="#ch11"><b>11</b>智財、內容與營運責任</a><a href="#ch12"><b>12</b>與核心系統的關係</a><a href="#ch13"><b>13</b>畫面、狀態與操作契約</a><a href="#ch14"><b>14</b>核心資料對照</a><a href="#ch15"><b>15</b>可重現的試算規則</a><a href="#ch16"><b>16</b>服務介面與資料一致性</a><a href="#ch17"><b>17</b>測試、效能與營運</a><a href="#ch18"><b>18</b>上線決策及成效驗證</a><button onclick="window.print()">列印／另存 PDF</button></nav><main><h1>野球人生｜完整產品與工程規格書</h1>
+<p><strong>v1.2　評審稿　｜　2026-12-17　｜　棒壘聯盟成績管理系統</strong></p>
+<h2 id="ch0"><span>00</span>閱讀指南與決策摘要</h2>
+<p>球員親自建立一名賽季角色。每次真實出賽後，球員能知道自己做了什麼、角色如何改變，以及下一場可以追求什麼。季末用兩份球探報告回看從創角到最後一場的變化。</p>
+<p>本稿整合 v1.1、賽後互動原型與現有成績模型。適用於產品評審、前端設計、後端估工與驗收。規格描述預期行為，尚未實作。核心成績系統沿用 BUILD_SPEC v2.0 與 DESIGN_SPEC v1.3。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>閱讀者</th>
+<th>優先章節</th>
+<th>要決定的事</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>聯盟與產品負責人</td>
+<td>§1、6、10、18</td>
+<td>試辦範圍、資料完整度、發布條件</td>
+</tr>
+<tr>
+<td>球員端設計</td>
+<td>§2、3、5、9、13</td>
+<td>創角、回顧、挑戰、封存與例外畫面</td>
+</tr>
+<tr>
+<td>工程</td>
+<td>§7、8、12、14–17</td>
+<td>輸入、演算、狀態、權限與重算</td>
+</tr>
+<tr>
+<td>測試與營運</td>
+<td>§9.2、15、17–18</td>
+<td>重播範例、驗收、失敗復原與指標</td>
+</tr>
+</tbody></table></div>
+<p><strong>規格層級。</strong> 記錄員可以保留攻守差異、正式成績不受遊戲影響、球員本人操作及各聯盟分開計算是基本要求。M1 為最小可玩版本，M2、M3 為後續選配。文內所有數值平衡、營運門檻及 §10 未決項的暫行值都供試算，不能視為已批准上線。§14–15 將前文概念具體化為可測試的試算規則。</p>
+<p><strong>成功情境。</strong> 林柏宇用城市球場出身、打者世家流派完成創角。球隊完賽時攻守紀錄相差一安，記錄員保留雙方原始成績。林柏宇看到自己的兩支安打讓本季累計達到 20 安。他收藏紀念卡，下場選擇完成打席。即使下場球隊輸球，他仍能因完成犧牲打獲得團隊貢獻成長與挑戰章。</p>
+<p><strong>不納入首版。</strong> 即時模擬對戰、公開強弱榜、跨聯盟合併、額外經驗值等級、抽卡、交易、付費、逐人預產圖片。</p>
+<h2 id="ch1"><span>01</span>概念</h2>
+<p>球員在系統中開啟「第二野球人生」:選擇出身地與流派,建立虛擬球員角色。角色成長與<strong>現實比賽成績連動</strong> —— 每當成績更新,角色就產生變化。為期一個賽季,賽季結束結算,看見自己「變成了怎樣的球員」。</p>
+<p><strong>設計底線(不可違背):</strong></p>
+<ul>
+<li>給同好玩的養成,不是競技排名。<strong>任何機制都不得讓球員因為打得不好而感到被羞辱。</strong></li>
+<li>不得誘導球員為了角色成長而做出傷害球隊的行為(見 §3.3)。</li>
+<li>出身地/流派只造成<strong>風格差異,不造成強弱差異</strong>。</li>
+</ul>
+<hr>
+<h3>1.1 一季怎麼玩</h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>時機</th>
+<th>球員看到什麼</th>
+<th>球員可以做什麼</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>首次開通</td>
+<td>本聯盟、本季、已綁定的球員與球隊</td>
+<td>選出身、流派，擲骰配點，確認新人球探報告</td>
+</tr>
+<tr>
+<td>正式完賽</td>
+<td>「我的球隊」出現新比賽入口</td>
+<td>開啟私人賽後回顧，或稍後從逐場紀錄補看</td>
+</tr>
+<tr>
+<td>賽後回顧</td>
+<td>本場成績、角色變化及原因、距離下一個里程碑的進度</td>
+<td>收藏本場卡片，選擇或略過下場挑戰</td>
+</tr>
+<tr>
+<td>再次出賽</td>
+<td>上次挑戰結果、本場新變化</td>
+<td>延續目標、改選或自由出賽</td>
+</tr>
+<tr>
+<td>球季結束</td>
+<td>新人與季末球探報告對照、收藏、風格模板</td>
+<td>回顧整季，下一季重新創角</td>
+</tr>
+</tbody></table></div>
+<p><strong>兩個角色各自完成自己的流程。</strong> 記錄員完賽後回到比賽成績頁，不代球員創角、選目標或領取獎勵。球員以本人帳號進入野球人生。原型的「切換示範視角」只供展示，正式版不提供身分切換捷徑。</p>
+<h2 id="ch2"><span>02</span>角色建立(MMORPG 式創角)</h2>
+<h3>2.1 流程</h3>
+<ol>
+<li>球員本人在個人頁開通 → 2. 選<strong>出身地</strong>(陣營)→ 3. 選<strong>流派</strong>(血統)→ 4. <strong>擲骰</strong>分配初始點 → 5. 確認角色。</li>
+</ol>
+<ul>
+<li>一個球員在一個賽季只有一個角色;開通後該賽季不可更改,賽季結束可重新創角。</li>
+<li>多聯盟球員在各聯盟各自擁有角色(資料獨立,不混算)。</li>
+</ul>
+<p><strong>尚未綁定或季中加入。</strong> 未綁定者先保留正式成績，由管理者確認球員身分，不以同名自動合併。綁定後可以回看既有成績。建議季中創角時補算本季已定稿場次的紀念卡與統計里程碑，八項屬性只計入確認創角後開賽的場次，避免看完戰績再選配點。確認前明列生效時間及補算範圍。角色未開通也能正常使用成績頁。</p>
+<h3>2.2 八大屬性(為棒球人量身設計)</h3>
+<p>滿值 99。成長依據為正式比賽中可核實的事件:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>屬性</th>
+<th>中文</th>
+<th>代表什麼</th>
+<th>由哪些真實數據成長</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>POW</td>
+<td>力量</td>
+<td>把球打遠的能力</td>
+<td>二壘打、三壘打、全壘打、打點</td>
+</tr>
+<tr>
+<td>CON</td>
+<td>接觸</td>
+<td>咬中球、不揮空</td>
+<td>安打、打數對比三振(接觸率)</td>
+</tr>
+<tr>
+<td>EYE</td>
+<td>選球</td>
+<td>好球帶判斷與耐心</td>
+<td>四球、死球、打席數</td>
+</tr>
+<tr>
+<td>SPD</td>
+<td>速度</td>
+<td>跑壘與盜壘</td>
+<td>盜壘成功、得分、三壘打</td>
+</tr>
+<tr>
+<td>DEF</td>
+<td>守備</td>
+<td>守備穩定與範圍</td>
+<td>無失誤出賽、守備位置出賽數</td>
+</tr>
+<tr>
+<td>ARM</td>
+<td>肩力</td>
+<td>傳球力量(野手)/球威(投手)</td>
+<td>奪三振、盜壘阻殺、外野守位出賽</td>
+</tr>
+<tr>
+<td>CTL</td>
+<td>控球</td>
+<td>投球控制力</td>
+<td>四死球少、投球局數、被安打少</td>
+</tr>
+<tr>
+<td>STA</td>
+<td>續航</td>
+<td>體力與穩定度</td>
+<td>出賽數、投球局數、連續出賽、犧牲打</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>設計原則:每一項屬性都必須有對應的、聯盟實際會記錄的數據來源</strong>,否則屬性只是裝飾。欄位可用性依 §14 判定。缺資料時停用該訊號，不增加記錄員必填項。</p>
+<p>心理面(如「膽識」)刻意不設為獨立屬性 —— 業餘賽事沒有客觀數據能驅動,會淪為純隨機或主觀評分。相關概念併入 STA。</p>
+</blockquote>
+<h3>2.3 出身地(陣營)</h3>
+<p>決定<strong>基礎點數配置</strong>。四個專長型各 +10，均衡型沿用原案 +16，公平性待驗證:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>出身地</th>
+<th>風格</th>
+<th>基礎點加成</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>海線漁港</td>
+<td>力量型</td>
+<td>POW +6、ARM +4</td>
+</tr>
+<tr>
+<td>山線部落</td>
+<td>速度型</td>
+<td>SPD +6、DEF +4</td>
+</tr>
+<tr>
+<td>城市球場</td>
+<td>技巧型</td>
+<td>CON +6、EYE +4</td>
+</tr>
+<tr>
+<td>校園球隊</td>
+<td>均衡型</td>
+<td>全屬性各 +2(共 +16,但無尖點)</td>
+</tr>
+<tr>
+<td>鄉鎮球場</td>
+<td>韌性型</td>
+<td>STA +6、CTL +4</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>均衡型總點數略高但無尖峰,換取一致性門檻(§3.2)較寬鬆的優勢;其餘陣營有尖點但須兌現對應表現。兩者長期期望值設計為相當。</p>
+<p><strong>禁止事項:</strong> 不得使用真實族裔、宗教或政治性標籤作為陣營;不得讓任何陣營在總體上優於其他。</p>
+</blockquote>
+<h3>2.4 流派(血統/養成路線)</h3>
+<p>決定<strong>成長權重</strong>與長期曲線:</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>流派</th>
+<th>意象</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>投手世家</td>
+<td>投球傾向</td>
+<td>CTL/ARM/STA 成長權重 ×1.3,打擊向 ×0.8</td>
+</tr>
+<tr>
+<td>打者世家</td>
+<td>打擊傾向</td>
+<td>POW/CON/EYE 成長權重 ×1.3,投球向 ×0.8</td>
+</tr>
+<tr>
+<td>野手世家</td>
+<td>守備傾向</td>
+<td>DEF/SPD/ARM 成長權重 ×1.3,其餘 ×0.9</td>
+</tr>
+<tr>
+<td>素人出身</td>
+<td>大器晚成</td>
+<td>賽季前 1/3 權重 ×0.7,後 1/3 ×1.5</td>
+</tr>
+<tr>
+<td>二刀流</td>
+<td>投打雙修</td>
+<td>全屬性 ×1.0,但單項上限 85(非 99)</td>
+</tr>
+</tbody></table></div>
+<h3>2.5 擲骰分配初始點</h3>
+<ul>
+<li>基礎值:八項各 <strong>30</strong></li>
+<li>陣營加成:依 §2.3</li>
+<li><strong>擲骰:擲 5 次 1d6,玩家自行決定每次點數投入哪一項</strong><ul>
+<li>提供「整組重擲」1 次,避免手氣太差的挫折感</li>
+<li>單一屬性透過擲骰最多 +12,避免極端偏科</li>
+</ul>
+</li>
+<li>初始總點數:基礎 240 + 陣營 10<del>16 + 擲骰 5</del>30。<strong>各陣營的骰子分布相同，總點數期望值仍受陣營加成影響。</strong></li>
+<li>創角結果以「<strong>新人球探報告</strong>」呈現(雷達圖 + 中文評語),建立儀式感,並與賽季末的球探報告(§5.3)形成敘事閉環。</li>
+</ul>
+<hr>
+<h2 id="ch3"><span>03</span>與現實成績連動</h2>
+<h3>3.1 觸發時機</h3>
+<p>比賽定稿或重新定稿時，依最新正式版本重算該場對角色的影響。</p>
+<ul>
+<li>比賽被 <code>void</code> 或修訂後數據變動時,該場成長需一併回溯重算,避免角色數值與現實脫節。</li>
+<li>所有成長事件寫入 <code>life_events</code>,球員可查看「角色因為哪一場、哪個表現而改變」。</li>
+</ul>
+<h4>3.1.1 記錄員確認與球員結算</h4>
+<ol>
+<li>輸入時並列兩隊對應的安打、得分、三振及保送加觸身，列出雙方名稱、數值與差額，可定位對應欄位。差異只能說明兩邊合計不同，不能據此判定哪位球員記錯。</li>
+<li>按「完賽」先儲存最新輸入。伺服器回傳 <code>needs_confirmation</code> 時一次列出所有攻守差異，提供「返回編輯」與「保留現有紀錄並完賽」。後者以同一資料版本確認，無須填理由。修改後重新檢查。不得因上述差異停用完賽按鈕。權限不足、無效輸入、儲存失敗及版本衝突仍須處理，不能以確認差異略過。</li>
+<li>以正式比分判定勝負。打者 9 安、對方投手合計被打 8 安時，各自沿用個人列，不平帳、不扣獎勵。§3.2 的一致性只比較球員的表現與角色屬性，攻守差額不得進入係數。</li>
+<li>定稿交易成功後，才依聯盟、賽季及球員建立可重試的結算工作。以持久化事件或掃描未結算版本補漏。回顧、排名與戰報圖片各自更新。圖片未產生、結算失敗或玩家未登入，都不影響已提交的比賽。前端顯示「成績已定稿，角色更新中」，重試沿用同一版本。</li>
+</ol>
+<h4>3.1.2 賽後回顧與收藏</h4>
+<ul>
+<li>首屏先呈現日期、對手、比分及個人打擊或投球紀錄，再顯示屬性前後值與來源。例：打者世家的球員有 2 安和 1 次犧牲觸擊，可展開「安打 → CON」「犧牲觸擊 → STA、CON」。實際增量依 §3.5 計算。二刀流合併在一張卡上，出賽只算一次。</li>
+<li>里程碑先做本季首安、單季 20 安、首次奪三振及本季第 10 場出賽。達標場次保留徽章，下一個目標顯示尚差多少。沒有打擊或投手明細時仍可展示已確認的出賽成果。</li>
+<li>每場自動收錄一張，收藏只改變個人頁置頂狀態。略過、關閉、重看或取消收藏不改變角色數值。單季卡片與生涯統計清楚分開。</li>
+<li>僅在有可靠紀錄時評估事件。未記失誤不能當作無失誤，未記被安打不能視為零安打。無法區分未填與零的項目，停用相應判定並標示「本聯盟未記錄」。缺少該項資料的場次不得當成該屬性未達標。</li>
+</ul>
+<h4>3.1.3 下一場挑戰</h4>
+<p>每個角色同時最多一項，預設可略過。挑戰達成只在該場卡片加蓋紀念章，沒有額外屬性、貨幣或退化效果。球員可配合戰術犧牲打，不因個人挑戰失敗受罰。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>選項</th>
+<th>達成條件</th>
+<th>適用紀錄</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>踏上打擊區</td>
+<td>正式打席 ≥ 1，包含犧牲打</td>
+<td>系統計算的個人打席</td>
+</tr>
+<tr>
+<td>敲出安打</td>
+<td>安打 ≥ 1</td>
+<td>個人打擊</td>
+</tr>
+<tr>
+<td>選到保送</td>
+<td>四壞球 ≥ 1，觸身球不計</td>
+<td>可單獨識別四壞球</td>
+</tr>
+<tr>
+<td>拿下三振</td>
+<td>奪三振 ≥ 1</td>
+<td>個人投手</td>
+</tr>
+<tr>
+<td>一起上場</td>
+<td>有正式出賽事實</td>
+<td>名單登錄或排定先發不足以證明出賽</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>選定與鎖定。</strong> 按伺服器時間記錄選擇及變更歷程，以開賽前最後一次選擇為準。只計選定後同聯盟同季的下一次適用出賽。缺少可信開賽時間或雙重賽順序時只顯示自訂目標，暫不自動授章。</li>
+<li><strong>結算與順延。</strong> 無出賽、取消、缺該項紀錄或投手挑戰當場未投球時順延。有適用紀錄且結果為零則結束，顯示「這場未達成」與「再試一次」。未選挑戰仍照常成長。季末未完成的挑戰封存，不跨季扣分。</li>
+<li><strong>多人與補登情境。</strong> 以實際比賽先後判定，先前場次仍待定稿時標示「等待前場結果」。晚補登不得套用開賽後選的目標。每場最多結算一項；修訂導致任務順延時，若下一場已有球員新選的目標，採用新選擇，舊目標標示已取代。</li>
+</ul>
+<h3>3.2 「屬性一致性」規則(核心機制)</h3>
+<p><strong>基本原則:成長必須與你點的屬性相符。</strong> 點了速度,就要在比賽中跑出盜壘,速度才會持續成長;點了力量,就要打出長打。表現與屬性不符時,成長幅度大幅降低。</p>
+<p><strong>一致性係數(consistency multiplier):</strong></p>
+<ul>
+<li>每項屬性都有對應的「達成事件」(見 §2.2 右欄)</li>
+<li>屬性愈高,<strong>期待門檻</strong>愈高。高屬性但沒有對應表現 → 係數降低;有對應表現 → 正常或加成</li>
+<li><strong>低屬性項目沒有表現不受懲罰。懲罰只針對「說了要走這條路卻沒走」</strong>,不針對「這條路你本來就沒選」</li>
+</ul>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>情境</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SPD 高 + 該場有盜壘</td>
+<td>SPD 正常成長 + 亮點加成</td>
+</tr>
+<tr>
+<td>SPD 高 + 近期連續零盜壘</td>
+<td>SPD 成長係數降低,其他屬性照常</td>
+</tr>
+<tr>
+<td>POW 高 + 打出長打</td>
+<td>POW 正常成長</td>
+</tr>
+<tr>
+<td>POW 高 + 只有一壘安打</td>
+<td>POW 係數降低(但 CON 照常成長)</td>
+</tr>
+<tr>
+<td>SPD 低 + 沒有盜壘</td>
+<td>無懲罰,不影響</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>用意:讓玩家在創角時「做出承諾」,並在球季中用真實表現兌現。它也自然導向一個好結果 —— 想讓角色變強,就要在球場上真的去嘗試盜壘、去拉長打。</p>
+</blockquote>
+<h3>3.3 成長來源總表(刻意納入團隊貢獻)</h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>來源</th>
+<th>說明</th>
+<th>對應屬性</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>出賽</td>
+<td>有上場即得基礎成長(<strong>最大宗</strong>)</td>
+<td>全屬性微幅 + STA</td>
+</tr>
+<tr>
+<td>球隊獲勝</td>
+<td>所屬球隊該場獲勝</td>
+<td>STA、全屬性微幅</td>
+</tr>
+<tr>
+<td>安打</td>
+<td>打擊產出</td>
+<td>CON</td>
+</tr>
+<tr>
+<td>二/三壘打、全壘打、打點</td>
+<td>長打產出</td>
+<td>POW</td>
+</tr>
+<tr>
+<td>四球、死球</td>
+<td>選球</td>
+<td>EYE</td>
+</tr>
+<tr>
+<td>盜壘成功</td>
+<td>跑壘</td>
+<td>SPD</td>
+</tr>
+<tr>
+<td>無失誤出賽</td>
+<td>守備穩定</td>
+<td>DEF</td>
+</tr>
+<tr>
+<td>奪三振、外野守位出賽</td>
+<td>肩力/球威</td>
+<td>ARM</td>
+</tr>
+<tr>
+<td>四死球少、被安打少</td>
+<td>投球控制</td>
+<td>CTL</td>
+</tr>
+<tr>
+<td>投球局數、連續出賽</td>
+<td>續航</td>
+<td>STA</td>
+</tr>
+<tr>
+<td><strong>犧牲觸擊/高飛犧牲打</strong></td>
+<td><strong>團隊犧牲,明確獎勵</strong></td>
+<td>STA、CON</td>
+</tr>
+<tr>
+<td>單場 MVP / 猛打賞</td>
+<td>亮點事件</td>
+<td>對應屬性額外成長</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>關鍵設計:犧牲打必須有正向獎勵</strong>,否則球員會為了刷數據而拒絕犧牲。<strong>出賽本身是最大成長來源</strong>,鼓勵「來打球」而非「刷數據」。</p>
+</blockquote>
+<h3>3.4 退化機制(附三道緩衝)</h3>
+<p>角色會有低潮與狀態下滑,但必須避免打擊球員:</p>
+<ol>
+<li><strong>退化只與「參與度」與「近期趨勢」連動,不與絕對強度連動</strong><ul>
+<li>長期缺賽 → 狀態下滑</li>
+<li>近期表現相對<strong>自己的基準</strong>明顯下滑 → 小幅下滑</li>
+<li><strong>打擊率低但穩定出賽、或正在進步的球員不會退化</strong></li>
+</ul>
+</li>
+<li><strong>保底線:</strong> 每項屬性設地板 —— 不低於初始值,且不低於本季高點的一定比例。低潮可回復,成果不歸零</li>
+<li><strong>中性語彙:</strong> 介面顯示「<strong>狀態調整期</strong>」而非「能力下降」,並附回復提示(下次出賽即回穩)。禁止貶損字眼</li>
+</ol>
+<h3>3.5 計算公式與初始參數(供工程實作)</h3>
+<p><strong>單場單屬性成長:</strong></p>
+<pre><code>Δ(attr) = base_gain(attr, 該場事件)
+        × consistency_mult(attr)      // §3.2,0.3 ~ 1.5
+        × lineage_weight(attr)        // §2.4,0.7 ~ 1.5
+        × item_mult(attr)             // §4.2A 訓練道具,1.0 ~ 1.3
+        × diminishing(current_value)  // 遞減,見下
+
+diminishing(v) = 1.0            if v &lt; 60
+               = 0.6            if 60 ≤ v &lt; 80
+               = 0.3            if v ≥ 80
+</code></pre>
+<p><strong>一致性係數判定(以近 5 場為觀察窗):</strong></p>
+<pre><code>threshold(attr) = 0                    if value &lt; 60   // 低屬性不設期待
+                = 1 次達成事件 / 5 場   if 60 ≤ value &lt; 80
+                = 2 次達成事件 / 5 場   if value ≥ 80
+
+consistency_mult = 0.3   // 未達門檻
+                 = 1.0   // 達門檻
+                 = 1.5   // 達門檻兩倍以上(亮點)
+</code></pre>
+<p><strong>退化判定:</strong></p>
+<pre><code>若 連續未出賽場次 ≥ 3:從第 3 場起逐場,STA -1、其餘 -0.5
+若 啟用趨勢試算且近 5 場 vs 本季基準明顯下滑:相關屬性 -0.5
+floor(attr) = max(初始值, 本季高點 × 0.85)   // 退化不穿越地板
+</code></pre>
+<p><strong>初始參數建議值(必須校準):</strong></p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>參數</th>
+<th>建議起始值</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>出賽基礎成長</td>
+<td>全屬性 +0.3、STA 額外 +0.8</td>
+<td>最大宗來源</td>
+</tr>
+<tr>
+<td>單一達成事件成長</td>
+<td>+0.8 ~ 1.5</td>
+<td>依事件稀有度</td>
+</tr>
+<tr>
+<td>亮點事件(MVP/猛打賞)</td>
+<td>+2.0</td>
+<td>額外</td>
+</tr>
+<tr>
+<td>一致性觀察窗</td>
+<td>近 5 場</td>
+<td></td>
+</tr>
+<tr>
+<td>退化觸發缺賽數</td>
+<td>連續 3 場</td>
+<td></td>
+</tr>
+<tr>
+<td>保底比例</td>
+<td>本季高點 85%</td>
+<td></td>
+</tr>
+<tr>
+<td>賽季預期成長量</td>
+<td>總計 +60 ~ +90 點</td>
+<td>以 15–20 場出賽估</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>⚠️ <strong>這些數字是起始猜測,不是定案。</strong> 真正合理的參數必須用聯盟實際出賽頻率校準 —— 一季打 8 場的聯盟和打 20 場的聯盟,門檻完全不同。<strong>建議核心系統跑完一個完整賽季後,用真實資料重新試算再上線。</strong> 另建議內建參數後台,讓聯盟可微調而不需改程式。</p>
+</blockquote>
+<h3>3.6 反作弊與資料一致性</h3>
+<ul>
+<li>成長僅來自<strong>已定稿</strong>的比賽,草稿不計</li>
+<li>角色數值為<strong>衍生資料</strong>:必須可由 <code>life_events</code> 完整重算(replay),不可只存最終值 —— 這樣比賽修訂時能正確回溯</li>
+<li>每個角色以 <code>character_id + game_id + data_version</code> 去重整場工作。單場多個來源事件另用穩定事件序號區分。提交結果前重讀狀態與版本，過期工作不得覆蓋新結果。</li>
+<li>重開後標記「紀錄修訂中」，保留上次結算快照供參照，暫停該場授章。重新定稿或作廢時取修訂前後名單聯集，包含被移除球員。舊事件留存並標記失效，作廢移除該場貢獻。</li>
+<li>依實際開賽時間、同日場序及穩定識別碼排序，自受影響場次起重播後續事件。近五場、一致性、峰值、退化、里程碑、挑戰與季末報告一併重算。使用當時的參數版本、道具效果與目標選擇，保留原卡收藏。新結果整批切換，玩家可查看修訂原因與前後差額。</li>
+<li>M2 起以差額更正汗水幣帳本，不重播消費、不重複發幣。已兌換權益的處理政策見 §10。</li>
+</ul>
+<hr>
+<h2 id="ch4"><span>04</span>遊戲幣與道具(含獲利模式)</h2>
+<h3>4.1 兩種幣別 —— 合規分流設計(重要)</h3>
+<p>M1 沒有錢包。M2 起才引入汗水幣，M3 的實體兌換與儲值分別評估。以下為產品限制，不能取代法務與財務審查。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>幣別</th>
+<th>取得方式</th>
+<th>可用於</th>
+<th>不可用於</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>汗水幣</strong>(賺取型)</td>
+<td>只能靠<strong>參與</strong>賺取:出賽、球隊獲勝、里程碑、每週查看數據</td>
+<td>訓練道具、裝飾道具、<strong>兌換實體課程/合作商品</strong></td>
+<td>不可用真實貨幣購買</td>
+</tr>
+<tr>
+<td><strong>球場幣</strong>(儲值型,未來選配)</td>
+<td>未來若開放真實付費購買</td>
+<td><strong>僅限虛擬裝飾道具</strong></td>
+<td><strong>不可兌換任何實體物品或課程</strong></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>兩種幣<strong>不可互相轉換</strong>,帳務分開</li>
+<li>帳本按聯盟、持有人及幣別分開。不得轉贈或以訓練道具為中介換取實體權益。</li>
+</ul>
+<h3>4.2 道具三大類</h3>
+<p><strong>A. 訓練道具(影響成長)</strong></p>
+<ul>
+<li>效果:一定期間或場次內提升指定屬性成長率;或減緩退化;或短期放寬一致性門檻</li>
+<li>原則:<strong>加速成長,不製造碾壓</strong>。不設「必定成功」道具(避免變相轉蛋);單一賽季道具總效益設上限</li>
+</ul>
+<p><strong>B. 裝飾道具(紙娃娃系統)</strong></p>
+<ul>
+<li>手套、球棒、打擊手套、護具、釘鞋、球衣樣式、背景等,純外觀無數值效果</li>
+<li>角色以紙娃娃呈現,可自由搭配並輸出分享圖(由本人裝置匯出 PNG)</li>
+<li><strong>商業延伸:</strong> 可與運動品牌洽談,在虛擬世界販售/置入真實品牌的聯名裝飾<ul>
+<li>合規:使用品牌名稱、商標或商品外觀<strong>必須取得授權</strong>;未授權前一律使用原創、不可辨識為特定品牌的設計</li>
+<li>付費置入需依規定標示為廣告或合作內容</li>
+</ul>
+</li>
+</ul>
+<p><strong>C. 實體兌換(獲利與商業合作核心)</strong></p>
+<ul>
+<li>汗水幣可兌換實體權益:合作打擊場代幣、訓練課程、教學券、聯盟周邊</li>
+<li>商業模式:平台與場館/教練/品牌合作,由合作方提供權益,平台帶來實際會打球的精準客群</li>
+<li><strong>實作要求(避免糾紛):</strong><ul>
+<li>兌換以<strong>兌換券/序號</strong>發放,明確標示有效期限、使用條件、<strong>發行方為合作商家而非平台</strong></li>
+<li>平台角色為「媒合與發券」,權益履行方為合作商家,條款需明確界定責任歸屬</li>
+<li>庫存有限品項需顯示剩餘數量,售罄即下架</li>
+<li>兌換紀錄可稽核(誰、何時、換了什麼、序號為何)</li>
+<li>汗水幣<strong>不可退換為現金</strong>,條款明示</li>
+</ul>
+</li>
+</ul>
+<h3>4.3 汗水幣取得與經濟平衡</h3>
+<ul>
+<li>來源:出賽、球隊獲勝、里程碑(首安、首轟、全勤、出賽達標)、每週登入查看數據</li>
+<li><strong>需與實體兌換成本掛勾試算</strong>,避免通膨導致兌換品被瞬間清空</li>
+<li>建議設每季取得上限,並讓聯盟可於後台調整發放率</li>
+</ul>
+<hr>
+<h2 id="ch5"><span>05</span>賽季結算與「你的模板是誰」</h2>
+<h3>5.1 週期</h3>
+<ul>
+<li>跟隨聯盟賽季(<code>seasons</code>),全聯盟同時開始、同時結算,具儀式感並便於年度回顧</li>
+<li>結算後角色封存為「歷代角色」可回顧;新賽季重新創角</li>
+</ul>
+<h3>5.2 年度總結內容</h3>
+<ul>
+<li>角色最終樣貌:八屬性雷達圖、紙娃娃裝扮、球員類型判定</li>
+<li>成長歷程曲線與關鍵事件(首轟、單場 MVP、猛打賞的那一場)</li>
+<li>與現實成績對照(該季真實打擊三圍、出賽數、投球內容)</li>
+<li><strong>「你的模板是誰」對應結果</strong>(§5.3;純文字,無影像)</li>
+<li>可輸出分享圖(由本人裝置匯出 PNG;<strong>預設不顯示模板球員姓名</strong>,取得分享權限後才開放選擇)</li>
+</ul>
+<h3>5.3 「你的模板是誰」— 真實球員風格對應</h3>
+<p>賽季結束後,依<strong>實際成績 + 角色屬性成長幅度</strong>,在球員資料庫中找出風格最相近者,以「<strong>你這一季的模板是 ○○○</strong>」的形式告知玩家。</p>
+<blockquote>
+<p>用語採「模板」而非「你像誰」:模板意指成長參照範本(近似野球魂/實況野球的選手模板概念),定位清楚,不帶背書或能力等同的意味。</p>
+</blockquote>
+<p><strong>比對邏輯:</strong></p>
+<ul>
+<li>將玩家賽季成績標準化為風格向量(長打傾向、接觸能力、選球耐心、速度、守備位置、投打型態)</li>
+<li>與資料庫球員的同類向量計算相似度,取最相近者</li>
+<li><strong>基礎池為中華職棒球員</strong>;成績特別突出(超過門檻)時擴大到大聯盟球員池,作為驚喜彩蛋</li>
+<li>找不到夠相似的對象時<strong>不硬湊</strong> —— 以「獨特型」呈現並描述其風格</li>
+<li>以「<strong>球探報告</strong>」形式呈現,呼應創角時的新人報告</li>
+</ul>
+<h3>5.4 模板功能的合規規則(必須全部遵守)</h3>
+<p>模板只呈現文字。資料、姓名與分享用途須逐項確認，未完成審查時只呈現原創風格描述。</p>
+<ol>
+<li><strong>不使用任何影像素材</strong> —— 不用球員照片、球隊隊徽、聯盟識別標誌</li>
+<li><strong>姓名預設只出現在球員自己的賽季結算頁</strong>,屬個人查看的資訊性內容</li>
+<li><strong>不得將球員姓名用於任何對外行銷素材</strong> —— 廣告、文案、社群推廣、招商簡報一律不得出現(例:「成為下一個○○○」屬明確禁止)。<strong>這是最容易產生爭議的用法</strong></li>
+<li><strong>分享圖預設不顯示模板球員姓名</strong>,僅在資料授權允許公開分享時由玩家自行開啟。分享圖易外流,私人查看與公開傳播性質不同</li>
+<li><strong>標示定位說明:</strong>「模板為系統依公開統計資料所做的風格比對,非該球員本人參與或授權,與其所屬球團無關。」</li>
+<li><strong>只做風格相似的陳述,不做能力等級的宣稱</strong></li>
+<li><strong>保留下架機制:</strong> 若球員本人或球團反映,可立即從模板池移除特定人</li>
+<li><strong>資料來源須為合法公開的統計資料</strong>;商業化使用前需另取授權</li>
+<li><strong>模板池優先採用退役球員與歷史名將</strong>,現役為次要池 —— 除降低敏感度外,「你的模板是某位九○年代的安打製造機」體驗上也更有故事感</li>
+<li><strong>本功能不得與付費綁定</strong>(不可付費解鎖特定模板),以免商業性質變得明確</li>
+</ol>
+<hr>
+<h2 id="ch6"><span>06</span>分階段範圍(建議的開發切分)</h2>
+<blockquote>
+<p>這是對業主最重要的一段:<strong>M1 不含任何金流與兌換,就能驗證球員買不買單。</strong></p>
+</blockquote>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>階段</th>
+<th>內容</th>
+<th>價值</th>
+<th>依賴</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>M1 最小可玩</strong></td>
+<td>創角(陣營/流派/擲骰)、屬性成長引擎、一致性規則、退化、角色主頁、個人回顧與收藏、基礎里程碑、單一可選挑戰、賽季結算、模板對應</td>
+<td><strong>核心情感價值全在這裡。</strong> 無金流、無兌換,可快速驗證</td>
+<td>核心系統已跑過一季(供參數校準)</td>
+</tr>
+<tr>
+<td><strong>M2 養成深化</strong></td>
+<td>汗水幣、訓練道具、裝飾道具(紙娃娃)、分享圖</td>
+<td>增加黏著與自我表達;紙娃娃是品牌聯名的前置</td>
+<td>M1 上線且有熱度</td>
+</tr>
+<tr>
+<td><strong>M3 商業模組</strong></td>
+<td>實體兌換(兌換券系統)、品牌聯名裝飾、(選配)球場幣儲值</td>
+<td>開始產生營收與商業合作</td>
+<td>已談定合作商家、法務確認條款</td>
+</tr>
+</tbody></table></div>
+<p><strong>強烈建議:</strong> 不要一次做完。M1 若沒人玩,M2/M3 的投入就是浪費;M1 若有熱度,拿著真實使用數據去談場館合作,籌碼也比空談強得多。</p>
+<hr>
+<h2 id="ch7"><span>07</span>資料模型(概要)</h2>
+<blockquote>
+<p>全部隸屬聯盟租戶(<code>league_id</code>),遵循 BUILD_SPEC §2 的多租戶規則。</p>
+</blockquote>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>資料表</th>
+<th>主要欄位</th>
+<th>階段</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>life_characters</td>
+<td>id, league_id, season_id, player_id, origin_code, lineage_code, roll_log(JSON), status(active/archived), created_at</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_attributes</td>
+<td>id, character_id, attr_code(POW/CON/EYE/SPD/DEF/ARM/CTL/STA), value, peak_value, updated_at</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_events</td>
+<td>id, character_id, game_id, data_version, source_code, attr_deltas(JSON), consistency_mult, coins_delta, event_seq, input_snapshot, params_version, superseded_at, occurred_at</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_game_results</td>
+<td>character_id, game_id, data_version, status, stat_snapshot, before_attrs, after_attrs, pinned, seen_at。角色與比賽唯一</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_challenge_choices</td>
+<td>id, character_id, target_code, selected_at, superseded_at, game_id, status。保留略過與改選歷程</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_badges</td>
+<td>character_id, badge_code, scope_key, game_id, data_version。季里程碑按季唯一，挑戰章按場唯一</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_season_summary</td>
+<td>id, character_id, season_id, final_attributes(JSON), player_type, comp_player, comp_score, highlights(JSON)</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>ref_players</td>
+<td>id, source(CPBL/MLB), name, season, style_vector(JSON), stats(JSON)</td>
+<td>M1</td>
+</tr>
+<tr>
+<td>life_wallet</td>
+<td>id, character_id, sweat_balance, paid_balance(未來用)</td>
+<td>M2</td>
+</tr>
+<tr>
+<td>life_items</td>
+<td>id, league_id, code, name_zh, type(training/cosmetic/physical), effect(JSON), cost, currency, stock</td>
+<td>M2</td>
+</tr>
+<tr>
+<td>life_inventory</td>
+<td>id, character_id, item_id, qty, active_until, equipped</td>
+<td>M2</td>
+</tr>
+<tr>
+<td>life_redemptions</td>
+<td>id, character_id, item_id, voucher_code, partner_name, redeemed_at, expires_at, status</td>
+<td>M3</td>
+</tr>
+<tr>
+<td>life_params</td>
+<td>id, league_id, param_code, version, effective_at, value — 成長/退化/發幣參數後台</td>
+<td>M1</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>正式賽事資料決定比賽事實。創角快照與有效的 <code>life_events</code> 提供角色重播所需輸入，包含每場出賽事實、原始事件、道具及狀態調整。屬性、徽章與結算摘要為衍生結果。</li>
+<li>比賽修訂時,以 <code>game_id</code> 找出相關事件重算,確保虛實一致</li>
+</ul>
+<hr>
+<h2 id="ch8"><span>08</span>權限與隱私</h2>
+<ul>
+<li>角色由<strong>球員本人</strong>開通與操作;Admin 不得代為修改他人角色數值</li>
+<li>Admin 可管理道具清單與發幣規則(聯盟層設定),不可直接增減個人數值</li>
+<li><strong>不做公開的角色強弱排行榜</strong>,避免同好之間的比較壓力。可做「本季成長最多」「全勤獎」這類正向榜單</li>
+<li>角色資料屬個人娛樂資料,不與真實成績排行榜混同呈現</li>
+<li>球員可隨時關閉/隱藏自己的野球人生,不影響真實成績記錄</li>
+</ul>
+<hr>
+<h2 id="ch9"><span>09</span>介面(依 DESIGN_SPEC v1.3)</h2>
+<ul>
+<li>沿用「清晨球場」主題:米麥色紙感底,屬性數值使用深墨綠「數字舞台」+ 琥珀金等寬數字</li>
+<li>主要畫面:創角(選出身地/流派/擲骰)、新人球探報告、角色主頁(雷達圖 + 狀態 + 近期事件)、成長歷程時間軸、道具與錢包、年度總結球探報告</li>
+<li>全中文;成長/退化以中性語彙與圖示呈現,不只靠顏色</li>
+<li>行動端 PWA 可完整使用(此子系統為觀看與輕互動,無成績輸入)</li>
+</ul>
+<hr>
+<h3>9.1 介面與效能</h3>
+<ul>
+<li>從「我的球隊」或本人球員頁進入。角色、挑戰、收藏預設私人，依登入者與聯盟檢查球員綁定。公開戰報不顯示私人挑戰或記錄員的核對提示。</li>
+<li>手機依序顯示比賽卡、成長原因、收藏及下場目標。最新結算未讀時顯示入口，不強制逐場點擊。年度報告列出收藏、達標日期及已完成挑戰。</li>
+<li>卡片以結構化資料搭配前端共用素材呈現。M1 不為每位球員預產 PNG 或啟動 Chromium。M2 由本人選擇公開欄位、預覽後在裝置端匯出，匯出失敗可繼續閱讀。</li>
+<li><a href="mockups/score.html">記錄員原型</a>與<a href="mockups/career.html">球員原型</a>使用固定示例，展示交接、收藏、挑戰及改判。未涵蓋完整創角、屬性公式、登入與跨場持久化。規則以本文件為準。</li>
+</ul>
+<h3>9.2 M1 驗收案例</h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>情境</th>
+<th>預期結果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>客隊 9 安、主隊投手被打 8 安</td>
+<td>可返回修正或保留完賽。兩邊各自結算，不修改個人數據</td>
+</tr>
+<tr>
+<td>確認提示期間其他人更新成績</td>
+<td>攔下過期版本，重讀後提示新差異，不沿用舊確認</td>
+</tr>
+<tr>
+<td>同一球員投打兼任，工作重送兩次</td>
+<td>一次出賽、一張卡，投打事件各計一次</td>
+</tr>
+<tr>
+<td>第 24 場前 18 安，該場 2 安，第 25 場 1 安</td>
+<td>第 24 場取得單季 20 安。若第 24 場改為 1 安，徽章移至第 25 場，第 24 場收藏保留</td>
+</tr>
+<tr>
+<td>保送挑戰遇缺欄、再遇明確 0 保送</td>
+<td>前場順延，後場未達成，不另扣屬性</td>
+</tr>
+<tr>
+<td>未登入、戰報截圖失敗或結算服務重啟</td>
+<td>定稿保留，恢復後補算一次，登入可補看</td>
+</tr>
+<tr>
+<td>同人跨聯盟或他人猜到卡片識別碼</td>
+<td>不混算，不得讀寫其他角色的私人資料</td>
+</tr>
+</tbody></table></div>
+<h2 id="ch10"><span>10</span>開放問題(需業主確認後才進入開發)</h2>
+<ol>
+<li><strong>是否確定納入產品?</strong> 此為娛樂性子系統,會增加相當開發量與後續營運成本(道具平衡、賽季結算、兌換品營運與客服)</li>
+<li><strong>參數校準:</strong> 退化與一致性的實際參數需與聯盟實際出賽頻率對齊 —— <strong>需要至少一個完整賽季的真實資料才調得準</strong></li>
+<li><strong>實體兌換:</strong> 合作對象、權益內容、成本分攤與履約責任歸屬,需先談定商業條件並由法務確認條款</li>
+<li><strong>模板資料庫:</strong> CPBL/MLB 統計資料的來源與使用範圍需確認合法取得管道;模板池以退役球員/歷史名將為優先</li>
+<li><strong>球場幣(真實付費)</strong> 是否開放?若是,需評估金流、發票、未成年消費保護與聯盟意願,並確保與汗水幣的分流不被破壞</li>
+<li><strong>品牌聯名</strong>裝飾道具的授權模式(收費置入或分潤),需個案洽談</li>
+<li>是否允許<strong>跨賽季繼承</strong>部分成長,或每季完全重來?</li>
+<li>季中加入是否採 §2.1 建議，僅回補本季統計里程碑、創角後才計角色成長？</li>
+<li>哪些聯盟能提供實際開賽時間、場序與逐項記錄狀態？未具備時採 §3.1.3 自訂目標模式。</li>
+<li>M2/M3 已消費或已兌換後發生成績修訂，差額如何處理？上線前需訂定帳務與客服規則。</li>
+</ol>
+<hr>
+<h3>10.1 建議試辦設定</h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>未決事項</th>
+<th>試辦預設</th>
+<th>改變條件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>陣營平衡</td>
+<td>保留校園球隊 +16 供比較，對照組採各項 +1、另兩點任選不同屬性</td>
+<td>以相同賽事重播比較初始與季末差距，決定公開版</td>
+</tr>
+<tr>
+<td>季中創角</td>
+<td>回補當季統計與卡片，創角前不補能力或挑戰</td>
+<td>聯盟確認生效時間來源</td>
+</tr>
+<tr>
+<td>跨季與轉隊</td>
+<td>不繼承能力。同聯盟同季同一 player_id 轉隊保留角色</td>
+<td>歷史名單需能追溯至比賽當日</td>
+</tr>
+<tr>
+<td>退化</td>
+<td>可靠出勤才啟用缺賽規則，趨勢僅離線試算</td>
+<td>以一季實績及球員訪談評估</td>
+</tr>
+<tr>
+<td>授權與付費</td>
+<td>僅原創風格，所有付款及兌換關閉</td>
+<td>§11 所列責任人簽核後分項啟用</td>
+</tr>
+</tbody></table></div>
+<h2 id="ch11"><span>11</span>智財、內容與營運責任</h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>資產</th>
+<th>負責人</th>
+<th>發布前檢查與退場方式</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>野球人生命名與角色圖像</td>
+<td>產品、設計</td>
+<td>查核名稱與原創素材來源，保存授權範圍及期限。未確認的素材以自製通用版替換</td>
+</tr>
+<tr>
+<td>職棒統計與模板</td>
+<td>資料管理者</td>
+<td>記錄來源、資料季、允許用途與到期日。停用時舊報告與匯出一併移除姓名，保留風格描述</td>
+</tr>
+<tr>
+<td>成長參數及修訂演算</td>
+<td>工程、產品</td>
+<td>控制修改權限，保留版本與評估紀錄。若評估專利或商標，另由專業人員審查</td>
+</tr>
+<tr>
+<td>合作商品與發券</td>
+<td>營運、財務</td>
+<td>明訂發行方、履約、退款、客服、未成年人及停止合作後的處理方式。缺任一項不開放</td>
+</tr>
+<tr>
+<td>個人資料</td>
+<td>聯盟、平台</td>
+<td>上線前核定告知、保存、查閱、刪除與申訴流程。隱藏角色與正式成績更正分開處理</td>
+</tr>
+</tbody></table></div>
+<p>以上為產品審查清單，不對權利歸屬、可專利性或法規適用作結論。</p>
+<h2 id="ch12"><span>12</span>與核心系統的關係</h2>
+<ul>
+<li>本子系統<strong>完全依附</strong>於核心成績資料,<strong>不反向影響</strong>任何真實成績、排行榜或 Boxscore</li>
+<li>若本功能停用或未開發,核心系統功能完全不受影響</li>
+<li><strong>開發時機建議:</strong> 核心系統上線、UAT 通過、實際跑過至少一個完整賽季之後再評估 —— 因為成長與退化的參數需要真實出賽資料才能調校得合理(§3.5)</li>
+</ul>
+<h2 id="ch13"><span>13</span>畫面、狀態與操作契約</h2>
+<h3>13.1 創角</h3>
+<p>入口設於「我的球隊 → 野球人生」及本人的球員頁。先確認聯盟、賽季、球員與隊名。無綁定時顯示「尚未連結球員，請聯絡聯盟管理員」，不可自行輸入他人的識別碼取得角色。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>畫面</th>
+<th>玩家操作</th>
+<th>系統回應及限制</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>出身地</td>
+<td>比較五個出身的初始值</td>
+<td>同時列出各項增量與總點數，尚未擲骰可返回</td>
+</tr>
+<tr>
+<td>流派</td>
+<td>選成長曲線</td>
+<td>預覽上限、加權屬性及聯盟無法提供的訊號</td>
+</tr>
+<tr>
+<td>擲骰</td>
+<td>取得五顆六面骰，逐顆指定一項</td>
+<td>伺服器生成整組，第一擲後鎖出身和流派。每顆不可拆分，超過 +12 時說明原因，可撤回再配</td>
+</tr>
+<tr>
+<td>重擲</td>
+<td>確認放棄整組再擲</td>
+<td>每角色一次。取消不消耗，重試不再抽。重整或跨裝置回到同一草稿</td>
+</tr>
+<tr>
+<td>確認</td>
+<td>核對八項合計、流派、開通日及季內鎖定說明</td>
+<td>必須用完五顆。重複確認回同一角色，兩台裝置衝突時要求重讀</td>
+</tr>
+<tr>
+<td>新人球探報告</td>
+<td>看雷達圖、數值表及兩項優勢</td>
+<td>與主頁共用初始快照。可直接回球員頁，不必先選挑戰</td>
+</tr>
+</tbody></table></div>
+<p>算例採城市球場與打者世家。五顆骰為 6、4、3、2、1，分給 CON、POW、EYE、SPD、STA。依 POW、CON、EYE、SPD、DEF、ARM、CTL、STA 排列為 <strong>34、42、37、32、30、30、30、31</strong>，合計 266。流派在結算時加權，不改初始值。</p>
+<h3>13.2 日常使用</h3>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>頁面</th>
+<th>首要內容</th>
+<th>主要操作</th>
+<th>例外狀態</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>角色首頁</td>
+<td>本季、角色、最新一場、八項屬性與目標</td>
+<td>查看賽後成果、歷代角色</td>
+<td>尚未出賽顯示新人報告，不顯示零分評比</td>
+</tr>
+<tr>
+<td>成長歷程</td>
+<td>依比賽時間倒序的前後值與來源</td>
+<td>篩選屬性、展開計算</td>
+<td>舊版顯示「已修訂」且不加總</td>
+</tr>
+<tr>
+<td>賽後卡</td>
+<td>對手、個人成績、屬性變化、里程碑</td>
+<td>收藏、下一場目標</td>
+<td>排程中顯示正式成績及更新狀態，可離開</td>
+</tr>
+<tr>
+<td>挑戰</td>
+<td>生效時間、判定資料、達標條件</td>
+<td>選擇、改選、略過</td>
+<td>鎖定後顯示原因與等待的比賽</td>
+</tr>
+<tr>
+<td>收藏室</td>
+<td>本季置頂、全部比賽、徽章、歷季回顧</td>
+<td>篩季、取消置頂</td>
+<td>作廢卡保留「比賽已取消」占位，不列入有效成果</td>
+</tr>
+<tr>
+<td>季末報告</td>
+<td>新人與季末對照、重要事件、風格</td>
+<td>封存回顧、下一季創角</td>
+<td>場次不足仍顯示個人紀錄</td>
+</tr>
+<tr>
+<td>管理頁</td>
+<td>聯盟開關、資料來源、規則版本、待處理工作</td>
+<td>試算、排程生效、重試失敗工作</td>
+<td>不提供直接改點、代選目標或查看私人收藏</td>
+</tr>
+</tbody></table></div>
+<p>行動版 360 px 寬仍可完成創角、看報告與改選。雷達圖附數字清單；操作可用鍵盤完成，狀態同時有文字與圖示。擲骰可跳過動畫，遵循減少動態偏好。離線僅顯示本人上次同步時間及已授權資料，切帳號或聯盟清除私人快取。擲骰、確認、選目標及兌換須連線，失敗先查詢原交易結果。</p>
+<h3>13.3 狀態轉換</h3>
+<ul>
+<li>角色：未開通 → 草稿 → 活躍 → 封存。隱藏只改可見性；停玩停止新互動，保留已結算歷史，重新啟用仍使用同一角色。停玩期間是否補算須事先告知，試辦預設繼續依正式紀錄結算。</li>
+<li>比賽卡：等待定稿 → 待結算 → 已完成。重開進入修訂中，再定稿回待結算，作廢轉已取消。暫時失敗自動重試，終止失敗由營運重排。</li>
+<li>挑戰：未選 → 已選 → 已鎖定 → 達成或未達成。無適用機會回已選，另有被取代、季末封存。試算目標不產生正式徽章。</li>
+<li>封季前先完成待處理比賽與重算，對不完整資料列出例外清單。封季後修訂產生報告新版本並標記日期，不更動新季角色。</li>
+</ul>
+<h2 id="ch14"><span>14</span>核心資料對照</h2>
+<p>依據 backend/app/models/game.py 與 roster.py。所有讀取先限制聯盟和賽季。能力開關至少區分「有完整記錄」「未記錄」「無法判定」，由聯盟設定來源，必要時按場次覆寫。欄位存在或預設值為零不足以證明完整。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>來源</th>
+<th>取得方式</th>
+<th>用途及邊界</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Game</td>
+<td>season_id、game_date、start_time、status、data_version、mvp_roster_id</td>
+<td>僅 final 可計。start_time 須確認語意，finalized_at 不能代替開賽時間</td>
+</tr>
+<tr>
+<td>SeasonRoster</td>
+<td>roster_id → player_id</td>
+<td>依當場名單歸人。ghost_no 不依背號猜身分，日後確認後再重算</td>
+</tr>
+<tr>
+<td>打序與 BattingLine</td>
+<td>lineup_id、roster_id、position_id、pa、ab、h、b2、b3、hr、bb、hp、sh、sf、so、rbi、sb、e</td>
+<td>按人加總不同有效打擊列。pa 使用核心計算值。先分別聚合投打，再合併，避免多對多重複</td>
+</tr>
+<tr>
+<td>PitchingLine</td>
+<td>roster_id、outs、bf、h、bb、hp、so</td>
+<td>投球局數換算只用出局數。投球未取出局仍可有實際投球紀錄</td>
+</tr>
+<tr>
+<td>團隊</td>
+<td>核心正式比分及代表隊</td>
+<td>和局不發勝利成長。不得用個人得分加總取代正式比分</td>
+</tr>
+<tr>
+<td>守備</td>
+<td>個人 e、守位及可靠出場證據</td>
+<td>無出場證據不推算守備局數。捕手盜壘阻殺留待新增來源，團隊失誤不可攤給個人</td>
+</tr>
+</tbody></table></div>
+<p><strong>出賽認定。</strong> 正式打席大於零、面對打者或取得出局數大於零、經核實的代跑或守備出場均可。僅排入打線、只有零值或未能識別的球員列為未知。缺賽必須有當場可出賽名單及可靠未出賽證據。未知不給出賽分、不累計連續缺賽，並中斷缺賽連續性。未列入當時球隊的賽事不進入序列。</p>
+<p><strong>時間基準。</strong> 儲存 UTC，顯示使用聯盟時區，台灣試辦採 Asia/Taipei。只有可信開賽日而沒有時分時，季中創角只自次日起計能力，同日多場以確認場序處理。無法確定同日先後時依 game_id 穩定排序供屬性試算，明示順序待確認，不發依先後判定的挑戰章。後補實際時間後重播。</p>
+<h2 id="ch15"><span>15</span>可重現的試算規則</h2>
+<h3>15.1 每場事件表</h3>
+<p>下表為試算組 R1，將 §3.3 的方向轉為具體判定。未列出的延伸指標只顯示於報告，暫不加點。缺資料停用對應事件，其他有效事件照算。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>條件</th>
+<th>加入基礎值</th>
+<th>單場次數限制</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>正式出賽</td>
+<td>八項各 0.30，STA 再加 0.80</td>
+<td>1</td>
+</tr>
+<tr>
+<td>出賽且球隊勝</td>
+<td>八項各 0.05，STA 再加 0.20</td>
+<td>1</td>
+</tr>
+<tr>
+<td>安打</td>
+<td>CON 0.80／支</td>
+<td>3</td>
+</tr>
+<tr>
+<td>二壘打、三壘打、全壘打</td>
+<td>POW 分別 0.80、1.00、1.50</td>
+<td>取最高兩筆，另計安打</td>
+</tr>
+<tr>
+<td>打點</td>
+<td>POW 0.80</td>
+<td>有打點計一次</td>
+</tr>
+<tr>
+<td>保送或觸身</td>
+<td>EYE 0.80／次</td>
+<td>合計 2</td>
+</tr>
+<tr>
+<td>盜壘成功</td>
+<td>SPD 1.00／次</td>
+<td>2</td>
+</tr>
+<tr>
+<td>確認守備且個人零失誤</td>
+<td>DEF 0.80</td>
+<td>1</td>
+</tr>
+<tr>
+<td>奪三振、外野出場</td>
+<td>ARM 每三振 0.80，外野出場 0.80</td>
+<td>三振最多 3，外野最多 1</td>
+</tr>
+<tr>
+<td>面對至少 3 人，四死球為 0 且被安打 ≤ 1</td>
+<td>CTL 1.00</td>
+<td>1</td>
+</tr>
+<tr>
+<td>投球取得出局數</td>
+<td>STA 每滿 3 個出局 0.80</td>
+<td>3</td>
+</tr>
+<tr>
+<td>犧牲觸擊或高飛犧牲打</td>
+<td>CON、STA 各 0.80／次</td>
+<td>合計 2</td>
+</tr>
+<tr>
+<td>正式 MVP、單場 ≥ 3 安</td>
+<td>MVP 加 STA 2.00，猛打賞加 CON 2.00</td>
+<td>各一次</td>
+</tr>
+</tbody></table></div>
+<p><strong>順序。</strong> 每場先凍結八項賽前值。依表加總同屬性來源，再乘 §3.5 係數，套上限後以十進位四捨五入至小數第二位，最後更新本季高點。事件明細不先捨入。禁用來源不視為失敗。所有屬性均以賽前值選階，跨過 60 或 80 從下一場起改用新階。</p>
+<p><strong>一致性。</strong> 取含本場在內最近五場該屬性可觀測的出賽。該屬性有至少一項專項事件即算一場命中，排除通用出賽、勝利和 MVP。STA 另將正式出賽視為命中。少於五場、門檻為零或本場無該項觀測機會時倍率為 1。其餘先比兩倍門檻，再比門檻。例如 SPD 82，五場中 0–1 場命中為 0.3，2–3 場為 1，4–5 場為 1.5。</p>
+<p><strong>流派。</strong> R1 打擊組為 POW、CON、EYE，投球組為 ARM、CTL、STA。投手世家與打者世家未指明的 SPD、DEF 維持 1。素人出身按開季凍結的賽季日期均分三段，中段為 1，無可靠起訖日則全季為 1。二刀流上限 85，其餘 99。M1 道具倍率固定 1。</p>
+<p><strong>試算例。</strong> §13.1 角色初始 CON 42，首戰輸球、兩支安打、一次犧牲觸擊。基礎值為 0.30 + 1.60 + 0.80 = 2.70。打者世家乘 1.3，其他倍率皆為 1，故增加 3.51，賽後 CON <strong>45.51</strong>。若改判為一安，從 42 重算為 <strong>44.47</strong>。同場重複定稿結果相同。</p>
+<p><strong>狀態調整。</strong> 缺賽場只套用 §3.5 固定減量，不乘成長係數。第三場開始扣，回歸清零缺賽計數，不補回全部歷史減量。初始 42、峰值 60、目前 51.20 的 CON 下限是 51，扣 0.50 後為 51。趨勢試算比較不重疊的前十場與近五場專項命中率，前期至少 40%、近期低至少 30 個百分點才列為候選，每五場最多一次。R1 不寫入正式值。</p>
+<h3>15.2 球探報告與模板</h3>
+<ol>
+<li>打者達 20 打席或投手達 30 個出局才嘗試相應比對。二刀流分成兩份結果。樣本不足顯示「仍在累積」，無需等待模板即可封季。</li>
+<li>打者取長打率、接觸代理值 1 − SO/PA、BB/PA、SB/PA。投手取 SO/BF、四死球/BF、H/BF、每次登板出局數。分母為零則缺值。守位可用時作同分排序參考。</li>
+<li>在各自同季同角色樣本中換算百分位至 0–1，同值用平均名次，至少 10 名有效樣本且至少三個共同維度。將相對屬性成長量按對應維度正規化成成長占比，零成長則只用成績。玩家向量採 80% 成績百分位及 20% 成長占比，參照球員只用成績百分位。打者依序對應 POW、CON、EYE、SPD，投手為 ARM、CTL、CTL、STA，負成長按零。</li>
+<li>共同維度等權計算餘弦相似度，零向量不比。基礎池依 §5.3，聯盟同類綜合百分位前 5% 且資料權限允許才擴池。最高分低於 0.80 顯示「獨特型」，同分依守位、參照資料識別碼排序。保存來源、演算版本與樣本數，前端用兩個最接近維度解釋，不公開強弱排名。</li>
+<li>無核准參照資料時，以成長最多的兩項產生描述。例如 CON、EYE 為「接觸與選球」並列出安打及保送。沒有可判定的風格則只顯示球季事實。</li>
+</ol>
+<h2 id="ch16"><span>16</span>服務介面與資料一致性</h2>
+<h3>16.1 擬新增 API</h3>
+<p>以 /api/v1/life 為前綴。以下均為提案，未表示現有路由已可使用。本人身分由登入及聯盟綁定推導。集合以 cursor、limit 分頁，預設 20、最大 50。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>方法與路徑</th>
+<th>主要輸入</th>
+<th>成功結果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GET /me</td>
+<td>season_id</td>
+<td>綁定狀態、角色、能力開關、最新卡與未讀數</td>
+</tr>
+<tr>
+<td>POST /characters</td>
+<td>season_id、origin_code、lineage_code</td>
+<td>同季唯一草稿及版本</td>
+</tr>
+<tr>
+<td>POST /characters/{id}/rolls</td>
+<td>version、reroll</td>
+<td>五顆點數、剩餘重擲次數、新版本</td>
+</tr>
+<tr>
+<td>PUT /characters/{id}/allocation</td>
+<td>version、五個骰子序號與屬性</td>
+<td>合計預覽與可確認狀態</td>
+</tr>
+<tr>
+<td>POST /characters/{id}/confirm</td>
+<td>version</td>
+<td>活躍角色、新人報告、生效時間</td>
+</tr>
+<tr>
+<td>GET /characters/{id}/games</td>
+<td>cursor、pinned</td>
+<td>卡片摘要、結算及修訂狀態</td>
+</tr>
+<tr>
+<td>GET /characters/{id}/games/{game_id}</td>
+<td>無</td>
+<td>正式版本、個人紀錄、屬性原因、徽章、挑戰</td>
+</tr>
+<tr>
+<td>PATCH /characters/{id}/games/{game_id}</td>
+<td>pinned 或 seen</td>
+<td>更新個人偏好，不碰比賽版本</td>
+</tr>
+<tr>
+<td>PUT /characters/{id}/challenge</td>
+<td>version、target_code 或 null</td>
+<td>已選目標、生效時間、可否改選</td>
+</tr>
+<tr>
+<td>GET /characters/{id}/summary</td>
+<td>無</td>
+<td>季末報告、資料版本、分享限制</td>
+</tr>
+<tr>
+<td>PATCH /characters/{id}/preferences</td>
+<td>hidden、paused</td>
+<td>可見性及停玩說明</td>
+</tr>
+<tr>
+<td>POST /admin/jobs/{id}/retry</td>
+<td>reason、version</td>
+<td>202，工作識別碼，不回傳私人卡片</td>
+</tr>
+</tbody></table></div>
+<p>成功結算回應示例，以下只列接觸屬性及一枚徽章。</p>
+<pre><code class="language-json">{
+  &quot;game_id&quot;: 24,
+  &quot;data_version&quot;: 7,
+  &quot;state&quot;: &quot;ready&quot;,
+  &quot;stats&quot;: {&quot;h&quot;: 2, &quot;sh&quot;: 1},
+  &quot;attributes&quot;: [{&quot;code&quot;:&quot;CON&quot;,&quot;before&quot;:&quot;42.00&quot;,&quot;delta&quot;:&quot;3.51&quot;,&quot;after&quot;:&quot;45.51&quot;}],
+  &quot;badges&quot;: [&quot;season_hits_20&quot;],
+  &quot;pinned&quot;: false,
+  &quot;ruleset&quot;: &quot;R1&quot;
+}
+</code></pre>
+<p>變更請求帶 Idempotency-Key。相同操作者、路徑、鍵與請求內容重送回傳首次結果，鍵相同但內容不同回 409。401 重新登入，403 無該操作權限，404 找不到或跨租戶，409 版本過期或已鎖定，422 配點或條件不符，429 提示稍後再試。錯誤包含 code、message、request_id，衝突回目前可見版本。等待結算回 202 與建議重查時間，頁面離開即停止輪詢。</p>
+<h3>16.2 儲存與工作處理</h3>
+<ul>
+<li>補齊 §7 角色欄位 draft、version、initial_attributes、activated_at、hidden、paused，唯一鍵 (league_id, season_id, player_id)。骰子與配點紀錄保存在 roll_log。事件與卡片關聯必須同聯盟。徽章唯一鍵含角色、徽章及範圍。</li>
+<li>新增 life_jobs，欄位含 league_id、game_id、data_version、event_type、state、attempts、lease_until、next_run_at、last_error_code。唯一鍵為聯盟、場次、版本、事件類型。新增 life_rulesets 保存規則與欄位可用性快照，life_audit 保存操作者、時間、版本差異及原因。</li>
+<li>沿用核心成功提交後的狀態。獨立掃描器按版本找出未處理的定稿、重開及作廢，定期比對卡片和來源補漏。不得讓遊戲資料表、佇列或影像服務不可用阻止完賽。重算涵蓋原、新出賽人員及已確認缺賽人員。</li>
+<li>以角色串行重算，先建立新批次，從最早受影響處順算。工作提交前比對來源版本、角色版本與有效批次，過期結果放棄並重新排程。以批次指標原子切換讀取版本。重跑舊場引發後續重算時，同場同來源版本可以有不同推導批次，但同時只能有一筆有效結果。</li>
+<li>工作租約逾期可接手。暫時性失敗依 1、5、30 分鐘重試，仍失敗轉人工處理；資料不完整先標記待核實，不無限重試。已完成者不重發徽章或通知。季末結算使用相同批次機制。</li>
+</ul>
+<h3>16.3 M2、M3 交易邊界</h3>
+<p>汗水幣和球場幣各有追加式流水。錢包按聯盟、球員、幣別持有，角色只標示來源與賽季。§7 的角色錢包為顯示投影。流水記錄來源、唯一交易鍵、正負差額、原交易及餘額。發放率、週期、上限、跨季有效期與兌換成本未核准前不發幣。</p>
+<p>訓練道具試辦同屬性同場取最高倍率，最高 1.3，生效場次與使用紀錄凍結。修訂按原效果重算，不再次消耗。兌換以同一交易鎖定庫存及餘額，建立待發券單；外部發券使用同一訂單號查詢與重試。確認失敗才沖正，逾時先對帳。核銷需商家授權且僅一次。成績修訂造成餘額不足時列入人工覆核，不自動扣款或取消已履行服務。</p>
+<h2 id="ch17"><span>17</span>測試、效能與營運</h2>
+<h3>17.1 自動化驗收矩陣</h3>
+<p>以下搭配 §9.2 驗收。測試資料使用合成球員；公式測試固定時間、骰子、場次順序與參數版本。</p>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>編號</th>
+<th>測試操作</th>
+<th>必須觀察到的結果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>C01</td>
+<td>兩台裝置重送第一擲與重擲</td>
+<td>只有兩組伺服器結果，第三擲被拒</td>
+</tr>
+<tr>
+<td>C02</td>
+<td>單項加到 12，再放一顆；移回後確認</td>
+<td>超限不可確認，合法後總點數符合 §13.1</td>
+</tr>
+<tr>
+<td>G01</td>
+<td>將 §15.1 兩安更正為一安</td>
+<td>45.51 改為 44.47，舊值可追溯且只計一次</td>
+</tr>
+<tr>
+<td>G02</td>
+<td>59.99、60、80、85、99 邊界</td>
+<td>依賽前值選倍率，二刀流不超 85，其餘不超 99</td>
+</tr>
+<tr>
+<td>G03</td>
+<td>缺賽兩場、第三場、未知場、回歸</td>
+<td>前兩場不扣，第三場套下限，未知中斷，回歸正常成長</td>
+</tr>
+<tr>
+<td>D01</td>
+<td>同場有兩筆打擊與兩筆投球資料</td>
+<td>分開加總，只有一張卡與一次出賽</td>
+</tr>
+<tr>
+<td>D02</td>
+<td>同日雙重賽反序定稿、後補前一場</td>
+<td>依實際次序重播，挑戰只授章一次</td>
+</tr>
+<tr>
+<td>D03</td>
+<td>修訂後球員從名單消失，舊工作較晚返回</td>
+<td>移除舊貢獻，舊工作無法覆蓋新批次</td>
+</tr>
+<tr>
+<td>P01</td>
+<td>換聯盟、撤銷綁定、猜測他人角色編號</td>
+<td>無私人資料，舊快取清除，禁止寫入</td>
+</tr>
+<tr>
+<td>S01</td>
+<td>封季後撤下模板授權、補登舊場</td>
+<td>姓名不再顯示，舊季報告更新，新季保持不變</td>
+</tr>
+<tr>
+<td>O01</td>
+<td>停用遊戲、停止工作程序、戰報圖片失敗</td>
+<td>核心比賽可完賽，恢復後自動補漏</td>
+</tr>
+<tr>
+<td>E01</td>
+<td>M2 同時兌換最後一件、重送核銷</td>
+<td>不超賣、不重扣，第二次核銷不能成功</td>
+</tr>
+</tbody></table></div>
+<h3>17.2 試辦目標與回復</h3>
+<p>以專案既有 512 MB 部署條件為試驗前提。以下是驗收目標，尚無實測結果。</p>
+<ul>
+<li>分別測量核心單獨運行、加上遊戲、再加上聯盟戰報產圖三種情境。以 20 場各 30 人、100 次並行回顧讀取與一次整季重算為樣本。單一低併發工作程序起步，限制每批處理角色數，不把全季圖片或事件一次載入。</li>
+<li>比較核心完賽延遲第 95 百分位，啟用遊戲後增加不逾 10%。已結算回顧讀取第 95 百分位低於 1 秒；正常負載下 95% 定稿在 2 分鐘內出現個人結果。記錄整個容器記憶體峰值、重啟與積壓時間。若峰值超過 400 MB 或有記憶體耗盡，暫停擴量並分離工作負載。</li>
+<li>告警涵蓋最老工作超過 10 分鐘、終止失敗、版本不符、重複發放及租戶資料異常。日誌只記識別碼與原因碼，不寫入完整私人回顧或券碼。</li>
+<li>發布前備份設定及結算版本，演練從事件重建單一角色。事故時分別關閉角色入口、工作程序及商業功能，保留比賽與工作紀錄，修復後先重播測試角色，再逐聯盟恢復。回退不刪正式成績。</li>
+</ul>
+<h2 id="ch18"><span>18</span>上線決策及成效驗證</h2>
+<div class="wide"><table>
+<thead>
+<tr>
+<th>階段</th>
+<th>交付物</th>
+<th>放行條件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>影子試算</td>
+<td>使用獲准歷史資料生成不對外顯示的角色與參數比較</td>
+<td>至少一季樣本；確認出勤可信度、陣營差距及可用屬性</td>
+</tr>
+<tr>
+<td>M1 小規模試辦</td>
+<td>創角至封季完整流程、功能開關及重播工具</td>
+<td>§9.2 與 §17 的 M1 案例通過，完成權限及復原演練</td>
+</tr>
+<tr>
+<td>M1 擴大</td>
+<td>球員回饋、負載報告、規則版次與客服說明</td>
+<td>無重複計算、無跨聯盟資料外洩、達成效能目標，產品確認校準值</td>
+</tr>
+<tr>
+<td>M2／M3</td>
+<td>依 §6 分批開放</td>
+<td>幣值模型、交易對帳、內容授權及履約流程分別通過審查</td>
+</tr>
+</tbody></table></div>
+<p><strong>追蹤方式。</strong> 以聯盟、賽季為範圍去重。開通率為已確認角色人數除以有綁定且有出賽的可開通人數，分子也限同一群體。賽後回看率為七日內開啟卡片數除以已滿七日的有效卡片數。挑戰選用率為選定正式目標的角色數除以有可選目標且看過回顧的角色數。下一場回訪率僅計有後續出賽且已滿觀察期的角色。另追蹤結算延遲、修訂差異及玩家反映的戰術壓力。</p>
+<p><strong>試辦評審要回答的問題。</strong> 球員能否說明屬性為何改變？沒有安打的球員能否找到有意義的成果？記錄員是否因遊戲多做了額外輸入？玩家是否為了挑戰而改變團隊戰術？若最後兩項出現問題，優先停用相關條件並回看規則，再決定是否擴大。</p>
+</main>
+<script>function highlight(){for(const a of document.querySelectorAll('nav a'))a.classList.toggle('on',a.hash===(location.hash||'#ch0'))}window.onhashchange=highlight;highlight()</script></html>

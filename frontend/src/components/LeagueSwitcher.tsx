@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { switchLeague } from "@/api/client";
+import { clearLifeData } from "@/life/lifeCache";
 import type { Membership } from "@/api/types";
 import { roleLabel } from "@/lib/roles";
 
@@ -40,8 +41,10 @@ export function LeagueSwitcher({ memberships, activeLeagueId, onSwitched }: Leag
       toast.error("切換聯盟失敗，請重試");
       return;
     }
-    // Every cached query belongs to the old league (and /me's role).
+    // Every cached query belongs to the old league (and /me's role), including
+    // the private 野球人生 data and its saved reroll keys.
     queryClient.clear();
+    clearLifeData(queryClient);
     onSwitched();
     navigate("/games");
   }

@@ -1,4 +1,5 @@
 import type { TeamTotalsSide } from "@/api/types";
+import { locateKey } from "./crossChecks";
 import { CELL_STATE_CLASS, cellState } from "./validation";
 
 interface LineScoreEntryProps {
@@ -97,6 +98,7 @@ function LineScoreRow({
             <input
               type="number"
               aria-label={`${name} 第 ${i + 1} 局得分`}
+              data-locate={locateKey(side, "innings", "runs")}
               className={stateClass ? `grid-cell ${stateClass}` : "grid-cell"}
               placeholder="/"
               value={runs[i] ?? ""}

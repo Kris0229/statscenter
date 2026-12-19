@@ -618,7 +618,7 @@ def validate_game(
     checks = run_validation_checks(db, game)
     return ValidateResult(
         ok=overall_ok(checks),
-        checks=[ValidateCheck(name=c.name, ok=c.ok, detail=c.detail) for c in checks],
+        checks=[ValidateCheck.from_check(c) for c in checks],
     )
 
 
@@ -643,7 +643,7 @@ def finalize_game(
     _require_current_version(game, body.data_version)
 
     checks = run_validation_checks(db, game)
-    check_results = [ValidateCheck(name=c.name, ok=c.ok, detail=c.detail) for c in checks]
+    check_results = [ValidateCheck.from_check(c) for c in checks]
     if not overall_ok(checks) and not body.force:
         return FinalizeResponse(needs_confirmation=True, checks=check_results, game=None)
 

@@ -20,6 +20,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
 import { RouterLink } from "@/components/RouterLink";
+import { LifeEntry } from "@/life/LifeEntry";
 
 const TITLE_LABELS: Record<string, string> = {
   manager: "領隊",
@@ -80,6 +81,8 @@ export function PlayerPage() {
         }
         action={<Badge label={`#${player.number}`} variant="neutral" />}
       />
+
+      <LifeEntry playerId={player.id} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         {hasBatting && (

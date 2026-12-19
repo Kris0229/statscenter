@@ -8,6 +8,9 @@ import { LeaguesPage } from "./pages/admin/LeaguesPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
 import { GamesListPage } from "./pages/GamesListPage";
+import { LifeCardPage } from "./pages/life/LifeCardPage";
+import { LifeCreatePage } from "./pages/life/LifeCreatePage";
+import { LifeHomePage } from "./pages/life/LifeHomePage";
 import { LeaderboardsPage } from "./pages/LeaderboardsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MyTeamPage } from "./pages/MyTeamPage";
@@ -67,6 +70,30 @@ export function App() {
         <Route path="/leaderboards" element={<LeaderboardsPage />} />
         <Route path="/standings" element={<StandingsPage />} />
         <Route path="/players/:playerId" element={<PlayerPage />} />
+        <Route
+          path="/life"
+          element={
+            <RedirectSuperAdmin>
+              <LifeHomePage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/games/:gameId"
+          element={
+            <RedirectSuperAdmin>
+              <LifeCardPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/create"
+          element={
+            <RedirectSuperAdmin>
+              <LifeCreatePage />
+            </RedirectSuperAdmin>
+          }
+        />
         <Route path="/teams" element={<TeamsPage />} />
         <Route path="/teams/:teamId" element={<TeamRosterPage />} />
         <Route

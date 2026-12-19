@@ -58,11 +58,14 @@ export function resolveMediaUrl(url: string): string {
 export class ApiError extends Error {
   status: number;
   code: string | undefined;
+  /** The parsed JSON error body, when there was one (e.g. a /life 409 carries the current character). */
+  body: unknown;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message);
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -189,20 +192,22 @@ async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = 
   return res;
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetchWithAuth(path, options);
 
   if (!res.ok) {
     let detail = `request failed: ${res.status}`;
     let code: string | undefined;
+    let parsed: unknown;
     try {
-      const body = (await res.json()) as { detail?: string; code?: string };
+      parsed = await res.json();
+      const body = parsed as { detail?: string; code?: string };
       detail = body.detail ?? detail;
       code = body.code;
     } catch {
       // response body wasn't JSON — keep the generic message
     }
-    throw new ApiError(res.status, detail, code);
+    throw new ApiError(res.status, detail, code, parsed);
   }
   if (res.status === 204) {
     return undefined as T;

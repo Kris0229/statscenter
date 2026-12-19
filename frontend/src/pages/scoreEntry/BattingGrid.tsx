@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import type { KeyboardEvent } from "react";
 
 import type { Player, Position } from "../../api/types";
+import { locateKey } from "./crossChecks";
 import { useGridNav } from "./gridNavigation";
 import { CELL_STATE_CLASS, cellState, ghostLabel, hitsInconsistent, rowIdentityKey } from "./validation";
 import type { CellState } from "./validation";
@@ -81,6 +82,8 @@ const PA_COLUMNS: ColDef[] = [
 const STAT_COLUMNS: ColDef[] = [...RESULT_COLUMNS, ...PA_COLUMNS];
 
 interface BattingGridProps {
+  /** Which team this grid edits — tags cells for cross-check locating. */
+  side?: "home" | "away";
   players: Player[];
   positions: Position[];
   rows: BattingRow[];
@@ -96,6 +99,7 @@ interface BattingGridProps {
 const ERROR_STAT_KEYS: (keyof BattingRowLine)[] = ["h", "b2", "b3", "hr"];
 
 export function BattingGrid({
+  side,
   players,
   positions,
   rows,
@@ -248,6 +252,7 @@ export function BattingGrid({
                       ref={registerCell(rowIndex, i + 2)}
                       type="number"
                       aria-label={col.label}
+                      data-locate={side ? locateKey(side, "batting", col.key) : undefined}
                       className={cellClass(statStates[i])}
                       value={cellValue(line, col.key)}
                       disabled={readOnly}

@@ -1,0 +1,2150 @@
+{
+  "schema_version": "bl04.v1",
+  "description": "野球人生 M1 BL04 合成試算資料集（涵蓋 §14 八種邊界情境 a–h 與出賽認定），全部使用合成資料。",
+  "league": {
+    "name": "BL04 試算合成聯盟",
+    "slug": "bl04-synth",
+    "sport": "baseball",
+    "timezone": "Asia/Taipei"
+  },
+  "season": {
+    "year": 2026,
+    "name": "2026 BL04 合成季",
+    "innings_per_game": 7,
+    "is_current": true,
+    "start_date": null,
+    "end_date": null
+  },
+  "teams": [
+    {
+      "team_key": "TEAM_RED",
+      "name": "合成紅隊"
+    },
+    {
+      "team_key": "TEAM_BLUE",
+      "name": "合成藍隊"
+    },
+    {
+      "team_key": "TEAM_GREEN",
+      "name": "合成綠隊"
+    }
+  ],
+  "players": [
+    {
+      "player_key": "P_RED_01",
+      "team_key": "TEAM_RED",
+      "name": "合成紅01",
+      "number": 1,
+      "positions": "P,1B"
+    },
+    {
+      "player_key": "P_RED_02",
+      "team_key": "TEAM_RED",
+      "name": "合成紅02",
+      "number": 2,
+      "positions": "C"
+    },
+    {
+      "player_key": "P_RED_03",
+      "team_key": "TEAM_RED",
+      "name": "合成紅03",
+      "number": 3,
+      "positions": "RF"
+    },
+    {
+      "player_key": "P_RED_04",
+      "team_key": "TEAM_RED",
+      "name": "合成紅04",
+      "number": 4,
+      "positions": "SS"
+    },
+    {
+      "player_key": "P_RED_05",
+      "team_key": "TEAM_RED",
+      "name": "合成紅05",
+      "number": 5,
+      "positions": "CF"
+    },
+    {
+      "player_key": "P_RED_06",
+      "team_key": "TEAM_RED",
+      "name": "合成紅06",
+      "number": 6,
+      "positions": "2B"
+    },
+    {
+      "player_key": "P_RED_07",
+      "team_key": "TEAM_RED",
+      "name": "合成紅07",
+      "number": 7,
+      "positions": "LF"
+    },
+    {
+      "player_key": "P_BLUE_01",
+      "team_key": "TEAM_BLUE",
+      "name": "合成藍01",
+      "number": 11,
+      "positions": "P"
+    },
+    {
+      "player_key": "P_BLUE_02",
+      "team_key": "TEAM_BLUE",
+      "name": "合成藍02",
+      "number": 12,
+      "positions": "SS"
+    },
+    {
+      "player_key": "P_BLUE_03",
+      "team_key": "TEAM_BLUE",
+      "name": "合成藍03",
+      "number": 13,
+      "positions": "CF"
+    },
+    {
+      "player_key": "P_BLUE_04",
+      "team_key": "TEAM_BLUE",
+      "name": "合成藍04",
+      "number": 14,
+      "positions": "1B"
+    },
+    {
+      "player_key": "P_GREEN_01",
+      "team_key": "TEAM_GREEN",
+      "name": "合成綠01",
+      "number": 21,
+      "positions": "P"
+    },
+    {
+      "player_key": "P_GREEN_02",
+      "team_key": "TEAM_GREEN",
+      "name": "合成綠02",
+      "number": 22,
+      "positions": "C"
+    }
+  ],
+  "capability_profiles": {
+    "default_conservative": {
+      "batting_core": "complete",
+      "pitching_core": "complete",
+      "official_score_innings": "complete",
+      "batting_extra_base": "undetermined",
+      "batting_rbi": "undetermined",
+      "batting_steals": "undetermined",
+      "batting_sacrifices": "undetermined",
+      "batting_bb_separate": "undetermined",
+      "player_fielding_errors": "undetermined",
+      "outfield_appearance": "undetermined",
+      "pitching_bf_control": "undetermined",
+      "game_mvp": "undetermined",
+      "reliable_start_time": "not_recorded",
+      "reliable_doubleheader_order": "not_recorded",
+      "game_available_roster": "not_recorded",
+      "season_frozen_dates": "not_recorded",
+      "accept_indirect_pinch_run": "undetermined"
+    },
+    "league_with_verified_start_time_and_steals": {
+      "batting_core": "complete",
+      "pitching_core": "complete",
+      "official_score_innings": "complete",
+      "batting_extra_base": "complete",
+      "batting_rbi": "complete",
+      "batting_steals": "complete",
+      "batting_sacrifices": "complete",
+      "batting_bb_separate": "complete",
+      "player_fielding_errors": "undetermined",
+      "outfield_appearance": "undetermined",
+      "pitching_bf_control": "undetermined",
+      "game_mvp": "undetermined",
+      "reliable_start_time": "complete",
+      "reliable_doubleheader_order": "complete",
+      "game_available_roster": "not_recorded",
+      "season_frozen_dates": "not_recorded",
+      "accept_indirect_pinch_run": "complete"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "BL04-A1",
+      "category": "a_unknown_vs_zero",
+      "title": "個人失誤預設 0 且全隊失誤 > 0（_check_errors_advisory 跳過）",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-A1",
+        "game_date": "2026-04-05",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 1,
+          "home_runs": 2
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 2,
+          "lob": 1
+        },
+        "away": {
+          "errors": 1,
+          "lob": 2
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_01",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 2,
+          "r": 2,
+          "rbi": 1,
+          "so": 1,
+          "e": 0
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "rbi": 1,
+          "so": 1,
+          "e": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "so": 1,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 2,
+          "r": 2,
+          "er": 2,
+          "so": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "validation_ok": true,
+        "error_check_skipped": true,
+        "official_score": {
+          "home": 2,
+          "away": 1,
+          "winner": "home"
+        },
+        "players": [
+          {
+            "player_key": "P_RED_01",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "two_way": true,
+            "team_result": "win",
+            "batting_agg": {
+              "pa": 3,
+              "ab": 3,
+              "h": 2,
+              "e": 0
+            },
+            "pitching_agg": {
+              "outs": 3,
+              "bf": 3,
+              "h": 1,
+              "so": 1
+            },
+            "observable_events": [
+              "appearance",
+              "team_win",
+              "hit",
+              "pitching_outs",
+              "pitching_so"
+            ],
+            "disabled_events": [
+              "fielding_zero_error",
+              "pitching_control",
+              "outfield_appearance"
+            ],
+            "def_zero_error_awarded": false
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-A2",
+      "category": "a_unknown_vs_zero",
+      "title": "投手 bf 預設 0 未記錄、h/bb/hp 全 0（CTL 不可誤判達標）",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-A2",
+        "game_date": "2026-04-06",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "rbi": 1,
+          "so": 0
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 0,
+          "r": 0,
+          "so": 2
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 9,
+          "bf": 0,
+          "ab": 3,
+          "h": 0,
+          "bb": 0,
+          "hp": 0,
+          "r": 0,
+          "er": 0,
+          "so": 2,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 1,
+          "bb": 0,
+          "hp": 0,
+          "r": 1,
+          "er": 1,
+          "so": 0,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "validation_ok": true,
+        "official_score": {
+          "home": 1,
+          "away": 0,
+          "winner": "home"
+        },
+        "players": [
+          {
+            "player_key": "P_RED_01",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "two_way": false,
+            "team_result": "win",
+            "pitching_agg": {
+              "outs": 9,
+              "bf": 0,
+              "h": 0,
+              "bb": 0,
+              "hp": 0,
+              "so": 2
+            },
+            "observable_events": [
+              "appearance",
+              "team_win",
+              "pitching_outs",
+              "pitching_so"
+            ],
+            "disabled_events": [
+              "pitching_control"
+            ],
+            "ctl_control_awarded": false
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-A3",
+      "category": "a_unknown_vs_zero",
+      "title": "攻守差額（客隊 9 安對主隊投手被打 8 安）與得分差額 force=true 完賽",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-A3",
+        "game_date": "2026-04-07",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": true
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 4,
+          "home_runs": 3
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        },
+        {
+          "player_key": "P_BLUE_03",
+          "bat_order": 2,
+          "sub_index": 0,
+          "position_code": "CF"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 4,
+          "h": 3,
+          "r": 3,
+          "rbi": 3
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 5,
+          "h": 5,
+          "r": 3,
+          "rbi": 2
+        },
+        {
+          "slot": [
+            2,
+            0
+          ],
+          "ab": 5,
+          "h": 4,
+          "r": 2,
+          "rbi": 2
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 9,
+          "bf": 12,
+          "ab": 10,
+          "h": 8,
+          "r": 4,
+          "er": 4,
+          "is_loss": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 9,
+          "bf": 6,
+          "ab": 4,
+          "h": 3,
+          "r": 3,
+          "er": 3,
+          "is_win": true
+        }
+      ],
+      "expected": {
+        "validation_ok": false,
+        "forced_finalized": true,
+        "official_score": {
+          "home": 3,
+          "away": 4,
+          "winner": "away"
+        },
+        "discrepancy_preserved": {
+          "away_batting_h_sum": 9,
+          "home_pitching_h_sum": 8,
+          "away_batting_r_sum": 5,
+          "away_innings_r_sum": 4
+        },
+        "players": [
+          {
+            "player_key": "P_BLUE_02",
+            "team_key": "TEAM_BLUE",
+            "appearance_status": "APPEARED",
+            "team_result": "win",
+            "batting_agg": {
+              "pa": 5,
+              "ab": 5,
+              "h": 5,
+              "r": 3
+            }
+          },
+          {
+            "player_key": "P_BLUE_03",
+            "team_key": "TEAM_BLUE",
+            "appearance_status": "APPEARED",
+            "team_result": "win",
+            "batting_agg": {
+              "pa": 5,
+              "ab": 5,
+              "h": 4,
+              "r": 2
+            }
+          },
+          {
+            "player_key": "P_RED_01",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "team_result": "loss",
+            "pitching_agg": {
+              "outs": 9,
+              "h": 8,
+              "r": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-B1",
+      "category": "b_start_time",
+      "title": "start_time 為 NULL，僅有 game_date 與 finalized_at（不可用 finalized_at 代開賽時間）",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-B1",
+        "game_date": "2026-04-12",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 0,
+          "r": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 0,
+          "r": 0,
+          "er": 0,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "start_time_reliable": false,
+        "finalized_at_usable_as_start_time": false,
+        "challenge_auto_award_allowed": false,
+        "midseason_signup_effective_policy": "next_calendar_day_asia_taipei"
+      }
+    },
+    {
+      "case_id": "BL04-B2",
+      "category": "b_start_time",
+      "title": "有填表定 start_time=09:00 但聯盟未開啟 reliable_start_time 開關",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-B2",
+        "game_date": "2026-04-13",
+        "start_time": "09:00:00",
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 1,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1
+        }
+      ],
+      "expected": {
+        "official_score": {
+          "home": 1,
+          "away": 1,
+          "winner": "tie"
+        },
+        "start_time_reliable": false,
+        "challenge_auto_award_allowed": false,
+        "team_win_awarded": false
+      }
+    },
+    {
+      "case_id": "BL04-C1",
+      "category": "c_doubleheader",
+      "title": "同日雙重賽（無 start_time，且先建 G2 後建 G1 使 game_id 反序）",
+      "capability_profile": "default_conservative",
+      "games": [
+        {
+          "sub_id": "BL04-C1-G2_CREATED_FIRST",
+          "code": "DH-G2",
+          "game_date": "2026-04-19",
+          "start_time": null,
+          "home_team_key": "TEAM_RED",
+          "away_team_key": "TEAM_BLUE",
+          "innings": [
+            {
+              "inning_no": 1,
+              "away_runs": 0,
+              "home_runs": 2
+            }
+          ],
+          "home_lineup": [
+            {
+              "player_key": "P_RED_04",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "away_lineup": [
+            {
+              "player_key": "P_BLUE_02",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "home_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 3,
+              "h": 2,
+              "r": 2
+            }
+          ],
+          "away_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 3,
+              "h": 0,
+              "r": 0
+            }
+          ],
+          "home_pitching": [
+            {
+              "player_key": "P_RED_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 3,
+              "ab": 3,
+              "h": 0,
+              "r": 0,
+              "er": 0,
+              "is_win": true
+            }
+          ],
+          "away_pitching": [
+            {
+              "player_key": "P_BLUE_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 3,
+              "ab": 3,
+              "h": 2,
+              "r": 2,
+              "er": 2,
+              "is_loss": true
+            }
+          ]
+        },
+        {
+          "sub_id": "BL04-C1-G1_CREATED_SECOND",
+          "code": "DH-G1",
+          "game_date": "2026-04-19",
+          "start_time": null,
+          "home_team_key": "TEAM_RED",
+          "away_team_key": "TEAM_BLUE",
+          "innings": [
+            {
+              "inning_no": 1,
+              "away_runs": 1,
+              "home_runs": 0
+            }
+          ],
+          "home_lineup": [
+            {
+              "player_key": "P_RED_04",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "away_lineup": [
+            {
+              "player_key": "P_BLUE_02",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "home_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 3,
+              "h": 0,
+              "r": 0
+            }
+          ],
+          "away_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 3,
+              "h": 1,
+              "r": 1
+            }
+          ],
+          "home_pitching": [
+            {
+              "player_key": "P_RED_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 3,
+              "ab": 3,
+              "h": 1,
+              "r": 1,
+              "er": 1,
+              "is_loss": true
+            }
+          ],
+          "away_pitching": [
+            {
+              "player_key": "P_BLUE_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 3,
+              "ab": 3,
+              "h": 0,
+              "r": 0,
+              "er": 0,
+              "is_win": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "same_date_game_count": 2,
+        "ordering_reliable": false,
+        "fallback_sort_key": [
+          "game_date",
+          "game_id"
+        ],
+        "fallback_ordered_sub_ids": [
+          "BL04-C1-G2_CREATED_FIRST",
+          "BL04-C1-G1_CREATED_SECOND"
+        ],
+        "challenge_auto_award_allowed": false,
+        "duplicate_challenge_award_prevented": true,
+        "player_appearances_on_date": {
+          "P_RED_04": 2
+        }
+      }
+    },
+    {
+      "case_id": "BL04-C2",
+      "category": "c_doubleheader",
+      "title": "同日雙重賽（聯盟確認可信 start_time 09:00 與 13:30）",
+      "capability_profile": "league_with_verified_start_time_and_steals",
+      "games": [
+        {
+          "sub_id": "BL04-C2-G2_LATER",
+          "code": "DH2-G2",
+          "game_date": "2026-04-20",
+          "start_time": "13:30:00",
+          "home_team_key": "TEAM_RED",
+          "away_team_key": "TEAM_BLUE",
+          "innings": [
+            {
+              "inning_no": 1,
+              "away_runs": 0,
+              "home_runs": 1
+            }
+          ],
+          "home_lineup": [
+            {
+              "player_key": "P_RED_04",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "away_lineup": [
+            {
+              "player_key": "P_BLUE_02",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "home_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 2,
+              "h": 1,
+              "r": 1
+            }
+          ],
+          "away_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 2,
+              "h": 0,
+              "r": 0
+            }
+          ],
+          "home_pitching": [
+            {
+              "player_key": "P_RED_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 2,
+              "ab": 2,
+              "h": 0,
+              "r": 0,
+              "er": 0,
+              "is_win": true
+            }
+          ],
+          "away_pitching": [
+            {
+              "player_key": "P_BLUE_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 2,
+              "ab": 2,
+              "h": 1,
+              "r": 1,
+              "er": 1,
+              "is_loss": true
+            }
+          ]
+        },
+        {
+          "sub_id": "BL04-C2-G1_EARLIER",
+          "code": "DH2-G1",
+          "game_date": "2026-04-20",
+          "start_time": "09:00:00",
+          "home_team_key": "TEAM_RED",
+          "away_team_key": "TEAM_BLUE",
+          "innings": [
+            {
+              "inning_no": 1,
+              "away_runs": 1,
+              "home_runs": 0
+            }
+          ],
+          "home_lineup": [
+            {
+              "player_key": "P_RED_04",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "away_lineup": [
+            {
+              "player_key": "P_BLUE_02",
+              "bat_order": 1,
+              "sub_index": 0,
+              "position_code": "SS"
+            }
+          ],
+          "home_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 2,
+              "h": 0,
+              "r": 0
+            }
+          ],
+          "away_batting": [
+            {
+              "slot": [
+                1,
+                0
+              ],
+              "ab": 2,
+              "h": 1,
+              "r": 1
+            }
+          ],
+          "home_pitching": [
+            {
+              "player_key": "P_RED_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 2,
+              "ab": 2,
+              "h": 1,
+              "r": 1,
+              "er": 1,
+              "is_loss": true
+            }
+          ],
+          "away_pitching": [
+            {
+              "player_key": "P_BLUE_01",
+              "seq": 1,
+              "outs": 3,
+              "bf": 2,
+              "ab": 2,
+              "h": 0,
+              "r": 0,
+              "er": 0,
+              "is_win": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "same_date_game_count": 2,
+        "ordering_reliable": true,
+        "ordered_sub_ids": [
+          "BL04-C2-G1_EARLIER",
+          "BL04-C2-G2_LATER"
+        ],
+        "challenge_auto_award_allowed": true
+      }
+    },
+    {
+      "case_id": "BL04-D1",
+      "category": "d_midseason_transfer",
+      "title": "季中轉隊（P_RED_05 紅隊出賽 → 轉至藍隊 → 藍隊出賽；舊紅隊 SeasonRoster 變 inactive）",
+      "capability_profile": "default_conservative",
+      "transfer_action": {
+        "player_key": "P_RED_05",
+        "from_team_key": "TEAM_RED",
+        "to_team_key": "TEAM_BLUE",
+        "new_number": 55
+      },
+      "pre_transfer_game": {
+        "code": "BL04-D1-PRE",
+        "game_date": "2026-04-25",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_GREEN",
+        "innings": [
+          {
+            "inning_no": 1,
+            "away_runs": 0,
+            "home_runs": 2
+          }
+        ],
+        "home_lineup": [
+          {
+            "player_key": "P_RED_05",
+            "bat_order": 1,
+            "sub_index": 0,
+            "position_code": "CF"
+          }
+        ],
+        "away_lineup": [
+          {
+            "player_key": "P_GREEN_02",
+            "bat_order": 1,
+            "sub_index": 0,
+            "position_code": "C"
+          }
+        ],
+        "home_batting": [
+          {
+            "slot": [
+              1,
+              0
+            ],
+            "ab": 3,
+            "h": 2,
+            "r": 2
+          }
+        ],
+        "away_batting": [
+          {
+            "slot": [
+              1,
+              0
+            ],
+            "ab": 3,
+            "h": 0,
+            "r": 0
+          }
+        ],
+        "home_pitching": [
+          {
+            "player_key": "P_RED_01",
+            "seq": 1,
+            "outs": 3,
+            "bf": 3,
+            "ab": 3,
+            "h": 0,
+            "r": 0,
+            "er": 0,
+            "is_win": true
+          }
+        ],
+        "away_pitching": [
+          {
+            "player_key": "P_GREEN_01",
+            "seq": 1,
+            "outs": 3,
+            "bf": 3,
+            "ab": 3,
+            "h": 2,
+            "r": 2,
+            "er": 2,
+            "is_loss": true
+          }
+        ]
+      },
+      "post_transfer_game": {
+        "code": "BL04-D1-POST",
+        "game_date": "2026-05-02",
+        "start_time": null,
+        "home_team_key": "TEAM_BLUE",
+        "away_team_key": "TEAM_GREEN",
+        "innings": [
+          {
+            "inning_no": 1,
+            "away_runs": 2,
+            "home_runs": 1
+          }
+        ],
+        "home_lineup": [
+          {
+            "player_key": "P_RED_05",
+            "bat_order": 1,
+            "sub_index": 0,
+            "position_code": "CF"
+          }
+        ],
+        "away_lineup": [
+          {
+            "player_key": "P_GREEN_02",
+            "bat_order": 1,
+            "sub_index": 0,
+            "position_code": "C"
+          }
+        ],
+        "home_batting": [
+          {
+            "slot": [
+              1,
+              0
+            ],
+            "ab": 3,
+            "h": 1,
+            "r": 1
+          }
+        ],
+        "away_batting": [
+          {
+            "slot": [
+              1,
+              0
+            ],
+            "ab": 3,
+            "h": 2,
+            "r": 2
+          }
+        ],
+        "home_pitching": [
+          {
+            "player_key": "P_BLUE_01",
+            "seq": 1,
+            "outs": 3,
+            "bf": 3,
+            "ab": 3,
+            "h": 2,
+            "r": 2,
+            "er": 2,
+            "is_loss": true
+          }
+        ],
+        "away_pitching": [
+          {
+            "player_key": "P_GREEN_01",
+            "seq": 1,
+            "outs": 3,
+            "bf": 3,
+            "ab": 3,
+            "h": 1,
+            "r": 1,
+            "er": 1,
+            "is_win": true
+          }
+        ]
+      },
+      "expected": {
+        "player_key": "P_RED_05",
+        "single_character_retained": true,
+        "season_roster_statuses": {
+          "TEAM_RED": "inactive",
+          "TEAM_BLUE": "active"
+        },
+        "per_game": [
+          {
+            "code": "BL04-D1-PRE",
+            "team_key": "TEAM_RED",
+            "team_result": "win",
+            "appearance_status": "APPEARED",
+            "h": 2
+          },
+          {
+            "code": "BL04-D1-POST",
+            "team_key": "TEAM_BLUE",
+            "team_result": "loss",
+            "appearance_status": "APPEARED",
+            "h": 1
+          }
+        ],
+        "season_total_h": 3
+      }
+    },
+    {
+      "case_id": "BL04-D2",
+      "category": "d_midseason_transfer",
+      "title": "重開轉隊前舊比賽並以原背號重新存檔再定稿（驗證 inactive SeasonRoster 仍正確歸人）",
+      "capability_profile": "default_conservative",
+      "depends_on_case": "BL04-D1",
+      "reopen_and_edit": {
+        "target_code": "BL04-D1-PRE",
+        "reason": "BL04 驗證轉隊前舊賽重開修正安打數",
+        "updated_home_batting_h": 1,
+        "updated_away_pitching_h": 1
+      },
+      "expected": {
+        "player_key": "P_RED_05",
+        "pre_game_roster_remains_inactive_red": true,
+        "pre_game_updated_h": 1,
+        "season_total_h_after_replay": 2
+      }
+    },
+    {
+      "case_id": "BL04-E1",
+      "category": "e_pinch_run_and_defense_only",
+      "title": "只排入打序／代守（is_pinch=true, position=RF）但 BattingLine 全為 0 且無投球",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-E1",
+        "game_date": "2026-05-05",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        },
+        {
+          "player_key": "P_RED_03",
+          "bat_order": 1,
+          "sub_index": 1,
+          "is_pinch": true,
+          "position_code": "RF"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        },
+        {
+          "slot": [
+            1,
+            1
+          ],
+          "ab": 0,
+          "h": 0,
+          "r": 0,
+          "sb": 0,
+          "cs": 0,
+          "e": 0
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 0,
+          "r": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 0,
+          "r": 0,
+          "er": 0,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "players": [
+          {
+            "player_key": "P_RED_03",
+            "team_key": "TEAM_RED",
+            "appearance_status": "UNKNOWN",
+            "appearance_gain_awarded": false,
+            "outfield_arm_awarded": false,
+            "def_zero_error_awarded": false,
+            "breaks_absence_streak": true,
+            "counts_as_absence": false
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-E2",
+      "category": "e_pinch_run_and_defense_only",
+      "title": "代跑無打席（pa=0）但留下明確跑壘數據（sb=1, r=1）",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-E2",
+        "game_date": "2026-05-06",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        },
+        {
+          "player_key": "P_RED_06",
+          "bat_order": 1,
+          "sub_index": 1,
+          "is_pinch": true,
+          "position_code": null
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 0
+        },
+        {
+          "slot": [
+            1,
+            1
+          ],
+          "ab": 0,
+          "h": 0,
+          "r": 1,
+          "sb": 1
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 0,
+          "r": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 0,
+          "r": 0,
+          "er": 0,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "players": [
+          {
+            "player_key": "P_RED_06",
+            "team_key": "TEAM_RED",
+            "batting_agg": {
+              "pa": 0,
+              "r": 1,
+              "sb": 1
+            },
+            "appearance_status_under_default_conservative": "UNKNOWN",
+            "appearance_status_under_indirect_pinch_run_enabled": "APPEARED",
+            "indirect_pinch_run_evidence": true
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-E3",
+      "category": "e_pinch_run_and_defense_only",
+      "title": "投手未取出局（outs=0, bf=2, h=1, bb=1）仍為正式投手出賽 + 二刀流同場投打只計一次出賽",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-E3",
+        "game_date": "2026-05-07",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 1,
+          "home_runs": 2
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_01",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "P"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 2,
+          "r": 2,
+          "rbi": 2
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 4,
+          "bb": 1,
+          "h": 1,
+          "r": 1,
+          "so": 1
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_07",
+          "seq": 1,
+          "outs": 0,
+          "bf": 2,
+          "ab": 1,
+          "h": 1,
+          "bb": 1,
+          "r": 1,
+          "er": 1
+        },
+        {
+          "player_key": "P_RED_01",
+          "seq": 2,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 0,
+          "bb": 0,
+          "r": 0,
+          "er": 0,
+          "so": 1,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 2,
+          "r": 2,
+          "er": 2,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "players": [
+          {
+            "player_key": "P_RED_07",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "appearance_basis": "pitching",
+            "pitching_agg": {
+              "outs": 0,
+              "bf": 2,
+              "h": 1,
+              "bb": 1
+            }
+          },
+          {
+            "player_key": "P_RED_01",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "two_way": true,
+            "appearance_count": 1,
+            "batting_agg": {
+              "pa": 3,
+              "h": 2
+            },
+            "pitching_agg": {
+              "outs": 3,
+              "bf": 3,
+              "so": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-F1",
+      "category": "f_ghost_player",
+      "title": "幽靈球員（ghost_no=1 投打皆出現）不得依背號猜身分，且不影響同隊真實球員結算",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-F1",
+        "game_date": "2026-05-10",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 1,
+          "home_runs": 3
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        },
+        {
+          "ghost_no": 1,
+          "bat_order": 2,
+          "sub_index": 0,
+          "position_code": "LF"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "rbi": 1
+        },
+        {
+          "slot": [
+            2,
+            0
+          ],
+          "ab": 3,
+          "h": 2,
+          "hr": 1,
+          "r": 2,
+          "rbi": 2
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "so": 1
+        }
+      ],
+      "home_pitching": [
+        {
+          "ghost_no": 1,
+          "seq": 1,
+          "outs": 3,
+          "bf": 3,
+          "ab": 3,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "so": 1
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 6,
+          "ab": 6,
+          "h": 3,
+          "r": 3,
+          "er": 3,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "validation_ok": true,
+        "ghost_rows_excluded": {
+          "batting": 1,
+          "pitching": 1
+        },
+        "ghost_mapped_to_any_player_id": false,
+        "official_score": {
+          "home": 3,
+          "away": 1,
+          "winner": "home"
+        },
+        "players": [
+          {
+            "player_key": "P_RED_02",
+            "team_key": "TEAM_RED",
+            "appearance_status": "APPEARED",
+            "team_result": "win",
+            "batting_agg": {
+              "pa": 3,
+              "h": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-G1",
+      "category": "g_bench_and_absence",
+      "title": "在籍且已有 SeasonRoster 的球員未出現於本場打序／投球（無板凳名單，不可判缺賽）",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-G1",
+        "game_date": "2026-05-12",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 0,
+          "r": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 0,
+          "r": 0,
+          "er": 0,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "available_roster_recorded": false,
+        "unlisted_players": [
+          {
+            "player_key": "P_RED_04",
+            "has_season_roster": true,
+            "appearance_status": "UNKNOWN",
+            "counts_as_absence": false,
+            "absence_decay_triggered": false,
+            "breaks_absence_streak": true
+          },
+          {
+            "player_key": "P_BLUE_04",
+            "has_season_roster": false,
+            "appearance_status": "UNKNOWN",
+            "counts_as_absence": false,
+            "absence_decay_triggered": false,
+            "breaks_absence_streak": true
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "BL04-H1",
+      "category": "h_season_dates_and_close",
+      "title": "Season 缺 start_date/end_date/closed_at（素人出身流派全季權重 1.0）+ 存在 reopened 場次擋封季",
+      "capability_profile": "default_conservative",
+      "game": {
+        "code": "BL04-H1",
+        "game_date": "2026-06-01",
+        "start_time": null,
+        "home_team_key": "TEAM_RED",
+        "away_team_key": "TEAM_BLUE",
+        "force_finalize": false,
+        "leave_reopened_after_finalize": true,
+        "reopen_reason": "BL04 模擬封季前仍有修訂中場次"
+      },
+      "innings": [
+        {
+          "inning_no": 1,
+          "away_runs": 0,
+          "home_runs": 1
+        }
+      ],
+      "team_totals": {
+        "home": {
+          "errors": 0,
+          "lob": null
+        },
+        "away": {
+          "errors": 0,
+          "lob": null
+        }
+      },
+      "home_lineup": [
+        {
+          "player_key": "P_RED_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "C"
+        }
+      ],
+      "away_lineup": [
+        {
+          "player_key": "P_BLUE_02",
+          "bat_order": 1,
+          "sub_index": 0,
+          "position_code": "SS"
+        }
+      ],
+      "home_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 1,
+          "r": 1
+        }
+      ],
+      "away_batting": [
+        {
+          "slot": [
+            1,
+            0
+          ],
+          "ab": 2,
+          "h": 0,
+          "r": 0
+        }
+      ],
+      "home_pitching": [
+        {
+          "player_key": "P_RED_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 0,
+          "r": 0,
+          "er": 0,
+          "is_win": true
+        }
+      ],
+      "away_pitching": [
+        {
+          "player_key": "P_BLUE_01",
+          "seq": 1,
+          "outs": 3,
+          "bf": 2,
+          "ab": 2,
+          "h": 1,
+          "r": 1,
+          "er": 1,
+          "is_loss": true
+        }
+      ],
+      "expected": {
+        "season_has_start_end_dates": false,
+        "season_has_close_status": false,
+        "rookie_lineage_phase": "fallback_flat",
+        "rookie_lineage_weight": 1.0,
+        "reopened_game_included_in_settlement": false,
+        "season_close_blocked_by_pending_game": true
+      }
+    }
+  ]
+}

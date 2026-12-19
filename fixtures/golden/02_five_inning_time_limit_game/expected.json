@@ -5,22 +5,268 @@
       {
         "name": "batting_h_vs_opponent_pitching_h",
         "ok": true,
-        "detail": "ok"
+        "detail": "ok",
+        "comparisons": [
+          {
+            "stat": "h",
+            "ok": true,
+            "batting": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "batting",
+              "fields": [
+                "h"
+              ],
+              "value": 2
+            },
+            "pitching": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "pitching",
+              "fields": [
+                "h"
+              ],
+              "value": 2
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          },
+          {
+            "stat": "h",
+            "ok": true,
+            "batting": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "batting",
+              "fields": [
+                "h"
+              ],
+              "value": 3
+            },
+            "pitching": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "pitching",
+              "fields": [
+                "h"
+              ],
+              "value": 3
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          }
+        ]
       },
       {
         "name": "batting_r_vs_opponent_pitching_r_and_innings",
         "ok": true,
-        "detail": "ok"
+        "detail": "ok",
+        "comparisons": [
+          {
+            "stat": "r",
+            "ok": true,
+            "batting": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "batting",
+              "fields": [
+                "r"
+              ],
+              "value": 1
+            },
+            "pitching": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "pitching",
+              "fields": [
+                "r"
+              ],
+              "value": 1
+            },
+            "difference": 0,
+            "innings": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "innings",
+              "fields": [
+                "runs"
+              ],
+              "value": 1
+            },
+            "innings_difference": 0
+          },
+          {
+            "stat": "r",
+            "ok": true,
+            "batting": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "batting",
+              "fields": [
+                "r"
+              ],
+              "value": 4
+            },
+            "pitching": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "pitching",
+              "fields": [
+                "r"
+              ],
+              "value": 4
+            },
+            "difference": 0,
+            "innings": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "innings",
+              "fields": [
+                "runs"
+              ],
+              "value": 4
+            },
+            "innings_difference": 0
+          }
+        ]
       },
       {
         "name": "batting_so_vs_opponent_pitching_so",
         "ok": true,
-        "detail": "ok"
+        "detail": "ok",
+        "comparisons": [
+          {
+            "stat": "so",
+            "ok": true,
+            "batting": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "batting",
+              "fields": [
+                "so"
+              ],
+              "value": 2
+            },
+            "pitching": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "pitching",
+              "fields": [
+                "so"
+              ],
+              "value": 2
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          },
+          {
+            "stat": "so",
+            "ok": true,
+            "batting": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "batting",
+              "fields": [
+                "so"
+              ],
+              "value": 1
+            },
+            "pitching": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "pitching",
+              "fields": [
+                "so"
+              ],
+              "value": 1
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          }
+        ]
       },
       {
         "name": "batting_bbhp_vs_opponent_pitching_bbhp",
         "ok": true,
-        "detail": "ok"
+        "detail": "ok",
+        "comparisons": [
+          {
+            "stat": "bb_hp",
+            "ok": true,
+            "batting": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "batting",
+              "fields": [
+                "bb",
+                "hp"
+              ],
+              "value": 0
+            },
+            "pitching": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "pitching",
+              "fields": [
+                "bb",
+                "hp"
+              ],
+              "value": 0
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          },
+          {
+            "stat": "bb_hp",
+            "ok": true,
+            "batting": {
+              "side": "away",
+              "team_id": 2,
+              "team_name": "Golden02客隊",
+              "role": "batting",
+              "fields": [
+                "bb",
+                "hp"
+              ],
+              "value": 1
+            },
+            "pitching": {
+              "side": "home",
+              "team_id": 1,
+              "team_name": "Golden02主隊",
+              "role": "pitching",
+              "fields": [
+                "bb",
+                "hp"
+              ],
+              "value": 1
+            },
+            "difference": 0,
+            "innings": null,
+            "innings_difference": null
+          }
+        ]
       }
     ]
   },

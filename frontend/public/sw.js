@@ -46,6 +46,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
+  // 野球人生是本人的私人資料（BL07，規格 §8、§13.2）：/api/v1/life 底下的請求一律直接走網路，
+  // 不讀也不寫任何快取，離線時就失敗，不會拿到別人或舊帳號的資料。
+  if (isLifeApi(url)) return;
+
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(() => caches.match("/").then((r) => r ?? caches.match(request))),
@@ -82,3 +86,7 @@ self.addEventListener("fetch", (event) => {
       .catch(() => caches.match(request)),
   );
 });
+
+function isLifeApi(url) {
+  return url.pathname === "/api/v1/life" || url.pathname.startsWith("/api/v1/life/");
+}

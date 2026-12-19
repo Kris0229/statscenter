@@ -430,10 +430,39 @@ export interface TeamTotalsSide {
   lob: number | null;
 }
 
+/** One side of a cross-team comparison and where its cells live:
+ * `side` + `role` (which grid) + `fields` (which columns). Mirrors backend
+ * `schemas/validate.py` CheckTotal. */
+export interface CheckTotal {
+  side: "home" | "away";
+  team_id: number;
+  team_name: string;
+  role: "batting" | "pitching" | "innings";
+  fields: string[];
+  value: number;
+}
+
+export type CheckStat = "h" | "r" | "so" | "bb_hp";
+
+/** One team's batters vs the opposing pitchers (plus, for runs, that team's
+ * line-score total). `difference` = batting - pitching. */
+export interface CheckComparison {
+  stat: CheckStat;
+  ok: boolean;
+  batting: CheckTotal;
+  pitching: CheckTotal;
+  difference: number;
+  innings: CheckTotal | null;
+  innings_difference: number | null;
+}
+
 export interface ValidateCheck {
   name: string;
   ok: boolean;
   detail: string;
+  /** Present for the four cross-team checks (BL03); empty for the advisory
+   * errors check. Optional so older responses still type-check. */
+  comparisons?: CheckComparison[];
 }
 
 export interface ValidateResult {

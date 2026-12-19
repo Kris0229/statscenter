@@ -2,7 +2,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -26,11 +26,13 @@ import {
   reopenGame,
   validateGame,
 } from "@/api/client";
-import type { InningRow, TeamTotalsSide, ValidateResult } from "@/api/types";
+import type { InningRow, TeamTotalsSide, ValidateCheck, ValidateResult } from "@/api/types";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
 import { BattingGrid, ScoreEntryLegend, blankBattingRow } from "./scoreEntry/BattingGrid";
+import { CrossCheckList } from "./scoreEntry/CrossCheckList";
+import { computeCrossChecks, countedBattingLines, countedPitchingLines } from "./scoreEntry/crossChecks";
 import { LineScoreEntry } from "./scoreEntry/LineScoreEntry";
 import type { PitchingRowLine, PitchingRowState } from "./scoreEntry/PitchingGrid";
 import { PitchingGrid, blankPitchingLine, blankPitchingRow } from "./scoreEntry/PitchingGrid";
@@ -52,6 +54,24 @@ const CHECK_FAIL_CLASS = "text-[var(--color-text-error)]";
 // Mirrors backend `_EDITABLE_STATUSES` (games.py) — drives the readonly cell
 // state so the grids visually match what the server will actually accept.
 const EDITABLE_STATUSES = new Set(["scheduled", "in_progress", "reopened"]);
+
+/** One finalize try for one saved state: the data_version it targets and the
+ * Idempotency-Key every (re)send of it uses. */
+interface FinalizeAttempt {
+  version: number;
+  key: string;
+  editSeq: number;
+}
+
+type SaveOutcome = { ok: true; version: number } | { ok: false };
+
+function newIdempotencyKey(gameId: number): string {
+  const random =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `web-${gameId}-${random}`;
+}
 
 export function ScoreEntryPage() {
   const params = useParams<{ gameId: string }>();
@@ -90,7 +110,10 @@ export function ScoreEntryPage() {
 
   const [seeded, setSeeded] = useState(false);
   const [innings, setInnings] = useState(7);
-  const [dataVersion, setDataVersion] = useState(0);
+  // The game's data_version as of our last successful write (or load). A ref,
+  // not state: the finalize flow saves and then finalizes within one click,
+  // and must never act on a version captured by a stale render.
+  const dataVersionRef = useRef(0);
   const [homeBatting, setHomeBatting] = useState<BattingRow[]>([]);
   const [awayBatting, setAwayBatting] = useState<BattingRow[]>([]);
   const [homePitching, setHomePitching] = useState<PitchingRowState[]>([]);
@@ -117,7 +140,28 @@ export function ScoreEntryPage() {
   const [finalizing, setFinalizing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [needsConfirmation, setNeedsConfirmation] = useState<ValidateResult["checks"] | null>(null);
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
+  // Set when the server answered finalize with needs_confirmation. Holds the
+  // attempt it answered, so "保留現有紀錄並完賽" re-sends that exact
+  // data_version and Idempotency-Key. Any input edit clears it (markEdited).
+  const [confirmation, setConfirmation] = useState<
+    { checks: ValidateCheck[]; attempt: FinalizeAttempt } | null
+  >(null);
+  // Bumped by every input edit — lets the finalize flow notice edits made
+  // while its saves were in flight, and invalidates a pending attempt.
+  const editSeqRef = useRef(0);
+  // The finalize attempt (version + Idempotency-Key) for the current saved
+  // state. Kept after a network failure so a retry re-sends the same key.
+  const pendingFinalizeRef = useRef<FinalizeAttempt | null>(null);
+  // Synchronous guard against double clicks: state updates are async, so a
+  // second click can land before isLoading re-renders the button.
+  const busyRef = useRef(false);
+
+  function markEdited() {
+    editSeqRef.current += 1;
+    pendingFinalizeRef.current = null;
+    setConfirmation(null);
+  }
 
   useEffect(() => {
     if (seeded || !initialDataQuery.data) return;
@@ -129,7 +173,7 @@ export function ScoreEntryPage() {
     const season = seasons.find((s) => s.id === game.season_id);
     const inn = season?.innings_per_game ?? 7;
     setInnings(inn);
-    setDataVersion(game.data_version);
+    dataVersionRef.current = game.data_version;
 
     const battingByLineup = new Map(battingLines.map((l) => [l.lineup_id, l]));
 
@@ -210,21 +254,25 @@ export function ScoreEntryPage() {
     field: keyof BattingRowLine,
     value: number | string | boolean | null,
   ) {
+    markEdited();
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, line: { ...row.line, [field]: value } } : row)));
   }
 
   function handleBattingNumberChange(team: "home" | "away", index: number, value: string) {
+    markEdited();
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, numberText: value } : row)));
   }
 
   function handleAddBattingRow(team: "home" | "away") {
+    markEdited();
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
     setter((prev) => [...prev, blankBattingRow(prev.length + 1)]);
   }
 
   function handleToggleBattingGhost(team: "home" | "away", index: number) {
+    markEdited();
     const batting = team === "home" ? homeBatting : awayBatting;
     const pitching = team === "home" ? homePitching : awayPitching;
     const setter = team === "home" ? setHomeBatting : setAwayBatting;
@@ -246,16 +294,19 @@ export function ScoreEntryPage() {
     field: keyof PitchingRowLine,
     value: number | boolean,
   ) {
+    markEdited();
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, line: { ...row.line, [field]: value } } : row)));
   }
 
   function handlePitchingNumberChange(team: "home" | "away", index: number, value: string) {
+    markEdited();
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => prev.map((row, i) => (i === index ? { ...row, numberText: value } : row)));
   }
 
   function handleTogglePitchingGhost(team: "home" | "away", index: number) {
+    markEdited();
     const batting = team === "home" ? homeBatting : awayBatting;
     const pitching = team === "home" ? homePitching : awayPitching;
     const setter = team === "home" ? setHomePitching : setAwayPitching;
@@ -289,6 +340,7 @@ export function ScoreEntryPage() {
   }
 
   function handleSelectPitchingGhostNo(team: "home" | "away", index: number, value: number | "new") {
+    markEdited();
     const batting = team === "home" ? homeBatting : awayBatting;
     const pitching = team === "home" ? homePitching : awayPitching;
     const setter = team === "home" ? setHomePitching : setAwayPitching;
@@ -297,6 +349,7 @@ export function ScoreEntryPage() {
   }
 
   function handleAddPitcher(team: "home" | "away") {
+    markEdited();
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => [
       ...prev,
@@ -305,11 +358,13 @@ export function ScoreEntryPage() {
   }
 
   function handleRemovePitcher(team: "home" | "away", index: number) {
+    markEdited();
     const setter = team === "home" ? setHomePitching : setAwayPitching;
     setter((prev) => prev.filter((_, i) => i !== index));
   }
 
   function handleRunsChange(side: "home" | "away", inningIndex: number, value: number | null) {
+    markEdited();
     if (side === "away") {
       setAwayRuns((prev) => prev.map((v, i) => (i === inningIndex ? value ?? 0 : v)));
     } else {
@@ -318,27 +373,34 @@ export function ScoreEntryPage() {
   }
 
   function handleTotalsChange(side: "home" | "away", field: "errors", value: number) {
+    markEdited();
     const setter = side === "home" ? setHomeTotals : setAwayTotals;
     setter((prev) => ({ ...prev, [field]: value }));
   }
 
-  async function handleSave() {
-    if (!initialDataQuery.data) return;
+  /** Saves every section in order. Each PUT only succeeds against the exact
+   * current data_version and bumps it by one, so on success `version` is the
+   * server's version after our last write. Stops at the first failure and
+   * names the section that failed; sections before it stay saved. */
+  async function saveAll(): Promise<SaveOutcome> {
+    if (!initialDataQuery.data) return { ok: false };
     const { game, homeTeam, awayTeam } = initialDataQuery.data;
-    setSaving(true);
-    setActionError(null);
-    setConflict(false);
+    let step = "";
     try {
-      let v = dataVersion;
+      let v = dataVersionRef.current;
+      const advance = () => {
+        v += 1;
+        dataVersionRef.current = v;
+      };
 
       // Step 1: save lineups (rows with a resolvable jersey number or Ghost #n) —
       // this is what creates/updates the game_lineups the batting PUT keys off.
+      step = `${homeTeam.name}（主隊）打線`;
       const homeLineupResult = await putLineup(game.id, homeTeam.id, buildLineupRows(homeBatting), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
+      step = `${awayTeam.name}（客隊）打線`;
       const awayLineupResult = await putLineup(game.id, awayTeam.id, buildLineupRows(awayBatting), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
 
       // Re-attach the lineup_ids the server just assigned/reassigned.
       const reattach = (rows: BattingRow[], lineupResult: typeof homeLineupResult): BattingRow[] =>
@@ -378,22 +440,22 @@ export function ScoreEntryPage() {
             return { lineup_id: lineup_id as number, ...stats };
           });
 
+      step = `${homeTeam.name}（主隊）打擊成績`;
       await putBattingLines(game.id, homeTeam.id, buildBattingLines(homeBattingReattached), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
+      step = `${awayTeam.name}（客隊）打擊成績`;
       await putBattingLines(game.id, awayTeam.id, buildBattingLines(awayBattingReattached), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
       setHomeBattingSaved(homeBattingReattached);
       setAwayBattingSaved(awayBattingReattached);
 
       // Step 3: pitching, resolved by jersey number or ghost_no directly (no lineup dependency).
+      step = `${homeTeam.name}（主隊）投手`;
       await putPitchingLines(game.id, homeTeam.id, buildPitchingLines(homePitching), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
+      step = `${awayTeam.name}（客隊）投手`;
       await putPitchingLines(game.id, awayTeam.id, buildPitchingLines(awayPitching), v);
-      v += 1;
-      setDataVersion(v);
+      advance();
       setHomePitchingSaved(homePitching);
       setAwayPitchingSaved(awayPitching);
 
@@ -401,26 +463,44 @@ export function ScoreEntryPage() {
       const inningRows: InningRow[] = Array.from({ length: innings }, (_, i) => ({
         inning_no: i + 1, away_runs: awayRuns[i] ?? 0, home_runs: homeRuns[i] ?? null,
       }));
+      step = "逐局比分";
       await putInnings(game.id, inningRows, v);
-      v += 1;
-      setDataVersion(v);
+      advance();
+      step = "球隊失誤";
       await putTeamTotals(game.id, homeTotals, awayTotals, v);
-      v += 1;
-      setDataVersion(v);
+      advance();
       setAwayRunsSaved(awayRuns);
       setHomeRunsSaved(homeRuns);
       setHomeTotalsSaved(homeTotals);
       setAwayTotalsSaved(awayTotals);
 
       setValidateResult(null);
-      setNeedsConfirmation(null);
+      return { ok: true, version: v };
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setConflict(true);
       } else {
-        setActionError(err instanceof ApiError ? err.message : "儲存失敗");
+        const reason = err instanceof ApiError ? err.message : "儲存失敗";
+        setActionError(`「${step}」儲存失敗：${reason}。之前的段落已儲存，這一段和之後的輸入尚未儲存。`);
       }
+      return { ok: false };
+    }
+  }
+
+  async function handleSave() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setSaving(true);
+    setActionError(null);
+    setConflict(false);
+    setConflictNotice(null);
+    // Saving changes what the server would check — an earlier prompt no longer applies.
+    setConfirmation(null);
+    pendingFinalizeRef.current = null;
+    try {
+      await saveAll();
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   }
@@ -438,26 +518,108 @@ export function ScoreEntryPage() {
     }
   }
 
-  async function handleFinalize(force = false) {
+  /** Someone else changed the game (409). Drop any confirmation, reload the
+   * latest data from the server and show what the checks say about it now. */
+  async function reloadAfterConflict() {
+    setConfirmation(null);
+    pendingFinalizeRef.current = null;
+    editSeqRef.current += 1;
+    const refreshed = await initialDataQuery.refetch();
+    if (!refreshed.data) {
+      setConflict(true);
+      return;
+    }
+    setSeeded(false); // the seeding effect reloads every grid from the fresh data
+    setConflictNotice(
+      "資料已被其他人更新，已重新載入最新資料。先前的確認已失效；下方是最新資料的檢查結果，請確認後再按「完賽」。",
+    );
+    try {
+      setValidateResult(await validateGame(refreshed.data.game.id));
+    } catch {
+      setValidateResult(null);
+    }
+  }
+
+  /** Sends one finalize request for `attempt`. A needs_confirmation answer
+   * opens the prompt; success leaves the page. */
+  async function sendFinalize(attempt: FinalizeAttempt, force: boolean) {
     if (!initialDataQuery.data) return;
+    const { game } = initialDataQuery.data;
+    try {
+      const result = await finalizeGame(game.id, attempt.version, { force, idempotencyKey: attempt.key });
+      if (result.needs_confirmation) {
+        setConfirmation({ checks: result.checks.filter((c) => !c.ok), attempt });
+        return;
+      }
+      pendingFinalizeRef.current = null;
+      navigate(`/games/${game.id}/boxscore`);
+    } catch (err) {
+      setConfirmation(null);
+      if (err instanceof ApiError && err.status === 409) {
+        await reloadAfterConflict();
+      } else if (err instanceof ApiError) {
+        setActionError(err.message);
+      } else {
+        // No answer from the server: the finalize may or may not have landed.
+        // pendingFinalizeRef keeps the same Idempotency-Key, so pressing
+        // 完賽 again re-sends this exact request instead of a new one.
+        setActionError("完賽請求沒有收到伺服器回應。請再按一次「完賽」重送，不會重複定稿。");
+      }
+    }
+  }
+
+  async function handleFinalize() {
+    if (!initialDataQuery.data || busyRef.current) return;
+    busyRef.current = true;
+    setFinalizing(true);
+    setActionError(null);
+    setConflict(false);
+    setConflictNotice(null);
+    setConfirmation(null);
+    try {
+      let attempt = pendingFinalizeRef.current;
+      if (!attempt || attempt.editSeq !== editSeqRef.current) {
+        // Save everything first; finalize only if every section saved.
+        const editSeqAtStart = editSeqRef.current;
+        const saved = await saveAll();
+        if (!saved.ok) return;
+        if (editSeqRef.current !== editSeqAtStart) {
+          setActionError("儲存期間又有新的修改，尚未完賽。請再按一次「完賽」。");
+          return;
+        }
+        // Finalize against the version the server reports now; if it moved
+        // past our own last write, someone else changed the game meanwhile.
+        const latest = await fetchGame(initialDataQuery.data.game.id);
+        if (latest.data_version !== saved.version) {
+          await reloadAfterConflict();
+          return;
+        }
+        attempt = {
+          version: latest.data_version,
+          key: newIdempotencyKey(latest.id),
+          editSeq: editSeqAtStart,
+        };
+        pendingFinalizeRef.current = attempt;
+      }
+      await sendFinalize(attempt, false);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "完賽失敗");
+    } finally {
+      busyRef.current = false;
+      setFinalizing(false);
+    }
+  }
+
+  async function handleConfirmFinalize() {
+    if (!confirmation || busyRef.current) return;
+    busyRef.current = true;
     setFinalizing(true);
     setActionError(null);
     try {
-      const { game } = initialDataQuery.data;
-      const idempotencyKey = `web-${game.id}-${Date.now()}`;
-      const result = await finalizeGame(game.id, dataVersion, { force, idempotencyKey });
-      if (result.needs_confirmation) {
-        setNeedsConfirmation(result.checks);
-        return;
-      }
-      navigate(`/games/${game.id}/boxscore`);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setConflict(true);
-      } else {
-        setActionError(err instanceof ApiError ? err.message : "完賽失敗");
-      }
+      // Same data_version and Idempotency-Key the server just checked; no reason needed.
+      await sendFinalize(confirmation.attempt, true);
     } finally {
+      busyRef.current = false;
       setFinalizing(false);
     }
   }
@@ -465,7 +627,7 @@ export function ScoreEntryPage() {
   async function handleReopenAndReload() {
     if (!initialDataQuery.data) return;
     try {
-      await reopenGame(initialDataQuery.data.game.id, "資料版本衝突，重新載入修正", dataVersion);
+      await reopenGame(initialDataQuery.data.game.id, "資料版本衝突，重新載入修正", dataVersionRef.current);
     } catch {
       // ignore — even if reopen itself races, the reload below picks up whatever is current
     }
@@ -486,6 +648,19 @@ export function ScoreEntryPage() {
     new Set(homeBatting.map((r) => r.ghostNo).filter((n): n is number => n !== null)),
   ).sort((a, b) => a - b);
   const awayNextGhostNo = nextGhostNo(awayBatting, awayPitching);
+  // Live cross-team totals from what is on screen (BL03) — same rules as the
+  // server's check, pinned by fixtures/cross_checks/cases.json.
+  const liveChecks = computeCrossChecks({
+    home: {
+      id: homeTeam.id, name: homeTeam.name, inningsRuns: homeRuns,
+      batting: countedBattingLines(homeBatting), pitching: countedPitchingLines(homePitching),
+    },
+    away: {
+      id: awayTeam.id, name: awayTeam.name, inningsRuns: awayRuns,
+      batting: countedBattingLines(awayBatting), pitching: countedPitchingLines(awayPitching),
+    },
+  });
+  const liveMismatches = liveChecks.flatMap((c) => c.comparisons).filter((c) => !c.ok).length;
   const homeNextGhostNo = nextGhostNo(homeBatting, homePitching);
 
   return (
@@ -529,6 +704,7 @@ export function ScoreEntryPage() {
 
       <Heading level={2} className="mt-6 mb-2">{awayTeam.name}（客隊）打擊</Heading>
       <BattingGrid
+        side="away"
         players={awayPlayers}
         positions={positions}
         rows={awayBatting}
@@ -542,6 +718,7 @@ export function ScoreEntryPage() {
       />
       <Heading level={2} className="mt-6 mb-2">{awayTeam.name} 投手</Heading>
       <PitchingGrid
+        side="away"
         players={awayPlayers}
         rows={awayPitching}
         savedRows={awayPitchingSaved}
@@ -559,6 +736,7 @@ export function ScoreEntryPage() {
 
       <Heading level={2} className="mt-6 mb-2">{homeTeam.name}（主隊）打擊</Heading>
       <BattingGrid
+        side="home"
         players={homePlayers}
         positions={positions}
         rows={homeBatting}
@@ -572,6 +750,7 @@ export function ScoreEntryPage() {
       />
       <Heading level={2} className="mt-6 mb-2">{homeTeam.name} 投手</Heading>
       <PitchingGrid
+        side="home"
         players={homePlayers}
         rows={homePitching}
         savedRows={homePitchingSaved}
@@ -589,6 +768,19 @@ export function ScoreEntryPage() {
 
       <ScoreEntryLegend />
 
+      <section aria-labelledby="live-cross-check-heading" className="mt-6">
+        <Heading level={2} id="live-cross-check-heading" className="mb-1">
+          攻守合計對照（即時）
+        </Heading>
+        <p className="mb-2 text-sm" role="status">
+          {liveMismatches === 0
+            ? "✓ 目前輸入的攻守合計全部相符。"
+            : `⚠ 目前有 ${liveMismatches} 組攻守合計不一致。`}
+          包含尚未儲存的輸入。差異只表示兩邊合計不同，不代表哪一位球員記錯；點合計可跳到對應欄位。
+        </p>
+        <CrossCheckList comparisons={liveChecks.flatMap((c) => c.comparisons)} />
+      </section>
+
       <div className="mt-4 flex flex-wrap gap-3">
         <Button label={saving ? "儲存中…" : "儲存"} variant="secondary" onClick={handleSave} isLoading={saving} />
         <Button
@@ -600,13 +792,19 @@ export function ScoreEntryPage() {
         <Button
           label={finalizing ? "完賽中…" : "完賽"}
           variant="primary"
-          onClick={() => handleFinalize(false)}
+          onClick={handleFinalize}
           isLoading={finalizing}
-          isDisabled={!validateResult?.ok}
+          isDisabled={readOnly || saving}
         />
       </div>
 
       <FormError message={actionError} />
+
+      {conflictNotice && (
+        <div role="status" className="mt-4">
+          <Banner status="info" title={conflictNotice} />
+        </div>
+      )}
 
       {validateResult && (
         <ul className="mt-4 grid gap-1 text-sm">
@@ -618,27 +816,37 @@ export function ScoreEntryPage() {
         </ul>
       )}
 
-      {needsConfirmation && (
-        <div className="mt-4">
+      {confirmation && (
+        <div role="alertdialog" aria-label="完賽前確認" className="mt-4">
           <Banner
             status="warning"
-            title="定稿前有以下項目雙方數字不一致，請確認："
+            title={`完賽前提醒：以下 ${confirmation.checks.length} 項攻守合計不一致`}
+            description="差異只表示兩邊合計不同，不代表哪位球員記錯。可返回編輯，或保留現有紀錄直接完賽（數字不會被修改）。"
             collapsible={false}
           >
-            <ul className="grid gap-1 text-sm">
-              {needsConfirmation.map((c) => (
-                <li key={c.name} className={c.ok ? CHECK_OK_CLASS : CHECK_FAIL_CLASS}>
-                  {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 flex gap-2">
-              <Button label="返回修改" variant="secondary" size="sm" onClick={() => setNeedsConfirmation(null)} />
+            {confirmation.checks.map((c) =>
+              c.comparisons && c.comparisons.length > 0 ? (
+                <CrossCheckList key={c.name} comparisons={c.comparisons.filter((cmp) => !cmp.ok)} />
+              ) : (
+                // Checks without structured data (the advisory errors check, or an older server).
+                <p key={c.name} className={`text-sm ${CHECK_FAIL_CLASS}`}>
+                  ⚠ {c.name}:{c.detail}
+                </p>
+              ),
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
               <Button
-                label="已知悉，仍要定稿"
-                variant="destructive"
+                label="返回編輯"
+                variant="secondary"
                 size="sm"
-                onClick={() => handleFinalize(true)}
+                onClick={() => setConfirmation(null)}
+                isDisabled={finalizing}
+              />
+              <Button
+                label="保留現有紀錄並完賽"
+                variant="primary"
+                size="sm"
+                onClick={handleConfirmFinalize}
                 isLoading={finalizing}
               />
             </div>

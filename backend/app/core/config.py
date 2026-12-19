@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,6 +38,33 @@ class Settings(BaseSettings):
     SUPERADMIN_PASSWORD: str | None = None
 
     INVITATION_TTL_DAYS: int = 7
+
+    # 野球人生全域開關（BASEBALL_LIFE_DESIGN §1.4）。false 時 /api/v1/life 全部回 404。
+    LIFE_ENABLED: bool = False
+    # 野球人生試辦名單（§1.4）：逗號分隔的聯盟 id；空白＝沒有任何聯盟獲准。格式錯誤時啟動即失敗。
+    LIFE_PILOT_LEAGUE_IDS: str = ""
+    # 野球人生背景結算 worker 設定（BL10，設計文件 §7.3–§7.4）
+    LIFE_WORKER_POLL_SECONDS: int = 5
+    LIFE_WORKER_LEASE_SECONDS: int = 120
+    LIFE_WORKER_RECONCILE_INTERVAL_SECONDS: int = 3600
+    LIFE_WORKER_BATCH_GAMES: int = 40
+    LIFE_WORKER_LOCK_TIMEOUT_MS: int = 5000
+
+    @field_validator("LIFE_PILOT_LEAGUE_IDS")
+    @classmethod
+    def _check_life_pilot_league_ids(cls, v: str) -> str:
+        if v.strip():
+            for part in v.split(","):
+                if not (part.strip().isascii() and part.strip().isdigit()):
+                    raise ValueError(
+                        f"LIFE_PILOT_LEAGUE_IDS must be comma-separated integer league ids, got {part.strip()!r}",
+                    )
+        return v
+
+    @property
+    def life_pilot_league_ids(self) -> frozenset[int]:
+        raw = self.LIFE_PILOT_LEAGUE_IDS.strip()
+        return frozenset(int(p) for p in raw.split(",")) if raw else frozenset()
 
     @property
     def cors_origins_list(self) -> list[str]:
