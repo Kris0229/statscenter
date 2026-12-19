@@ -63,6 +63,7 @@ npm run lint && npm run build && npm test
 | T28 | Astryx：成績輸入頁 | D | T25 | 高 | done |
 | T29 | Astryx：清理舊相依＋截圖＋對比掃描 | D | T26、T27、T28 | 中 | done |
 | T30 | 修 bug：匯出排行榜檔名含中文造成 500 | 獨立 | 無 | 低 | done |
+| T31 | 戰報圖：定稿時背景預先產生＋渲染鎖 | 獨立 | 無 | 中 | done |
 
 ## 可以平行的組合（給 coder2）
 
@@ -620,6 +621,42 @@ npm run lint && npm run build && npm test
   4. 新增測試：賽季名稱含 `"` 或換行字元時回 200，標頭沒有被截斷或插入多餘的參數。
   5. 既有的 4 個 `test_exports.py` 測試不修改、仍然通過；後端全套通過。
 - **注意（需要 lead 決定，不在 T30 範圍）**：Boxscore 匯出的檔名其實組在 `backend/app/api/games.py:756`，用的是 `game.code`（沒有就用 `game.id`），不是賽季名稱。所以驗收 3 在修正前就會通過，它只是防止退步。如果 `game.code` 允許填中文，那裡會有一模一樣的 500；要修就得動 `games.py`，超出「只動 exports.py」的限制。coder 做 T30 時請順手確認 `game.code` 能不能存入中文，把結果寫在回報裡，不要自己改 `games.py`。
+
+### T31 戰報圖：定稿時背景預先產生＋渲染鎖
+- **狀態**：done
+- **依賴**：無（規格在 SPEC §9）
+- **風險**：中。會改到定稿端點；定稿屬於「計分表資料」路徑，背景工作絕對不能讓定稿失敗或改變定稿的回應。
+- **會動到**：
+  - 新增 `backend/app/services/report_image.py`（`ensure_report_image`、`generate_report_image_job`）
+  - `backend/app/services/report_render.py`（鎖＋內部渲染函式）
+  - `backend/app/api/reports.py`（`get_report_image` 改呼叫共用函式）
+  - `backend/app/api/games.py`（只有 `finalize_game`：加 `BackgroundTasks` 參數，commit 後排工作）
+  - `backend/tests/conftest.py`（autouse fixture，預設關掉背景工作）
+  - 新增 `backend/tests/test_report_image_pregen.py`
+  - `backend/tests/test_super_admin_readonly.py`（只改 monkeypatch 的目標）
+  - 不動：`public.py`、migration、`render.yaml`、`Dockerfile`、CI、前端、中文字型
+- **不可平行**：會改 `games.py` 與 `conftest.py`，不要和其他正在改這兩個檔的後端任務同時做；可以和純前端任務平行。
+- **內容**：照 SPEC §9.2–§9.5。
+- **要跑的指令**（`DATABASE_URL` 必須是本機測試資料庫，見「共用驗收指令」；測試會清空該資料庫）：
+  ```bash
+  cd backend && export DATABASE_URL=<本機測試資料庫>
+  .venv/bin/ruff check app tests
+  .venv/bin/pytest -q tests/test_report_image_pregen.py tests/test_report_image.py tests/test_public_api.py tests/test_super_admin_readonly.py tests/test_score_entry.py tests/test_golden_dataset.py
+  .venv/bin/pytest -q
+  git checkout -- '../fixtures/golden/*/scoreboard.png'   # 若 Golden 測試改寫了 PNG，只還原 PNG
+  ```
+- **驗收條件**（新測試全部放在 `test_report_image_pregen.py`；除了第 9 條，Playwright 一律 mock，不可真的開 Chromium）：
+  1. **定稿後背景產圖**：啟用背景工作後定稿 → 200；`report_images` 有該場的一列，`data_version` 等於定稿後的版本、`template_version` 是目前版本、`url` 有值；渲染剛好被呼叫 1 次。接著 `GET /games/{id}/report/image` 回 `cached: true`，渲染次數仍是 1。
+  2. **強制定稿**（檢核不過、`force: true`）同樣會產圖。
+  3. **不該排工作的情況**：回 `needs_confirmation: true` 時；用相同 `Idempotency-Key` 重送時；兩者渲染次數都不增加。
+  4. **背景失敗不影響定稿**：渲染丟例外、Storage 存檔丟例外各測一次 → 定稿仍回 200、比賽狀態是 `final`、`data_version` 已加一、排行榜已更新；`report_images` 沒有新列；有一筆 ERROR 等級的 log（用 `caplog` 斷言，內容含 `game_id`）。之後 `GET …/report/image` 仍可現場產生（`cached: false`）。
+  5. **重開再定稿**：第二次定稿後 `report_images` 仍只有一列，`data_version` 是新的，`url` 換新，舊檔有被要求刪除。
+  6. **背景工作用自己的 session**：斷言工作裡用的 session 不是 request 的那一個，而且結束後（成功與失敗兩種情況）都有被關閉。
+  7. **鎖會序列化並行呼叫**：把內部渲染函式換成「記錄同時進行數、睡一小段時間」的假函式，用 4 個以上的執行緒同時呼叫 `render_html_to_png` → 最大同時進行數是 1，全部都有回傳。
+  8. **快取命中不渲染、也不等鎖**：(a) 已有有效快取時呼叫 `ensure_report_image` → 渲染 0 次；(b) 另一個執行緒正握著渲染鎖時，快取命中的呼叫仍然立刻回傳；(c) 第一次查詢沒命中、拿到鎖之後重查已命中（模擬等鎖期間別人已經產好）→ 渲染 0 次，回 `generated=False`。
+  9. **既有行為不變**：`test_report_image.py`（5 個）與 `test_golden_dataset.py` 不修改且通過（這兩個會真的開 Chromium，確認加鎖後仍正常）；`test_public_api.py` 的「公開端點絕不呼叫 Playwright」測試通過；`test_super_admin_readonly.py` 只改替換目標、斷言不變。
+  10. `ruff` 無錯誤；後端全套通過。
+- **回報時請寫明**：`conftest.py` 的 autouse fixture 怎麼關掉背景工作、新測試怎麼換回來；全套測試時間和改動前相比有沒有明顯變慢。
 
 ---
 

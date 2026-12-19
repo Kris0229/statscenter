@@ -20,10 +20,8 @@ from app.db.session import get_db
 from app.models import Game, Report, ReportImage
 from app.schemas.report import ReportCreate, ReportHighlights, ReportOut, ReportUpdate
 from app.schemas.report_image import ReportImageOut
-from app.services.report_render import render_html_to_png
-from app.services.report_template import TEMPLATE_VERSION, build_report_data, render_report_html
+from app.services import report_image
 from app.services.reports import build_report_highlights, default_report_title, render_auto_content
-from app.services.storage import get_storage_backend
 
 router = APIRouter(tags=["reports"])
 
@@ -77,42 +75,11 @@ def get_report_image(
     if variant != "template":
         raise ApiError(422, f"unsupported variant: {variant!r}", "invalid_input")
 
-    cached = db.query(ReportImage).filter(
-        ReportImage.game_id == game_id, ReportImage.variant == variant,
-    ).one_or_none()
-    if (
-        cached is not None
-        and cached.data_version == game.data_version
-        and cached.template_version == TEMPLATE_VERSION
-    ):
-        return {**_report_image_dict(cached), "cached": True}
-
-    data = build_report_data(db, game)
-    html = render_report_html(data)
-    png_bytes = render_html_to_png(html)
-
-    storage = get_storage_backend()
-    old_url = cached.url if cached is not None else None
-    url = storage.save(filename=f"report-{game_id}.png", content=png_bytes, content_type="image/png")
-
-    if cached is None:
-        cached = ReportImage(
-            league_id=league_id, game_id=game_id, variant=variant,
-            template_version=TEMPLATE_VERSION, data_version=game.data_version, url=url,
-        )
-        db.add(cached)
-    else:
-        cached.template_version = TEMPLATE_VERSION
-        cached.data_version = game.data_version
-        cached.url = url
-        cached.generated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(cached)
-
-    if old_url is not None:
-        storage.delete(old_url)  # best-effort; stale cache row already replaced above
-
-    return {**_report_image_dict(cached), "cached": False}
+    try:
+        row, generated = report_image.ensure_report_image(db, game, variant)
+    except report_image.ReportImageUnavailable as exc:
+        raise ApiError(422, "report image is only available for a final game", "invalid_input") from exc
+    return {**_report_image_dict(row), "cached": not generated}
 
 
 def _report_image_dict(row: ReportImage) -> dict:

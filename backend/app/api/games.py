@@ -2,7 +2,7 @@
 import io
 from datetime import date, datetime, time, timezone
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ from app.schemas.innings import InningRow, InningsUpsert, TeamTotalsUpsert
 from app.schemas.lineup import LineupRowOut, LineupUpsert
 from app.schemas.pitching import PitchingLineOut, PitchingLinesUpsert
 from app.schemas.validate import FinalizeResponse, ValidateCheck, ValidateResult
+from app.services import report_image
 from app.services.boxscore import build_boxscore
 from app.services.exports import build_boxscore_workbook
 from app.services.game_validation import overall_ok, run_validation_checks
@@ -625,6 +626,7 @@ def validate_game(
 def finalize_game(
     game_id: int,
     body: FinalizeRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: Principal = Depends(_require_admin),
     league_id: int = Depends(get_current_league_id),
@@ -663,6 +665,9 @@ def finalize_game(
     refresh_leaderboard_views(db)
     db.commit()
     db.refresh(game)
+    # Only after a real, committed finalize (SPEC §9.4); runs after the
+    # response is sent, in its own session, and never fails the request.
+    background_tasks.add_task(report_image.generate_report_image_job, game.id)
     return FinalizeResponse(needs_confirmation=False, checks=check_results, game=GameOut.model_validate(game))
 
 

@@ -7,7 +7,7 @@ from fastapi.routing import APIRoute
 import openpyxl
 import pytest
 
-from app.api import reports as reports_api
+from app.services import report_render
 from app.main import app as fastapi_app
 from app.models import Game, GameInning, Media, Player, Report, ReportImage, Season, Team
 from app.services.materialized_views import refresh_leaderboard_views
@@ -116,7 +116,7 @@ def _seed_league_data(db_session, *, suffix: str) -> dict:
 @pytest.fixture
 def two_leagues(db_session, monkeypatch):
     # Avoid spawning headless Chromium for the report/image endpoint tests.
-    monkeypatch.setattr(reports_api, "render_html_to_png", lambda _html: b"\x89PNG\r\n\x1a\nfake-png")
+    monkeypatch.setattr(report_render, "render_html_to_png", lambda _html: b"\x89PNG\r\n\x1a\nfake-png")
     a = _seed_league_data(db_session, suffix="Alpha")
     b = _seed_league_data(db_session, suffix="Beta")
     super_admin = make_user(

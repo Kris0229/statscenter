@@ -13,6 +13,7 @@ from app.core.security import create_access_token, hash_password
 from app.db.session import get_db as get_db_dependency
 from app.main import app as fastapi_app
 from app.models import BattingLine, GameLineup, League, PitchingLine, Player, SeasonRoster, User
+from app.services import report_image
 from app.services.memberships import add_membership
 from app.services.position_seed import seed_default_positions
 from app.services.rate_limit import login_limiter
@@ -31,6 +32,16 @@ def _reset_login_rate_limiter():
     login_limiter.reset()
     yield
     login_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def _disable_report_image_pregen(monkeypatch):
+    """Finalize queues a report-image render as a BackgroundTask, which
+    TestClient runs synchronously before returning. Make it a no-op by
+    default so finalizing doesn't launch Chromium and the first GET after
+    finalize still reports `cached: false`; T31's tests
+    (test_report_image_pregen.py) put the real job back (SPEC §9.5)."""
+    monkeypatch.setattr(report_image, "generate_report_image_job", lambda _game_id: None)
 
 
 @pytest.fixture(scope="session")

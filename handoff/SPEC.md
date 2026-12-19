@@ -587,3 +587,56 @@ Astryx 的 npm 套件在 `@astryxdesign` scope 下。**不要安裝沒有 scope 
 | 6 PWA 卡舊版 | `sw.js` 的 `CACHE_VERSION` 與 `CLEAR_API_CACHE` |
 
 登入、schema／migration 都屬於 REVIEW.md「一定要先問 Kris」的類別：本輪方向已由 Kris 核准，但只限寫程式與本機測試，上線仍須 Kris 逐項同意。
+
+---
+
+## 9. 戰報計分板圖：定稿時背景預先產生＋一次只渲染一張（2026-12-08 追加，Kris 已同意）
+
+### 9.1 為什麼要改
+
+- 現況：`GET /games/{id}/report/image`（`app/api/reports.py`）在第一次有人看的時候才用 Playwright Chromium 截圖，存到 Storage，快取在 `report_images`（比對 `data_version` 與 `template_version`）。公開頁只讀快取、不產圖（§6.2）。
+- 問題：正式環境只有 512MB。第一個看的人要等數秒；多場比賽同時沒有快取時會同時開多個 Chromium，可能把記憶體用完。
+- 不在範圍：不動 `render.yaml`／`Dockerfile`／CI／前端；不引入 Celery 或 Redis；不處理中文字型（另案）；不新增 migration（`report_images` 表不變）；公開端點仍然不得產圖。
+
+### 9.2 共用函式「確保圖片存在」
+
+新檔 `app/services/report_image.py`：
+
+`ensure_report_image(db, game, variant="template") -> (ReportImage, generated: bool)`
+
+1. 查 `report_images`；`data_version` 與 `template_version` 都符合 → 直接回傳，`generated=False`。**這一步不拿鎖**，快取命中不可以被正在進行的渲染卡住。
+2. 沒命中 → 取得渲染鎖（§9.3）。
+3. **拿到鎖之後重新查一次**：比賽與快取列都要從資料庫重新讀（不可以用 session 裡的舊物件）。這時命中 → 回傳，`generated=False`，不渲染。比賽這時已經不是 `final` → 丟出例外，由呼叫端處理（端點回 422，背景工作記 log 後結束）。
+4. 仍然沒命中 → 組資料、產 HTML、渲染、存檔、新增或更新 `report_images`、commit、刪除舊檔（盡力而為）。寫入的 `data_version` 是**組資料時讀到的版本**。回傳 `generated=True`。
+5. 第 3、4 步整段都在鎖裡面。
+
+行為與現在端點裡的那段程式相同，只是搬出來並加上鎖與重查。
+
+`GET /games/{id}/report/image` 改為呼叫這個函式：權限、404、非 `final` 回 422、不支援的 `variant` 回 422、回應欄位都不變；`cached = not generated`。它仍然是備援：背景工作失敗或還沒跑完時，現場產生。
+
+### 9.3 渲染鎖
+
+- 放在 `app/services/report_render.py`，模組層級、程序內。`render_html_to_png` 自己會拿這把鎖，所以任何呼叫者（包含之後新增的）都不可能同時開兩個 Chromium。
+- 使用 `threading.RLock`（可重入），不是單純的 `threading.Lock`。原因：`ensure_report_image` 必須握著鎖做「重查＋渲染」，而 `render_html_to_png` 裡面會再拿同一把鎖；用不可重入的鎖會自己卡死自己。對其他執行緒的效果和 `Lock` 一樣。
+- 實際開 Chromium 的程式移到同檔的內部函式（例如 `_render`），`render_html_to_png` 只負責「拿鎖 → 呼叫它」，方便測試替換。
+- 不設等待逾時。Playwright 的啟動與載入本身有 30 秒逾時，不會無限期佔住鎖。
+- 已知限制（寫進模組註解）：鎖只在單一程序內有效。目前正式環境的啟動指令是單一 worker，所以成立；之後如果改成多 worker，這把鎖就不夠。
+
+### 9.4 定稿後的背景工作
+
+- `POST /games/{id}/finalize`（含 `force: true` 的強制定稿，同一個端點）在 `db.commit()` **成功之後**，用 FastAPI `BackgroundTasks` 排入 `generate_report_image_job(game_id)`。
+- **不排**的情況：回 `needs_confirmation: true`（沒有真的定稿）、以相同 `Idempotency-Key` 重送（已經定稿過）、任何錯誤回應、reopen、void。
+- 重新開啟後再定稿會讓 `data_version` 加一，再定稿時照樣排一次，產生新圖並取代舊圖。
+- `generate_report_image_job`（放在 `app/services/report_image.py`）：
+  1. **自己開一個新的 DB session**，結束時一定關閉。不可以沿用 request 的 session（回應送出後它就關了）。session 的來源要做成可替換（模組層級的工廠），測試才能換成測試用的連線。
+  2. 用 `game_id` 重新讀比賽。比賽不存在或不是 `final` → 直接結束。
+  3. 呼叫 `ensure_report_image`。
+  4. **任何例外都接住**，用 `logging.getLogger(__name__).exception(...)` 記錄（含 `game_id`），不往外丟。定稿的回應在這之前已經決定，不受影響。
+- 端點必須透過模組屬性呼叫（`report_image.generate_report_image_job`），測試才能替換。
+- 已知限制：背景工作在同一個程序裡跑，程序重啟時還沒跑完的工作會消失；這時由 GET 端點的備援補上。
+
+### 9.5 測試環境
+
+- `TestClient` 會在回應前同步跑完背景工作。為了不讓既有測試每次定稿都真的開 Chromium、也不改變既有測試「定稿後第一次 GET 是 `cached: false`」的斷言，`backend/tests/conftest.py` 加一個 autouse fixture，**預設把背景工作換成不做事**；T31 的新測試再各自換回真的函式。
+- `tests/test_super_admin_readonly.py` 目前替換的是 `reports_api.render_html_to_png`，程式搬走後這個替換目標要跟著改（只改目標，不改斷言）。
+- `tests/test_public_api.py` 既有的「公開端點絕不呼叫 Playwright」測試必須維持通過。

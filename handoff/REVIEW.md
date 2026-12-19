@@ -1468,3 +1468,44 @@ cd backend && git checkout -- '../fixtures/golden/*/scoreboard.png'
 ### 細節（nit）
 
 1. `frontend/src/pages/public/PublicLeaguePage.tsx`（既有於換皮前，非 T29 引入）：手機 390 寬度開啟 `/p/:slug` 公開頁時，排行榜寬表格會撐寬整個頁面（`scrollWidth - clientWidth = 458px`，與 `before/p-slug-mobile.png` 行為相同）。文字仍可橫滑閱讀不影響功能；日後若想讓公開頁頁首不跟著橫滑，可在表格外層加 `overflow-x-auto`。
+
+
+## T31 — 審查 1
+
+- **結果**：PASS
+- **摘要**：發現：嚴重 0、重要 0、細節 0（沒有發現問題）
+- **審查範圍**：新增 `backend/app/services/report_image.py`、`backend/tests/test_report_image_pregen.py`；修改 `backend/app/services/report_render.py`、`backend/app/api/reports.py`、`backend/app/api/games.py`、`backend/tests/conftest.py`、`backend/tests/test_super_admin_readonly.py`。確認未觸碰 `public.py`、migrations、`render.yaml` 與 `frontend/`。
+
+### 執行過的指令與結果
+
+```bash
+# 1. Backend Lint
+cd backend && .venv/bin/ruff check app tests
+# 結果：All checks passed! (exit 0)
+
+# 2. T31 指定測試套件（含實跑 Chromium 的 test_report_image.py 與 test_golden_dataset.py）
+cd backend && export DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/statscenter_rv_agy
+.venv/bin/pytest -q tests/test_report_image_pregen.py tests/test_report_image.py tests/test_public_api.py tests/test_super_admin_readonly.py tests/test_score_entry.py tests/test_golden_dataset.py
+# 結果：87 passed, 1 warning in 33.81s (exit 0)
+
+# 3. 後端全套測試
+cd backend && export DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/statscenter_rv_agy && .venv/bin/pytest -q
+# 結果：382 passed, 1 warning in 126.31s（改前 369 passed / 123.68s，無明顯變慢）(exit 0)
+
+# 4. 僅還原重產的 golden PNG
+cd backend && git checkout -- '../fixtures/golden/*/scoreboard.png'
+# 結果：exit 0
+```
+
+### 驗收條件核對
+
+1. **定稿後背景產圖（`report_image.py`、`games.py:666-671`、`test_finalize_pregenerates_image`）**：`finalize_game` 僅在 `db.commit()` 成功後以 `background_tasks.add_task(report_image.generate_report_image_job, game.id)` 排入；測試驗證定稿 200、`report_images` 寫入 1 列（`data_version` 與 `template_version` 吻合）、渲染 1 次，後續 `GET /games/{id}/report/image` 回 `cached: true` 且渲染次數仍為 1。**符合**。
+2. **強制定稿（`test_forced_finalize_pregenerates_image`）**：檢核不過帶 `force: true` 定稿同樣觸發背景產圖並寫入正確 `data_version`。**符合**。
+3. **不該排工作的情況（`test_no_job_when_needs_confirmation`、`test_no_job_on_idempotent_replay`）**：回 `needs_confirmation: true` 與同 `Idempotency-Key` 重送皆早於 `add_task` 返回，不排工作也不增加渲染次數；reopen／void 與錯誤分支皆未排工作。**符合**。
+4. **背景失敗不影響定稿（`test_job_failure_does_not_affect_finalize`）**：渲染失敗與 Storage 存檔失敗兩分支均驗證定稿仍回 200、`status='final'`、`data_version` 加一、排行榜 MV 已更新、`report_images` 無新列、記有一筆含 `game_id` 的 `ERROR` log；之後 `GET .../report/image` 備援現場產圖（`cached: false`）正常。**符合**。
+5. **重開再定稿（`test_refinalize_replaces_image`）**：第二次定稿後 `report_images` 維持 1 列、`data_version` 與 `url` 更新、舊檔已呼叫 `storage.delete`。**符合**。
+6. **獨立 session 與確實關閉（`report_image.py:23,97-106`、`test_job_uses_own_session_and_closes_it`）**：透過模組級 `session_factory` 開新 session 並在 `finally: db.close()` 關閉；測試涵蓋成功與失敗兩分支，確認非 request session 且均已關閉。**符合**。
+7. **渲染鎖序列化並發（`report_render.py:25,35-38`、`test_render_lock_serializes_concurrent_calls`）**：使用模組級 `threading.RLock()`（並於模組檔頭註明單一 worker 限制），實際渲染抽至 `_render`；6 執行緒並發測試驗證 `max_active == 1` 且全數回傳。**符合**。
+8. **快取命中不渲染、不等鎖與鎖內重查（`report_image.py:30-65`）**：快取命中於拿鎖前直接回傳；拿鎖後對 `Game` 與 `ReportImage` 皆以 `.populate_existing()` 重查 DB（避免 identity map 舊值），非 `final` 拋 `ReportImageUnavailable`（端點轉 422、背景工作記 log 結束）；三項測試涵蓋快取命中、持鎖時命中立刻回傳、以及等鎖期間他人已產圖不重渲染。**符合**。
+9. **既有行為與測試隔離（`conftest.py:37-44`、`test_super_admin_readonly.py:10,119`）**：`conftest.py` autouse fixture 預設將 `report_image.generate_report_image_job` 換成 no-op，`test_report_image_pregen.py` 再於 `job_sessions` fixture 換回真函式；`test_report_image.py`（5 案）、`test_golden_dataset.py`（實開 Chromium）與 `test_public_api.py` 零修改全過；`test_super_admin_readonly.py` 僅更新 monkeypatch 目標。**符合**。
+10. **Lint 與全套回歸**：`ruff` 0 錯誤，後端全套 382 passed，無明顯變慢。**符合**。
