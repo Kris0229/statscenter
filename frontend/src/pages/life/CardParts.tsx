@@ -16,20 +16,18 @@ import { useId, useState } from "react";
 import type { CardAttributeChange, CardState, CardStats } from "@/api/life";
 import { ATTRIBUTE_LABELS, ATTRIBUTE_ORDER, attributeName } from "@/life/catalog";
 import {
-  BATTING_FIELDS,
-  BB_HP_LABEL,
-  PITCHING_FIELDS,
+  NOT_RECORDED_TEXT,
+  type StatCell,
   appearanceStatus,
+  battingCells,
   cardState,
   eventLabel,
-  inningsText,
   isNegative,
   isZero,
+  pitchingCells,
   signed,
   skippedReason,
 } from "@/life/cardCodes";
-
-const NOT_RECORDED_TEXT = "本聯盟未記錄";
 
 const STATE_ICONS: Record<CardState, LucideIcon> = {
   ready: CircleCheck,
@@ -54,24 +52,29 @@ export function CardStateTag({ state, withDescription = false }: { state: string
   );
 }
 
-function StatGrid({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { key: string; label: string; value: string; missing: boolean }[];
-}) {
+/** 一組成績（賽後卡與年度報告共用）：有記錄的欄位依序列在前面；
+ * 聯盟沒有記錄的欄位收成一行「本聯盟未記錄：A、B」，不當成 0，也不讓手機頁拉長。 */
+export function StatGrid({ title, rows }: { title: string; rows: StatCell[] }) {
+  const recorded = rows.filter((r) => !r.missing);
+  const missing = rows.filter((r) => r.missing);
   return (
     <section className="grid gap-2" aria-label={title}>
       <h3 className="font-bold">{title}</h3>
-      <dl className="life-stat-grid">
-        {rows.map((row) => (
-          <div key={row.key} data-missing={row.missing || undefined}>
-            <dt>{row.label}</dt>
-            <dd className={row.missing ? undefined : "stat-figure"}>{row.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {recorded.length > 0 && (
+        <dl className="life-stat-grid">
+          {recorded.map((row) => (
+            <div key={row.key} data-stat={row.key}>
+              <dt>{row.label}</dt>
+              <dd className="stat-figure">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.length > 0 && (
+        <p className="life-card-note" data-testid="stat-not-recorded">
+          {NOT_RECORDED_TEXT}：{missing.map((r) => r.label).join("、")}
+        </p>
+      )}
     </section>
   );
 }
@@ -84,25 +87,8 @@ export function CardStatsBlock({ stats }: { stats: CardStats }) {
   const showPitching = stats.is_two_way || pitched;
   const batted = stats.batting.pa > 0;
   const showBatting = stats.is_two_way || batted || !showPitching;
-  // 保送與觸身沒有分開記錄時（試辦預設），兩格改成一格合計，值直接用後端的 bb_hp。
-  const combineBbHp = missing.has("batting.bb") || missing.has("batting.hp");
-  const battingRows = BATTING_FIELDS.flatMap(([key, label]) => {
-    if (combineBbHp && key === "hp") return [];
-    if (combineBbHp && key === "bb") {
-      const bbHp = stats.batting.bb_hp;
-      const isMissing = missing.has("batting.bb_hp") || bbHp === null || bbHp === undefined;
-      return [{ key: "bb_hp", label: BB_HP_LABEL, missing: isMissing, value: isMissing ? NOT_RECORDED_TEXT : String(bbHp) }];
-    }
-    const isMissing = missing.has(`batting.${key}`);
-    const value = stats.batting[key as keyof typeof stats.batting];
-    return [{ key, label, missing: isMissing, value: isMissing ? NOT_RECORDED_TEXT : String(value) }];
-  });
-  const pitchingRows = PITCHING_FIELDS.map(([key, label]) => {
-    const isMissing = missing.has(`pitching.${key}`);
-    const value = stats.pitching[key as keyof typeof stats.pitching];
-    const text = key === "outs" ? inningsText(value) : String(value);
-    return { key, label, missing: isMissing, value: isMissing ? NOT_RECORDED_TEXT : text };
-  });
+  const battingRows = battingCells(stats.batting, stats.not_recorded);
+  const pitchingRows = pitchingCells(stats.pitching, stats.not_recorded);
   const positions = missing.has("batting.position_codes")
     ? NOT_RECORDED_TEXT
     : stats.batting.position_codes.length > 0

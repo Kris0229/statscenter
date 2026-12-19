@@ -306,8 +306,10 @@ class LifeGameResult(Base):
     before_attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     after_attrs: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     detail: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    revision: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     result_hash: Mapped[str] = mapped_column(Text, nullable=False)
     batch_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_batches.id"), nullable=False)
+    ruleset_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("life_rulesets.id"))
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
@@ -346,5 +348,275 @@ class LifeEvent(Base):
     params_version: Mapped[str] = mapped_column(Text, nullable=False)
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# BL13a：里程碑、挑戰選擇歷程、挑戰推導結果與徽章（設計 §11.2）
+# ---------------------------------------------------------------------------
+
+CHALLENGE_TARGETS = ("plate_appearance", "hit", "walk", "strikeout", "appearance")
+CHALLENGE_STATUSES = (
+    "selected",
+    "achieved",
+    "not_achieved",
+    "superseded",
+    "waiting_previous",
+    "personal_goal_only",
+    "archived",
+)
+CHALLENGE_REASON_CODES = (
+    "target_not_met",
+    "replaced_by_new_choice",
+    "skipped_by_player",
+    "skipped",
+    "previous_game_not_final",
+    "unreliable_game_time",
+    "unreliable_game_order",
+    "season_archived",
+)
+BADGE_CODES = (
+    "season_first_hit",
+    "season_hits_20",
+    "season_first_so",
+    "season_games_10",
+    "challenge_plate_appearance",
+    "challenge_hit",
+    "challenge_walk",
+    "challenge_strikeout",
+    "challenge_appearance",
+)
+
+
+class LifeChallengeChoice(Base):
+    """玩家挑戰選擇輸入歷程（只增不改不刪；target_code 為 NULL 表示略過）。"""
+
+    __tablename__ = "life_challenge_choices"
+    __table_args__ = (
+        UniqueConstraint("character_id", "idempotency_key", name="uq_life_challenge_choices_char_idem"),
+        CheckConstraint(
+            "target_code IS NULL OR target_code IN ("
+            "'plate_appearance', 'hit', 'walk', 'strikeout', 'appearance'"
+            ")",
+            name="ck_life_challenge_choices_target_code",
+        ),
+        CheckConstraint("idempotency_key <> ''", name="ck_life_challenge_choices_idem_nonempty"),
+        Index("idx_life_challenge_choices_char_selected", "character_id", "selected_at", "id"),
+        Index("idx_life_challenge_choices_league_char", "league_id", "character_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    character_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_characters.id"), nullable=False)
+    target_code: Mapped[str | None] = mapped_column(Text)
+    selected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+
+class LifeChallengeResult(Base):
+    """每筆挑戰選擇目前的推導結果（衍生資料；重播時依 result_hash 原地更新）。"""
+
+    __tablename__ = "life_challenge_results"
+    __table_args__ = (
+        UniqueConstraint("choice_id", name="uq_life_challenge_results_choice"),
+        CheckConstraint(
+            "status IN ("
+            "'selected', 'achieved', 'not_achieved', 'superseded', "
+            "'waiting_previous', 'personal_goal_only', 'archived'"
+            ")",
+            name="ck_life_challenge_results_status",
+        ),
+        CheckConstraint(
+            "reason_code IS NULL OR reason_code IN ("
+            "'target_not_met', 'replaced_by_new_choice', 'skipped_by_player', 'skipped', "
+            "'previous_game_not_final', 'unreliable_game_time', 'unreliable_game_order', "
+            "'season_archived'"
+            ")",
+            name="ck_life_challenge_results_reason_code",
+        ),
+        Index("idx_life_challenge_results_league_char", "league_id", "character_id"),
+        Index("idx_life_challenge_results_char_game", "character_id", "game_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    character_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_characters.id"), nullable=False)
+    choice_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_challenge_choices.id"), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    game_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("games.id"))
+    waiting_game_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("games.id"))
+    waiting_opponent_team_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("teams.id"))
+    reason_code: Mapped[str | None] = mapped_column(Text)
+    batch_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_batches.id"), nullable=False)
+    result_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+
+class LifeBadge(Base):
+    """衍生徽章（季里程碑與挑戰章；只增不改，改判移動或撤銷時以 superseded_at 標記取代）。"""
+
+    __tablename__ = "life_badges"
+    __table_args__ = (
+        CheckConstraint(
+            "badge_code IN ("
+            "'season_first_hit', 'season_hits_20', 'season_first_so', 'season_games_10', "
+            "'challenge_plate_appearance', 'challenge_hit', 'challenge_walk', "
+            "'challenge_strikeout', 'challenge_appearance'"
+            ")",
+            name="ck_life_badges_code",
+        ),
+        CheckConstraint("scope_key <> ''", name="ck_life_badges_scope_nonempty"),
+        Index(
+            "uq_life_badges_char_code_scope_active",
+            "character_id",
+            "badge_code",
+            "scope_key",
+            unique=True,
+            postgresql_where=text("superseded_at IS NULL"),
+        ),
+        Index("idx_life_badges_league_char_active", "league_id", "character_id", "superseded_at"),
+        Index("idx_life_badges_char_game_active", "character_id", "game_id", "superseded_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    character_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_characters.id"), nullable=False)
+    badge_code: Mapped[str] = mapped_column(Text, nullable=False)
+    scope_key: Mapped[str] = mapped_column(Text, nullable=False)
+    game_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("games.id"), nullable=False)
+    data_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    batch_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_batches.id"), nullable=False)
+    awarded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+# ---------------------------------------------------------------------------
+# BL14a：封季、年度球探報告版本與全域參照球員池（設計 §12.1–§12.6）
+# ---------------------------------------------------------------------------
+
+SUMMARY_TRIGGER_REASONS = (
+    "season_closed",
+    "game_revised",
+    "character_replayed",
+    "reconcile",
+)
+REF_PLAYER_TYPES = ("batter", "pitcher")
+REF_POOL_TIERS = ("base", "expanded")
+
+
+class LifeSeasonClosure(Base):
+    """聯盟對單一賽季執行封季的正式紀錄（每聯盟每季至多一筆；M1 不提供取消封季）。"""
+
+    __tablename__ = "life_season_closures"
+    __table_args__ = (
+        UniqueConstraint("league_id", "season_id", name="uq_life_season_closures_league_season"),
+        UniqueConstraint("league_id", "idempotency_key", name="uq_life_season_closures_league_idem"),
+        CheckConstraint("reason <> ''", name="ck_life_season_closures_reason_nonempty"),
+        CheckConstraint("idempotency_key <> ''", name="ck_life_season_closures_idem_nonempty"),
+        CheckConstraint("character_count >= 0", name="ck_life_season_closures_char_cnt_nonneg"),
+        CheckConstraint("archived_draft_count >= 0", name="ck_life_season_closures_draft_cnt_nonneg"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    season_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("seasons.id"), nullable=False)
+    closed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    closed_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    accepted_exceptions: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    character_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    archived_draft_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+
+class LifeSeasonSummary(Base):
+    """有版本的年度球探報告（衍生資料，僅內容雜湊有變時產生新版本，保留歷史版本）。"""
+
+    __tablename__ = "life_season_summaries"
+    __table_args__ = (
+        UniqueConstraint("character_id", "version", name="uq_life_season_summaries_char_version"),
+        CheckConstraint("version >= 1", name="ck_life_season_summaries_version_pos"),
+        CheckConstraint("content_hash <> ''", name="ck_life_season_summaries_hash_nonempty"),
+        CheckConstraint("algorithm_version <> ''", name="ck_life_season_summaries_algo_nonempty"),
+        CheckConstraint("sample_size >= 0", name="ck_life_season_summaries_sample_nonneg"),
+        CheckConstraint(
+            "trigger_reason IN ("
+            "'season_closed', 'game_revised', 'character_replayed', 'reconcile'"
+            ")",
+            name="ck_life_season_summaries_trigger_reason",
+        ),
+        Index("idx_life_season_summaries_league_season", "league_id", "season_id"),
+        Index("idx_life_season_summaries_char_latest", "character_id", "version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    league_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("leagues.id"), nullable=False)
+    season_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("seasons.id"), nullable=False)
+    character_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("life_characters.id"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    content_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    algorithm_version: Mapped[str] = mapped_column(Text, nullable=False)
+    sample_size: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    trigger_reason: Mapped[str] = mapped_column(Text, nullable=False)
+    batch_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("life_batches.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+
+
+class LifeRefPlayer(Base):
+    """全域參照球員池（不屬任何聯盟，正式環境預設空表，不含真實球員資料）。"""
+
+    __tablename__ = "life_ref_players"
+    __table_args__ = (
+        CheckConstraint("source <> ''", name="ck_life_ref_players_source_nonempty"),
+        CheckConstraint("pool_tier IN ('base', 'expanded')", name="ck_life_ref_players_pool_tier"),
+        CheckConstraint("display_name <> ''", name="ck_life_ref_players_name_nonempty"),
+        CheckConstraint("data_season <> ''", name="ck_life_ref_players_season_nonempty"),
+        CheckConstraint("player_type IN ('batter', 'pitcher')", name="ck_life_ref_players_type"),
+        Index("idx_life_ref_players_type_active", "player_type", "enabled", "taken_down_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    pool_tier: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'base'"))
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    data_season: Mapped[str] = mapped_column(Text, nullable=False)
+    player_type: Mapped[str] = mapped_column(Text, nullable=False)
+    stats: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    positions: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    allowed_uses: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    taken_down_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(),
     )

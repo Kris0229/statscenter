@@ -21,6 +21,7 @@ import { useMe } from "@/hooks/useMe";
 import { LeagueSwitcher } from "@/components/LeagueSwitcher";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { RouterLink } from "@/components/RouterLink";
+import { LifeAdminNavItem } from "@/life/admin/LifeAdminNavItem";
 import { LifeNavItem } from "@/life/LifeNavItem";
 import { roleLabel } from "@/lib/roles";
 
@@ -125,6 +126,7 @@ function AppShell({
           {role === "power" && <NavItem to="/my-team" label="我的球隊" />}
           {role === "admin" && <NavItem to="/schedule" label="賽程管理" />}
           {!isSuperAdmin && <LifeNavItem />}
+          {role === "admin" && <LifeAdminNavItem />}
         </>
       )}
       {isSuperAdmin && (

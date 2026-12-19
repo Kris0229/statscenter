@@ -59,6 +59,10 @@ export interface LifeMeBound {
   capabilities: Record<string, string>;
   latest_card: CardSummary | null;
   unread_count: number;
+  /** BL13a：目前進行中的挑戰；草稿、封存、沒有進行中挑戰或已略過時為 null。 */
+  active_challenge?: MeChallengeSummary | null;
+  /** BL13a：最接近達成、可觀測的未完成里程碑；全部完成、都不可觀測時也是 null。 */
+  next_milestone?: MilestoneProgress | null;
 }
 
 export type LifeMe = LifeMeDisabled | LifeMeUnbound | LifeMeBound;
@@ -179,9 +183,15 @@ export interface CardSummary {
   seen_at: string | null;
   ruleset: string | null;
   retry_after_seconds: number | null;
+  /** BL12：這張卡用的規則版次；非 ready 時為 null。 */
+  ruleset_version?: number | null;
+  revised?: boolean;
+  revised_at?: string | null;
   attribute_changes: CardAttributeHighlight[];
+  /** BL13a：這場有效的徽章代碼；非 ready 時為空。 */
   badges: string[];
-  challenge: null;
+  /** BL13a：這場結算的挑戰；這場沒有結算挑戰或非 ready 時為 null。 */
+  challenge: CardChallenge | null;
 }
 
 export interface CardList {
@@ -235,10 +245,31 @@ export interface CardStats {
   not_recorded: string[];
 }
 
+export type RevisionReason =
+  | "game_revised"
+  | "game_reopened"
+  | "game_void"
+  | "removed_from_game"
+  | "upstream_replayed"
+  | "ruleset_changed";
+
+/** BL12／BL13a：最近一次修訂。pending 時一律是 null。 */
+export interface CardRevision {
+  revised_at: string;
+  reason: string;
+  previous_data_version: number;
+  previous_after_attrs: Record<string, string>;
+  /** 目前 − 上一版（字串，例如 "-1.04"）。 */
+  after_diffs: Record<string, string>;
+  /** 上一版結算時的個人成績（含當時的 not_recorded）；沒有時為 null。 */
+  previous_stats?: CardStats | null;
+}
+
 export interface CardDetail extends Omit<CardSummary, "attribute_changes"> {
   stats: CardStats | null;
   attributes: CardAttributeChange[];
   params_version: string | null;
+  revision?: CardRevision | null;
 }
 
 export interface CharacterState {
@@ -288,4 +319,282 @@ export function patchCard(
     method: "PATCH",
     body: JSON.stringify(change),
   });
+}
+
+// ---------------------------------------------------------------------------
+// BL13a：下一場挑戰、徽章、里程碑（handoff/bl13a/README.md）。
+// ---------------------------------------------------------------------------
+
+export type ChallengeTarget = "plate_appearance" | "hit" | "walk" | "strikeout" | "appearance";
+export type ChallengeStatus =
+  | "selected"
+  | "achieved"
+  | "not_achieved"
+  | "superseded"
+  | "waiting_previous"
+  | "personal_goal_only"
+  | "archived";
+
+export interface CardChallenge {
+  choice_id: number;
+  target_code: string;
+  status: string;
+  reason_code: string | null;
+}
+
+/** BL13a 補充：等待前場結果時，等的是哪一場（其他狀態為 null）。欄位還沒上線時不存在，前端退回一般說明。
+ * 對手可能是隊名字串或 {name}；都讀不到時只顯示日期。 */
+export interface WaitingGame {
+  game_id?: number | null;
+  game_date?: string | null;
+  game_code?: string | null;
+  opponent?: string | { name?: string | null } | null;
+  opponent_name?: string | null;
+}
+
+export interface MeChallengeSummary {
+  choice_id: number;
+  target_code: string;
+  status: string;
+  reason_code: string | null;
+  selected_at: string;
+  waiting_game?: WaitingGame | null;
+}
+
+export interface MilestoneProgress {
+  code: string;
+  /** observable 為 false 時是 null：顯示「本聯盟未記錄」，不顯示 0。 */
+  current: number | null;
+  target: number;
+  remaining: number | null;
+  achieved: boolean;
+  game_id: number | null;
+  game_date: string | null;
+  observable: boolean;
+  reason_code: string | null;
+}
+
+export interface ChallengeCurrent {
+  choice_id: number;
+  target_code: string;
+  status: string;
+  reason_code: string | null;
+  selected_at: string;
+  effective_after: string;
+  game_id: number | null;
+  waiting_game?: WaitingGame | null;
+}
+
+export interface ChallengeHistoryItem {
+  choice_id: number;
+  target_code: string | null;
+  status: string;
+  reason_code: string | null;
+  selected_at: string;
+  game_id: number | null;
+  game_date: string | null;
+}
+
+export interface TargetAvailability {
+  target_code: string;
+  can_auto_judge: boolean;
+  reason_code: string | null;
+}
+
+export interface ChallengeState {
+  character_id: number;
+  character_status: string;
+  personal_goal_only: boolean;
+  personal_goal_reason: string | null;
+  current: ChallengeCurrent | null;
+  available_targets: TargetAvailability[];
+  recent_results: ChallengeHistoryItem[];
+  /** BL13a 補充：最近一筆已結算的結果；欄位還沒上線時前端從 recent_results 找。 */
+  last_result?: ChallengeHistoryItem | null;
+}
+
+export interface PutChallengeResult {
+  choice_id: number;
+  target_code: string | null;
+  status: string;
+  reason_code: string | null;
+  selected_at: string;
+  effective_after: string;
+}
+
+export interface BadgeItem {
+  badge_code: string;
+  scope_key: string;
+  kind: string; // milestone | challenge
+  game_id: number;
+  game_date: string | null;
+  awarded_at: string;
+}
+
+export interface BadgesState {
+  character_id: number;
+  character_status: string;
+  badges: BadgeItem[];
+  milestones: MilestoneProgress[];
+}
+
+export function fetchChallenge(characterId: number): Promise<ChallengeState> {
+  return apiFetch<ChallengeState>(`${CHARS}/${characterId}/challenge`);
+}
+
+/** 選擇、改選（target_code）或略過（null）。一定要帶 Idempotency-Key；
+ * 網路失敗或 5xx 後重試要用同一個鍵（見 src/life/challengeKey.ts）。 */
+export function putChallenge(
+  characterId: number,
+  targetCode: ChallengeTarget | null,
+  idempotencyKey: string,
+): Promise<PutChallengeResult> {
+  return apiFetch<PutChallengeResult>(`${CHARS}/${characterId}/challenge`, {
+    method: "PUT",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ target_code: targetCode }),
+  });
+}
+
+export function fetchBadges(characterId: number): Promise<BadgesState> {
+  return apiFetch<BadgesState>(`${CHARS}/${characterId}/badges`);
+}
+
+// ---------------------------------------------------------------------------
+// BL14a：歷代角色、年度球探報告（handoff/bl14a/README.md）。型別照後端
+// backend/app/life/schemas_summaries.py（README 範例的欄位名稱有幾處和 schema 不同，以 schema 為準）。
+// ---------------------------------------------------------------------------
+
+export interface CharacterHistoryItem {
+  character_id: number;
+  season_id: number;
+  season_name: string;
+  season_year: number;
+  is_current_season?: boolean;
+  status: string; // active | archived | draft
+  /** 有確認創角（activated_at 有值）。封存的草稿為 false，沒有年度報告。 */
+  is_confirmed?: boolean;
+  origin_code: OriginCode | null;
+  lineage_code: LineageCode | null;
+  activated_at: string | null;
+  season_closed: boolean;
+  season_closed_at: string | null;
+  has_summary: boolean;
+  summary_version: number | null;
+  summary_generated_at?: string | null;
+}
+
+export interface CharacterHistory {
+  items: CharacterHistoryItem[];
+}
+
+export interface SummaryAttributes {
+  initial: Record<string, string>;
+  final: Record<string, string>;
+  season_peaks: Record<string, string>;
+  deltas: Record<string, string>;
+}
+
+export interface SummaryCurvePoint {
+  game_id: number;
+  game_date: string;
+  /** 本人有出賽的場次才有對手隊名，其餘為 null。 */
+  opponent: string | null;
+  data_version: number;
+  counts_for_growth: boolean;
+  after_attrs: Record<string, string>;
+}
+
+export interface SummaryBadgeHighlight {
+  badge_code: string;
+  game_id: number;
+  game_date: string | null;
+  opponent: string | null;
+  /** 保留欄位，現在一律為 null；日期用比賽日 game_date。 */
+  awarded_at: string | null;
+}
+
+export interface SummaryTopGame {
+  game_id: number;
+  game_date: string;
+  opponent: string | null;
+  total_delta: string;
+  top_attr: string | null;
+  top_attr_delta: string;
+}
+
+export interface SummaryHighlights {
+  milestone_badges: SummaryBadgeHighlight[];
+  challenge_badges: SummaryBadgeHighlight[];
+  top_growth_games: SummaryTopGame[];
+  mvp_games: { game_id: number; game_date: string; opponent: string | null }[];
+  mvp_observable: boolean;
+}
+
+export interface SummaryRealityStats {
+  games_appeared: number;
+  games_settled: number;
+  pitching_appearances: number;
+  /** 列在 not_recorded 的欄位是 null：顯示「本聯盟未記錄」，不顯示 0。 */
+  batting: Record<string, number | null>;
+  pitching: Record<string, number | null>;
+  not_recorded: string[];
+}
+
+export interface SummaryTemplateTrack {
+  side: string; // batter | pitcher
+  outcome: string; // matched | unique | insufficient_sample | original_style | season_facts_only
+  sample_actual: number;
+  sample_required: number;
+  sample_unit: string; // pa | outs
+  cohort_size: number;
+  ref_pool_size: number;
+  /** 只有 name_visible 為 true 時才顯示。 */
+  display_name: string | null;
+  name_visible: boolean;
+  ref_source?: string | null;
+  ref_data_season?: string | null;
+  pool_tier?: string | null;
+  /** 前端不顯示（規格 §15.2 第 4 點：不公開強弱排名）。 */
+  similarity?: string | null;
+  closest_dimensions: string[];
+  style_code: string;
+  top_growth_attributes: string[];
+  evidence_stats: string[];
+}
+
+export interface SummaryStyle {
+  algorithm_version: string;
+  positioning_notice_code: string;
+  tracks: SummaryTemplateTrack[];
+}
+
+export interface SeasonSummary {
+  character_id: number;
+  season_id: number;
+  season_name: string;
+  season_year: number;
+  status: string; // ready | pending
+  version: number | null;
+  is_updated: boolean;
+  generated_at: string | null;
+  trigger_reason: string | null;
+  algorithm_version?: string | null;
+  sample_size?: number | null;
+  retry_after_seconds: number | null;
+  attributes: SummaryAttributes | null;
+  curve: SummaryCurvePoint[];
+  highlights: SummaryHighlights | null;
+  reality_stats: SummaryRealityStats | null;
+  style: SummaryStyle | null;
+}
+
+export function fetchCharacterHistory(): Promise<CharacterHistory> {
+  return apiFetch<CharacterHistory>(CHARS);
+}
+
+/** 年度球探報告。尚未產生時伺服器回 202（status=pending、retry_after_seconds）；
+ * 未封季回 409 season_not_closed；封存的草稿回 409 character_not_confirmed。 */
+export function fetchSeasonSummary(characterId: number): Promise<SeasonSummary> {
+  return apiFetch<SeasonSummary>(`${CHARS}/${characterId}/summary`);
 }

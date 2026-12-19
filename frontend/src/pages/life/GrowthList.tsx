@@ -1,26 +1,33 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { CircleAlert, Mail, Pin } from "lucide-react";
+import { BellDot, CircleAlert, FilePenLine, Mail, Pin } from "lucide-react";
 import { useState } from "react";
 
 import type { CardSummary } from "@/api/life";
 import { RouterLink } from "@/components/RouterLink";
 import { ATTRIBUTE_LABELS } from "@/life/catalog";
 import { cardState, gameDateText, opponentText, scoreText, skipGrowthReason } from "@/life/cardCodes";
+import { isLater } from "@/life/challengeCodes";
 import { useCardList } from "@/life/cardQueries";
 import { lifeErrorMessage } from "@/life/errors";
-import { lifeCardPath } from "@/life/paths";
+import { useLifeViewScope } from "@/life/viewScope";
 
 import { CardStateTag, DeltaText } from "./CardParts";
+import { BadgeTag } from "./ChallengeParts";
 
 /** 一張賽後卡的摘要：日期、對手、比分與勝敗和、有變化的屬性、狀態、置頂與未讀。 */
 export function CardSummaryItem({ card }: { card: CardSummary }) {
   const placeholder = card.state === "cancelled";
   const waiting = card.state === "pending" || card.state === "revising" || card.state === "needs_review";
   const reason = !placeholder && !waiting && !card.counts_for_growth ? skipGrowthReason(card.skip_growth_reason) : null;
+  // 修訂不會重設已讀：修訂時間晚於上次讀取時間，就提示「有新的修訂」（BL12 審查 1 判斷 b）。
+  const revised = Boolean(card.revised) && !waiting;
+  const newRevision = revised && card.seen && isLater(card.revised_at, card.seen_at);
+  const badges = placeholder || waiting ? [] : (card.badges ?? []);
+  const { cardPath } = useLifeViewScope();
   return (
-    <RouterLink href={lifeCardPath(card.game_id)} className="life-card-link">
+    <RouterLink href={cardPath(card.game_id)} className="life-card-link">
       <span className="life-card-top">
         <span className="font-bold">{gameDateText(card.game_date)}</span>
         <span>{opponentText(card.opponent)}</span>
@@ -40,7 +47,26 @@ export function CardSummaryItem({ card }: { card: CardSummary }) {
             未讀
           </span>
         )}
+        {revised && (
+          <span className="life-state" data-revised>
+            <FilePenLine aria-hidden className="size-4" />
+            已修訂
+          </span>
+        )}
+        {newRevision && (
+          <span className="life-state" data-new-revision>
+            <BellDot aria-hidden className="size-4" />
+            有新的修訂，打開看看
+          </span>
+        )}
       </span>
+      {badges.length > 0 && (
+        <span className="life-card-changes" aria-label="這場的紀念章">
+          {badges.map((code) => (
+            <BadgeTag key={code} code={code} />
+          ))}
+        </span>
+      )}
       {placeholder ? (
         <span className="life-card-note">比賽已取消，這場不列入成果。</span>
       ) : waiting ? (

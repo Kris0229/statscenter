@@ -4,7 +4,24 @@
 // 所以畫面上的數字若與規格不符，測試會失敗。只給測試與截圖使用，不連任何真實伺服器。
 // BL11b 加上 handoff/bl11a/README.md 的賽後卡端點：角色現值、列表（cursor、只看置頂）、
 // 單張卡（待結算／修訂中回 202 與 Retry-After）、置頂與已讀（可指定 503 busy）。
-import type { CardDetail, CardSummary, CharacterState } from "@/api/life";
+// BL13b 加上 handoff/bl13a/README.md 的挑戰（GET／PUT，含 Idempotency-Key）、徽章與里程碑、/me 的
+// active_challenge、next_milestone。挑戰狀態可以由測試直接改（模擬 worker 推導後的結果）。
+import type {
+  BadgeItem,
+  CardDetail,
+  CardSummary,
+  ChallengeCurrent,
+  ChallengeHistoryItem,
+  CharacterHistoryItem,
+  CharacterState,
+  LineageCode,
+  MilestoneProgress,
+  OriginCode,
+  SeasonSummary,
+  PutChallengeResult,
+  TargetAvailability,
+  WaitingGame,
+} from "@/api/life";
 
 import shared from "../__fixtures__/creation-catalog.shared.json";
 
@@ -26,6 +43,7 @@ interface Placement {
 }
 
 interface RequestBody {
+  target_code?: string | null;
   pinned?: boolean;
   seen?: boolean;
   origin_code?: string;
@@ -86,6 +104,55 @@ function json(status: number, body: unknown, extraHeaders: Record<string, string
 
 const NOT_FOUND = { detail: "not found", code: "not_found" };
 
+const TARGETS = ["plate_appearance", "hit", "walk", "strikeout", "appearance"];
+
+/** 試辦預設：兩個時間開關沒開，五個目標都不自動判定。 */
+export function pilotTargets(): TargetAvailability[] {
+  return TARGETS.map((t) => ({ target_code: t, can_auto_judge: false, reason_code: "unreliable_game_time" }));
+}
+
+/** 時間開關都開、保送沒有分開記錄：保送不能判定，其餘可以。 */
+export function reliableTargets(bbSeparate = false): TargetAvailability[] {
+  return TARGETS.map((t) =>
+    t === "walk" && !bbSeparate
+      ? { target_code: t, can_auto_judge: false, reason_code: "league_not_recorded" }
+      : { target_code: t, can_auto_judge: true, reason_code: null },
+  );
+}
+
+export function milestone(code: string, partial: Partial<MilestoneProgress> = {}): MilestoneProgress {
+  const target = code === "season_hits_20" ? 20 : code === "season_games_10" ? 10 : 1;
+  return {
+    code, current: 0, target, remaining: target, achieved: false, game_id: null, game_date: null,
+    observable: true, reason_code: null, ...partial,
+  };
+}
+
+/** 試辦預設下的四個里程碑：安打、出賽可觀測，三振（投手核心沒開時）未記錄。 */
+export function defaultMilestones(): MilestoneProgress[] {
+  return [
+    milestone("season_first_hit"),
+    milestone("season_hits_20"),
+    milestone("season_first_so", { current: null, remaining: null, observable: false, reason_code: "league_not_recorded" }),
+    milestone("season_games_10"),
+  ];
+}
+
+export type FakeSummary =
+  | { kind: "ready"; body: SeasonSummary }
+  | { kind: "pending"; retry?: number }
+  | { kind: "error"; status: number; code: string };
+
+export interface FakeChallenge {
+  personal_goal_only: boolean;
+  personal_goal_reason: string | null;
+  current: ChallengeCurrent | null;
+  available_targets: TargetAvailability[];
+  recent_results: ChallengeHistoryItem[];
+  /** 不給（undefined）時回應不帶 last_result 欄位，模擬補充欄位上線前。 */
+  last_result?: ChallengeHistoryItem | null;
+}
+
 /** 和後端一樣：比賽日期新的在前，同日比 game_id。 */
 function byGameDesc(a: CardDetail, b: CardDetail): number {
   return b.game_date.localeCompare(a.game_date) || b.game_id - a.game_id;
@@ -114,6 +181,29 @@ export class FakeLifeServer {
   cardsNotBuilt = new Set<number>();
   /** 角色現值；沒給就用初始值加上已完成卡片的 after 推出來。 */
   stateOverride: CharacterState | null = null;
+  /** 挑戰（GET 回這份；PUT 會改 current 並把舊的 current 移到 recent_results）。 */
+  challenge: FakeChallenge = {
+    personal_goal_only: true,
+    personal_goal_reason: "unreliable_game_time",
+    current: null,
+    available_targets: pilotTargets(),
+    recent_results: [],
+  };
+  /** 有沒有在回應帶 waiting_game（模擬補充欄位上線前後）。 */
+  waitingGame: WaitingGame | null | undefined = undefined;
+  badges: BadgeItem[] = [];
+  milestones: MilestoneProgress[] = defaultMilestones();
+  /** /me 的 next_milestone；undefined 時不帶這個欄位（模擬舊後端）。 */
+  nextMilestone: MilestoneProgress | null | undefined = null;
+  /** BL14b：GET /life/characters。null 時由目前的角色產生一筆（本季、未封季）。 */
+  history: CharacterHistoryItem[] | null = null;
+  /** BL14b：GET /life/characters/{id}/summary。沒有設定的角色回 409 season_not_closed。
+   * 陣列時每次讀取取出第一個（最後一個保留），用來模擬「產生中 → 已產生」。 */
+  summaries = new Map<number, FakeSummary | FakeSummary[]>();
+  /** 收過的挑戰 Idempotency-Key → 當時的目標與回應。 */
+  challengeKeys = new Map<string, { target: string | null; result: PutChallengeResult }>();
+  private nextChoiceId = 100;
+  private clock = Date.parse("2026-12-19T08:00:00Z");
   private diceQueue: number[][];
 
   constructor(options: FakeOptions = {}) {
@@ -203,7 +293,83 @@ export class FakeLifeServer {
     };
   }
 
+  private meChallenge(c: ChallengeCurrent) {
+    const { choice_id, target_code, status, reason_code, selected_at } = c;
+    return {
+      choice_id, target_code, status, reason_code, selected_at,
+      ...(this.waitingGame === undefined ? {} : { waiting_game: status === "waiting_previous" ? this.waitingGame : null }),
+    };
+  }
+
+  private challengeOut(s: State): unknown {
+    const draft = s.status === "draft";
+    const current = draft || s.status === "archived" ? null : this.challenge.current;
+    return {
+      character_id: s.id,
+      character_status: s.status,
+      personal_goal_only: this.challenge.personal_goal_only,
+      personal_goal_reason: this.challenge.personal_goal_reason,
+      current: current
+        ? {
+            ...current,
+            ...(this.waitingGame === undefined
+              ? {}
+              : { waiting_game: current.status === "waiting_previous" ? this.waitingGame : null }),
+          }
+        : null,
+      available_targets: this.challenge.available_targets,
+      recent_results: draft ? [] : this.challenge.recent_results,
+      ...(this.challenge.last_result === undefined ? {} : { last_result: draft ? null : this.challenge.last_result }),
+    };
+  }
+
+  private handleChallenge(method: string, s: State, body: RequestBody, headers: Record<string, string>): Response {
+    if (method === "GET") return json(200, this.challengeOut(s));
+    if (method !== "PUT") return json(405, { detail: "method not allowed" });
+    const key = headers["idempotency-key"];
+    if (!key) return json(422, { detail: "必須帶 Idempotency-Key", code: "idempotency_key_required" });
+    if (key.length > 128) return json(422, { detail: "Idempotency-Key 太長", code: "invalid_idempotency_key" });
+    const target = body.target_code ?? null;
+    if (target !== null && !TARGETS.includes(target)) return json(422, { detail: "target_code 不正確" });
+    const seen = this.challengeKeys.get(key);
+    if (seen) {
+      if (seen.target !== target) return json(409, { detail: "同一個 Idempotency-Key 送了不同內容", code: "idempotency_conflict" });
+      return json(200, seen.result);
+    }
+    if (s.status === "draft") return json(409, { detail: "角色尚未確認", code: "character_not_active" });
+    if (s.status === "archived") return json(409, { detail: "角色已封存", code: "character_archived" });
+    this.clock += 60_000;
+    const at = new Date(this.clock).toISOString().replace(".000Z", "Z");
+    const choiceId = (this.nextChoiceId += 1);
+    const old = this.challenge.current;
+    if (old) {
+      this.challenge.recent_results.unshift({
+        choice_id: old.choice_id, target_code: old.target_code, status: "superseded",
+        reason_code: target === null ? "skipped_by_player" : "replaced_by_new_choice",
+        selected_at: old.selected_at, game_id: null, game_date: null,
+      });
+    }
+    const status = target === null ? "superseded" : this.challenge.personal_goal_only ? "personal_goal_only" : "selected";
+    const reason = target === null ? "skipped" : this.challenge.personal_goal_only ? this.challenge.personal_goal_reason : null;
+    const result: PutChallengeResult = {
+      choice_id: choiceId, target_code: target, status, reason_code: reason, selected_at: at, effective_after: at,
+    };
+    if (target === null) {
+      this.challenge.current = null;
+      this.challenge.recent_results.unshift({
+        choice_id: choiceId, target_code: null, status, reason_code: reason, selected_at: at, game_id: null, game_date: null,
+      });
+    } else {
+      this.challenge.current = {
+        choice_id: choiceId, target_code: target, status, reason_code: reason, selected_at: at, effective_after: at, game_id: null,
+      };
+    }
+    this.challengeKeys.set(key, { target, result });
+    return json(200, result);
+  }
+
   private me(): unknown {
+    const s = this.state;
     if (!this.options.bound) {
       return { enabled: true, binding: { state: "unbound", message: "尚未連結球員，請聯絡聯盟管理員" } };
     }
@@ -216,6 +382,8 @@ export class FakeLifeServer {
       capabilities: this.options.capabilities,
       latest_card: this.latestCard(),
       unread_count: [...this.cards.values()].filter((c) => c.state === "ready" && !c.seen).length,
+      active_challenge: s?.status === "active" && this.challenge.current ? this.meChallenge(this.challenge.current) : null,
+      ...(this.nextMilestone === undefined ? {} : { next_milestone: s?.status === "active" ? this.nextMilestone : null }),
     };
   }
 
@@ -308,6 +476,40 @@ export class FakeLifeServer {
     return json(405, { detail: "method not allowed" });
   }
 
+  private historyItems(): CharacterHistoryItem[] {
+    if (this.history) return this.history;
+    const s = this.state;
+    if (!s) return [];
+    return [
+      {
+        character_id: s.id, season_id: 3, season_name: "2026 合成季", season_year: 2026, is_current_season: true,
+        status: s.status, is_confirmed: s.activatedAt !== null, origin_code: s.origin as OriginCode,
+        lineage_code: s.lineage as LineageCode, activated_at: s.activatedAt, season_closed: false,
+        season_closed_at: null, has_summary: false, summary_version: null, summary_generated_at: null,
+      },
+    ];
+  }
+
+  private handleSummary(characterId: number): Response {
+    const item = this.historyItems().find((i) => i.character_id === characterId);
+    if (!item) return json(404, NOT_FOUND);
+    const entry = this.summaries.get(characterId);
+    const next = Array.isArray(entry) ? (entry.length > 1 ? entry.shift()! : entry[0]) : entry;
+    if (!next) return json(409, { detail: "本賽季尚未封季", code: "season_not_closed" });
+    if (next.kind === "error") return json(next.status, { detail: "error", code: next.code });
+    if (next.kind === "pending") {
+      return json(
+        202,
+        {
+          character_id: characterId, season_id: item.season_id, season_name: item.season_name,
+          season_year: item.season_year, status: "pending", retry_after_seconds: next.retry ?? 5,
+        },
+        { "Retry-After": String(next.retry ?? 5) },
+      );
+    }
+    return json(200, next.body);
+  }
+
   private conflict(code: string, detail: string): Response {
     return json(409, { detail, code, character: this.character() });
   }
@@ -372,9 +574,20 @@ export class FakeLifeServer {
       s.version += 1;
       return json(200, this.character());
     }
+    if (path === "/life/characters" && method === "GET") return json(200, { items: this.historyItems() });
+    const summaryMatch = path.match(/^\/life\/characters\/(\d+)\/summary$/);
+    if (summaryMatch && method === "GET") return this.handleSummary(Number(summaryMatch[1]));
     const owned = path.match(/^\/life\/characters\/(\d+)(\/.*)$/);
     if (!owned || !s || Number(owned[1]) !== s.id) return json(404, NOT_FOUND);
     if (owned[2] === "/state" || owned[2].startsWith("/games")) return this.handleCards(method, url, owned[2], body);
+    if (owned[2] === "/challenge") return this.handleChallenge(method, s, body, headers);
+    if (owned[2] === "/badges" && method === "GET") {
+      const active = s.status !== "draft";
+      return json(200, {
+        character_id: s.id, character_status: s.status,
+        badges: active ? this.badges : [], milestones: active ? this.milestones : [],
+      });
+    }
     const match = path.match(/^\/life\/characters\/(\d+)\/(rolls|allocation|confirm)$/);
     if (!match) return json(404, NOT_FOUND);
     const action = match[2];

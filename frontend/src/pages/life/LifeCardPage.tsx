@@ -9,7 +9,7 @@ import { useParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
 import { isLifeBound, patchCard } from "@/api/life";
-import type { CardDetail, LifeMe } from "@/api/life";
+import type { CardDetail, CharacterHistoryItem, LifeMe, LifeMeBound } from "@/api/life";
 
 type PinFlags = Pick<CardDetail, "game_id" | "pinned" | "seen" | "seen_at">;
 import { EmptyState } from "@/components/EmptyState";
@@ -20,11 +20,14 @@ import { gameDateText, isWaitingState, opponentText, scoreText, skipGrowthReason
 import { CARD_POLL_LIMIT, CARD_RETRY_DEFAULT_SECONDS, CARD_RETRY_MAX_SECONDS, applyCardFlags, lifeCardsKey, useCard } from "@/life/cardQueries";
 import { lifeErrorMessage } from "@/life/errors";
 import { LIFE_ME_QUERY_KEY } from "@/life/lifeCache";
-import { LIFE_HOME_PATH } from "@/life/paths";
+import { LIFE_HOME_PATH, lifeCardPath, lifeSeasonPath } from "@/life/paths";
+import { LifeViewScopeContext, useLifeViewScope } from "@/life/viewScope";
 import { useOnline } from "@/life/useOnline";
 
 import { AttributeChanges, CardStateTag, CardStatsBlock } from "./CardParts";
+import { CardBadgesAndChallenge, NextMilestone, RevisionBlock, RulesetNote } from "./ChallengeParts";
 import { LifeGate } from "./LifeGate";
+import { SeasonContextNote } from "./SeasonParts";
 import "./lifeCreate.css";
 
 
@@ -34,9 +37,11 @@ export function LifeCardPage() {
   const gameId = Number(raw);
   return (
     <LifeGate title="賽後卡">
-      {(_, character) =>
+      {(me, character) =>
         Number.isInteger(gameId) && gameId > 0 ? (
-          <CardView key={`${character.id}:${gameId}`} characterId={character.id} gameId={gameId} />
+          <LifeViewScopeContext.Provider value={{ cardPath: lifeCardPath, archived: character.status === "archived" }}>
+            <CardView key={`${character.id}:${gameId}`} me={me} characterId={character.id} gameId={gameId} />
+          </LifeViewScopeContext.Provider>
         ) : (
           <NotFound />
         )
@@ -45,7 +50,7 @@ export function LifeCardPage() {
   );
 }
 
-function NotFound() {
+export function NotFound() {
   return (
     <div className="grid max-w-3xl gap-4">
       <PageHeader title="賽後卡" />
@@ -59,11 +64,23 @@ function NotFound() {
 
 type Notice = { text: string; retry?: () => void };
 
-function CardView({ characterId, gameId }: { characterId: number; gameId: number }) {
+/** history：從歷季回顧進來時（BL14b），標出是哪一季、已封存，並回到那一季的回顧；不顯示「目前的」里程碑進度。 */
+export function CardView({
+  me,
+  characterId,
+  gameId,
+  history,
+}: {
+  me: LifeMeBound;
+  characterId: number;
+  gameId: number;
+  history?: CharacterHistoryItem;
+}) {
   const queryClient = useQueryClient();
   const online = useOnline();
   const query = useCard(characterId, gameId);
   const card = query.data;
+  const { archived } = useLifeViewScope();
   const [polls, setPolls] = useState(0);
   const [pinBusy, setPinBusy] = useState(false);
   const pinBusyRef = useRef(false);
@@ -167,14 +184,15 @@ function CardView({ characterId, gameId }: { characterId: number; gameId: number
       <div>
         <Button
           as={RouterLink}
-          href={LIFE_HOME_PATH}
+          href={history ? lifeSeasonPath(characterId) : LIFE_HOME_PATH}
           variant="ghost"
           size="sm"
-          label="回到角色首頁"
+          label={history ? "回到這一季的回顧" : "回到角色首頁"}
           icon={<ArrowLeft aria-hidden className="size-4" />}
         />
       </div>
       <PageHeader title={`賽後卡：${gameDateText(card.game_date)}`} description={opponentText(card.opponent)} />
+      {history && <SeasonContextNote item={history} />}
 
       {!online && (
         <Banner
@@ -208,6 +226,7 @@ function CardView({ characterId, gameId }: { characterId: number; gameId: number
                 <CardStateTag state={card.state} withDescription />
               </dd>
             </div>
+            <RulesetNote card={card} />
           </dl>
           {cancelled ? (
             <Text as="p">比賽已取消：保留這張卡作為紀錄，不列入成果。</Text>
@@ -257,6 +276,12 @@ function CardView({ characterId, gameId }: { characterId: number; gameId: number
         </p>
       )}
 
+      {!waiting && (card.badges.length > 0 || card.challenge) && (
+        <Card padding={4}>
+          <CardBadgesAndChallenge card={card} />
+        </Card>
+      )}
+
       {card.attributes.length > 0 && (
         <Card padding={4}>
           <section className="grid gap-3" aria-labelledby="life-card-attrs">
@@ -268,6 +293,21 @@ function CardView({ characterId, gameId }: { characterId: number; gameId: number
             </Text>
             <AttributeChanges attributes={card.attributes} />
           </section>
+        </Card>
+      )}
+
+      {!waiting && card.revision && (
+        <Card padding={4}>
+          <RevisionBlock card={card} />
+        </Card>
+      )}
+
+      {!cancelled && !waiting && !history && (
+        <Card padding={4}>
+          <NextMilestone me={me} characterId={characterId} />
+          <Text as="p" type="supporting">
+            這是目前的進度，不是這場當時的進度。
+          </Text>
         </Card>
       )}
 
@@ -288,7 +328,9 @@ function CardView({ characterId, gameId }: { characterId: number; gameId: number
             <Text as="p" type="supporting">
               {waiting
                 ? "角色更新完成後才能置頂。"
-                : "置頂只會改變這張卡在你成長歷程裡的位置，不會改變任何屬性數值。"}
+                : archived
+                  ? "這一季已封存，置頂仍然可以調整：只改變這張卡在這一季回顧裡的位置，不會改變任何屬性數值。"
+                  : "置頂只會改變這張卡在你成長歷程裡的位置，不會改變任何屬性數值。"}
             </Text>
           </div>
         </Card>

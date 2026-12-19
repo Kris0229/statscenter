@@ -243,6 +243,11 @@ def _cleanup_committed_league(db_engine, league_id: int) -> None:
             {"l": league_id},
         )
         for tbl in (
+            "life_season_summaries",
+            "life_season_closures",
+            "life_badges",
+            "life_challenge_results",
+            "life_challenge_choices",
             "life_events",
             "life_game_results",
             "life_character_state",
@@ -803,7 +808,8 @@ def test_o01_core_finalize_unaffected_by_life_off_missing_tables_locked_or_repor
         all_life_tables = (
             "life_league_settings, life_rulesets, life_characters, life_audit, "
             "life_jobs, life_game_sources, life_batches, life_character_state, "
-            "life_game_results, life_events"
+            "life_game_results, life_events, "
+            "life_challenge_choices, life_challenge_results, life_badges"
         )
         lock_conn = db_engine.connect()
         lock_tx = lock_conn.begin()
@@ -1304,7 +1310,12 @@ def test_ruleset_params_persisted_and_replay_uses_bound_ruleset(db_session, monk
 
     db_session.refresh(st)
     b2 = db_session.get(LifeBatch, st.active_batch_id)
-    assert b2 is not None and b2.ruleset_id == rs_v1.id
+    # BL12 §9.1：批次記錄重算當時最新生效版本（v2），舊場卡片本身維持開賽當時版本（v1）與舊版參數
+    assert b2 is not None and b2.ruleset_id == rs_v2.id
+    card_g = db_session.execute(
+        select(LifeGameResult).where(LifeGameResult.character_id == char.id, LifeGameResult.game_id == g.id)
+    ).scalar_one()
+    assert card_g.ruleset_id == rs_v1.id
     assert st.current_attributes["CON"] == "43.90"
 
 

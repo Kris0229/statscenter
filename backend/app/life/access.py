@@ -18,7 +18,10 @@ from app.api.deps import Principal, get_current_user
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.life.capabilities import DEFAULT_PILOT_CAPABILITIES, LeagueCapabilities
-from app.life.models import LifeLeagueSettings
+from app.life.models import (
+    LifeLeagueSettings,
+    LifeSeasonClosure,
+)
 from app.models import Player, Season, Team
 
 NO_STORE = "private, no-store"
@@ -52,6 +55,12 @@ def advisory_xact_lock(db: Session, key: str) -> None:
     """Transaction-scoped PostgreSQL advisory lock on `key`; released at
     commit/rollback. Serialises first-write races (rulesets, settings row)."""
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key})
+
+
+def advisory_xact_lock_shared(db: Session, key: str) -> None:
+    """Shared transaction-scoped advisory lock; concurrent shared callers proceed
+    together while an exclusive `advisory_xact_lock` (e.g. season close) serialises cleanly."""
+    db.execute(text("SELECT pg_advisory_xact_lock_shared(hashtextextended(:key, 0))"), {"key": key})
 
 
 def require_life_admin(user: Principal = Depends(get_life_principal)) -> Principal:
@@ -88,6 +97,16 @@ def check_can_create(db: Session, player: Player | None, season: Season | None) 
         raise ApiError(403, "球員或所屬球隊不是在隊狀態，不能建立或繼續創角", "player_inactive")
     if season is None:
         raise ApiError(422, "聯盟目前沒有進行中的賽季，無法建立角色", "no_current_season")
+    closed = (
+        db.query(LifeSeasonClosure.id)
+        .filter(
+            LifeSeasonClosure.league_id == season.league_id,
+            LifeSeasonClosure.season_id == season.id,
+        )
+        .first()
+    )
+    if closed is not None:
+        raise ApiError(409, "本賽季已封季，無法建立或繼續創角", "season_closed")
 
 
 def can_create(db: Session, player: Player | None, season: Season | None) -> bool:

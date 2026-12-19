@@ -128,6 +128,23 @@ def test_only_the_designed_life_routes_exist() -> None:
         ("GET", "/api/v1/life/characters/{character_id}/games/{game_id}"),
         ("PATCH", "/api/v1/life/characters/{character_id}/games/{game_id}"),
         ("PATCH", "/api/v1/life/characters/{character_id}/preferences"),
+        # BL13a 挑戰與徽章（設計 §11.5）
+        ("GET", "/api/v1/life/characters/{character_id}/challenge"),
+        ("PUT", "/api/v1/life/characters/{character_id}/challenge"),
+        ("GET", "/api/v1/life/characters/{character_id}/badges"),
+        # BL14a 歷代角色、年度球探報告與封季（設計 §12.5）
+        ("GET", "/api/v1/life/characters"),
+        ("GET", "/api/v1/life/characters/{character_id}/summary"),
+        ("GET", "/api/v1/life/admin/seasons/{season_id}/close-check"),
+        ("POST", "/api/v1/life/admin/seasons/{season_id}/close"),
+        # BL15 管理端點（設計 §10.2）
+        ("GET", "/api/v1/life/admin/overview"),
+        ("GET", "/api/v1/life/admin/jobs"),
+        ("POST", "/api/v1/life/admin/jobs/{job_id}/retry"),
+        ("GET", "/api/v1/life/admin/rulesets"),
+        ("POST", "/api/v1/life/admin/rulesets"),
+        ("POST", "/api/v1/life/admin/trial"),
+        ("GET", "/api/v1/life/admin/audit"),
     }
 
 
@@ -196,6 +213,8 @@ def test_me_bound_without_character(client, db_session, new_league) -> None:
         "capabilities": DEFAULT_CAPS,
         "latest_card": None,
         "unread_count": 0,
+        "active_challenge": None,
+        "next_milestone": None,
     }
     assert resp.headers["cache-control"] == "private, no-store"
 
@@ -419,7 +438,7 @@ def test_admin_put_enables_league_and_writes_audit(client, db_session, new_leagu
     assert resp.status_code == 200, resp.text
     assert resp.headers["cache-control"] == "private, no-store"
     body = resp.json()
-    assert set(body) == SETTINGS_KEYS
+    assert set(body) == SETTINGS_KEYS | {"settings_pending", "pending_changes"}  # BL15：設計 §10.5 PUT 另加這兩欄
     assert (body["enabled"], body["timezone"], body["updated_by"]) == (True, "Asia/Tokyo", world.admin.id)
 
     audits = db_session.query(LifeAudit).filter(LifeAudit.league_id == world.league.id).all()
@@ -524,10 +543,17 @@ def test_ruleset_versions_increment_per_league_and_code(db_session) -> None:
     assert (v1.version, v2.version, other_code.version, other_league.version) == (1, 2, 1, 1)
     assert current_ruleset(db_session, a.league.id).id == v2.id
 
-    # A version scheduled for later is not in effect yet.
-    later = create_ruleset_version(
-        db_session, a.league.id, "R1", effective_at=datetime.now(timezone.utc) + timedelta(days=1),
+    # create_ruleset_version rejects future effective_at (BL12 細節 2);
+    # a legacy row scheduled for later is still not in effect yet.
+    future_ts = datetime.now(timezone.utc) + timedelta(days=1)
+    with pytest.raises(ValueError, match="effective_at"):
+        create_ruleset_version(db_session, a.league.id, "R1", effective_at=future_ts)
+
+    later = LifeRuleset(
+        league_id=a.league.id, code="R1", version=3, effective_at=future_ts, capabilities={}, params={},
     )
+    db_session.add(later)
+    db_session.flush()
     assert later.version == 3
     assert current_ruleset(db_session, a.league.id).id == v2.id
 

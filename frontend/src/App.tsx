@@ -9,8 +9,12 @@ import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
 import { GamesListPage } from "./pages/GamesListPage";
 import { LifeCardPage } from "./pages/life/LifeCardPage";
+import { LifeChallengePage } from "./pages/life/LifeChallengePage";
+import { LifeCollectionPage } from "./pages/life/LifeCollectionPage";
 import { LifeCreatePage } from "./pages/life/LifeCreatePage";
 import { LifeHomePage } from "./pages/life/LifeHomePage";
+import { LifeReportPage } from "./pages/life/LifeReportPage";
+import { LifeSeasonCardPage, LifeSeasonCollectionPage, LifeSeasonsPage } from "./pages/life/LifeSeasonPages";
 import { LeaderboardsPage } from "./pages/LeaderboardsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MyTeamPage } from "./pages/MyTeamPage";
@@ -26,6 +30,7 @@ import { ScoreEntryPage } from "./pages/ScoreEntryPage";
 import { StandingsPage } from "./pages/StandingsPage";
 import { TeamRosterPage } from "./pages/TeamRosterPage";
 import { TeamsPage } from "./pages/TeamsPage";
+import { LifeAdminPage } from "./pages/life/admin/LifeAdminPage";
 
 export function App() {
   return (
@@ -87,6 +92,54 @@ export function App() {
           }
         />
         <Route
+          path="/life/challenge"
+          element={
+            <RedirectSuperAdmin>
+              <LifeChallengePage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/collection"
+          element={
+            <RedirectSuperAdmin>
+              <LifeCollectionPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/seasons"
+          element={
+            <RedirectSuperAdmin>
+              <LifeSeasonsPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/seasons/:characterId"
+          element={
+            <RedirectSuperAdmin>
+              <LifeSeasonCollectionPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/seasons/:characterId/games/:gameId"
+          element={
+            <RedirectSuperAdmin>
+              <LifeSeasonCardPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/life/seasons/:characterId/report"
+          element={
+            <RedirectSuperAdmin>
+              <LifeReportPage />
+            </RedirectSuperAdmin>
+          }
+        />
+        <Route
           path="/life/create"
           element={
             <RedirectSuperAdmin>
@@ -112,6 +165,14 @@ export function App() {
             <RedirectSuperAdmin>
               <SchedulePage />
             </RedirectSuperAdmin>
+          }
+        />
+        <Route
+          path="/admin/life"
+          element={
+            <RequireRole roles={["admin"]}>
+              <LifeAdminPage />
+            </RequireRole>
           }
         />
         <Route

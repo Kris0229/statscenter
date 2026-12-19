@@ -105,7 +105,9 @@
   "seen": false,
   "seen_at": null,
   "ruleset": "R1",
+  "ruleset_version": 1,
   "params_version": "r1.v1",
+  "revision": null,
   "retry_after_seconds": null,
   "badges": [],
   "challenge": null
@@ -114,7 +116,10 @@
 - **`events[].base_value` 與 `events[].contribution` 的區別**：
   - `base_value` 是該來源事件「單次基礎值乘上 `count` 後、乘各項倍率（一致性／流派／遞減）前」的合計（例如 2 支安打為 `"1.60"`）。
   - `contribution` 取自有效 `life_events`（`superseded_at IS NULL`），為乘完所有倍率並套用上限後的實際貢獻值；同一屬性下全部 `events[].contribution` 合計必精確等於該屬性的 `delta`（例如 CON：`0.39 + 2.08 + 1.04 = 3.51`）。
-- **`stats.batting.bb_hp`**：保送加觸身的合計值；當規則集快照的 `batting_core` 為 `complete` 時輸出整數 `bb + hp`，否則為 `null` 並將 `"batting.bb_hp"` 列入 `not_recorded`。當 `batting_bb_separate` 未開啟時，`batting.bb` 與 `batting.hp` 皆列入 `not_recorded`，前端應改顯示 `batting.bb_hp`。
+- **`stats.batting.bb_hp`**：保送加觸身的合計值；當該場卡片規則集版本的 `batting_core` 為 `complete` 時輸出整數 `bb + hp`，否則為 `null` 並將 `"batting.bb_hp"` 列入 `not_recorded`。當 `batting_bb_separate` 未開啟時，`batting.bb` 與 `batting.hp` 皆列入 `not_recorded`，前端應改顯示 `batting.bb_hp`。
+- **BL12 新增向下相容欄位**：
+  - `CardSummaryOut` 新增 `ruleset_version: int | None`、`revised: bool`（預設 `false`）、`revised_at: datetime | None`。
+  - `CardDetailOut` 新增 `ruleset_version: int | None`、`revision: CardRevisionOut | None`（未曾修訂或 `pending` 時為 `null`；曾修訂時含 `revised_at`、`reason`、`previous_data_version`、`previous_after_attrs`、`after_diffs`，詳見 `handoff/bl12/README.md`）。
 
 ### 3. `GET /api/v1/life/characters/{id}/games/{game_id}`（待結算／重算中 `202 Accepted`）
 回應標頭另帶 `Retry-After`（預設 `5` 秒；`revising` 為 `10` 秒）；`attributes` 為空陣列 `[]`：
@@ -177,7 +182,7 @@
   `appeared`、`unknown`、`absent_verified`
 
 ### 3. `stats.not_recorded` 完整對照表（嚴格對齊 `handoff/BL04_DATA_CAPABILITY.md` §4.1）
-依角色有效批次綁定的規則集能力快照（尚無有效批次時退回聯盟目前設定），凡所需開關非全部 `complete` 者，即列入 `stats.not_recorded`：
+依該張卡片所屬規則集版本的能力快照（`life_game_results.ruleset_id`；`pending` 或尚未建卡時依該場開賽時間歸屬版本，尚無版本時退回聯盟目前設定），凡所需開關非全部 `complete` 者，即列入 `stats.not_recorded`：
 
 | `stats` 欄位 | 依據開關（BL04 §4.1） | 試辦預設下列入 `not_recorded` |
 |---|---|---|
@@ -215,4 +220,4 @@
 3. **「本聯盟未記錄」呈現**：個人成績欄先檢查 `stats.not_recorded`（例如 `batting.e`、`pitching.h`、`batting.bb`/`batting.hp`），在清單中就顯示「本聯盟未記錄」而非 `0`；當 `batting.bb`/`batting.hp` 在 `not_recorded` 中而 `batting.bb_hp` 有值時，顯示保送＋觸身合計 `batting.bb_hp`。屬性成長事件則依 `skipped_events[].reason === "league_not_recorded"` 呈現。
 4. **202 輪詢策略**：單張卡片回 `202`（`pending` 或 `revising`）時，依 `retry_after_seconds` 輪詢，**離開頁面即停止輪詢**；若 `PATCH` 回 `503 busy`，依 `Retry-After` 提示稍後重試。
 5. **`hidden` 與 `paused` 開關**：M1 沒有任何他人可見的公開頁面，且停玩期間依試辦預設仍照常結算，這兩個欄位目前沒有實際可見效果——**BL11b 前端在 M1 先不顯示這兩個開關**。
-6. **預留欄位與快取清除**：`badges` 目前固定 `[]`、`challenge` 固定 `null`（待 BL13）；所有 `/api/v1/life/*` 回應均帶 `Cache-Control: private, no-store`，切換帳號或聯盟時前端仍須清掉記憶體／PWA 私人狀態。
+6. **徽章、挑戰、修訂快照與快取清除**：BL13a 已接上卡片的 `badges`（有效徽章代碼陣列）、`challenge`（當場結算挑戰摘要或 `null`）與詳情 `revision.previous_stats`（上一版個人成績快照）及 `revision.reason = "game_reopened"`，完整值域見 `handoff/bl13a/README.md`；所有 `/api/v1/life/*` 回應均帶 `Cache-Control: private, no-store`，切換帳號或聯盟時前端仍須清掉記憶體／PWA 私人狀態。

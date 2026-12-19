@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
+from app.life.admin import log_worker_cycle
 from app.life.settlement import (
     JobExecutionResult,
     ScanSummary,
@@ -239,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
             logger.error("life worker --once failed (%s)", err_code)
             sys.stderr.write(f"life worker --once failed: {err_code}\n")
             return 1
+        log_worker_cycle(summary, SessionLocal)  # BL15：每輪一行結構化摘要（設計 §10.3）
         logger.info(
             "life worker --once finished: leagues=%s jobs=%d",
             summary.scan.eligible_leagues if summary.scan else (),
@@ -263,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
                 logger.info("LIFE_ENABLED turned false; worker exiting.")
                 break
             summary = run_worker_once()
+            log_worker_cycle(summary, SessionLocal)  # BL15：每輪一行結構化摘要（設計 §10.3）
             if summary.results:
                 logger.info(
                     "life worker cycle processed %d job(s): %s",

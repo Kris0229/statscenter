@@ -1,0 +1,194 @@
+{
+  "captured_at": "2026-12-19T12:53:02.688305+00:00",
+  "static_audit": {
+    "files_scanned": 25,
+    "total_logger_calls": 15,
+    "flagged_calls": [],
+    "static_clean": true,
+    "calls": [
+      {
+        "file": "backend/app/life/admin.py",
+        "line": 1026,
+        "method": "log",
+        "args": [
+          "level",
+          "'life_worker_cycle %s'",
+          "json.dumps(record, ensure_ascii=False, sort_keys=True)"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/admin.py",
+        "line": 1029,
+        "method": "warning",
+        "args": [
+          "'life_worker_cycle log failed'"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 261,
+        "method": "info",
+        "args": [
+          "'life worker loop started (poll=%ss)'",
+          "poll_sec"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 281,
+        "method": "info",
+        "args": [
+          "'life worker stopped cleanly.'"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 232,
+        "method": "info",
+        "args": [
+          "'LIFE_ENABLED is false; worker idle and exiting.'"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 244,
+        "method": "info",
+        "args": [
+          "'life worker --once finished: leagues=%s jobs=%d'",
+          "summary.scan.eligible_leagues if summary.scan else ()",
+          "len(summary.results)"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 154,
+        "method": "warning",
+        "args": [
+          "'life worker scan aborted (%s); will retry next cycle.'",
+          "err_code"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 158,
+        "method": "warning",
+        "args": [
+          "'life worker scan conflict (scan_unique_conflict); skipping this scan.'"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 240,
+        "method": "error",
+        "args": [
+          "'life worker --once failed (%s)'",
+          "err_code"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 265,
+        "method": "info",
+        "args": [
+          "'LIFE_ENABLED turned false; worker exiting.'"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 270,
+        "method": "info",
+        "args": [
+          "'life worker cycle processed %d job(s): %s'",
+          "len(summary.results)",
+          "[(r.job_id, r.event_type, r.outcome) for r in summary.results]"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 277,
+        "method": "error",
+        "args": [
+          "'life worker cycle failed (%s); continuing next cycle.'",
+          "err_code"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 184,
+        "method": "warning",
+        "args": [
+          "'life worker claim aborted (%s); will retry next cycle.'",
+          "err_code"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 207,
+        "method": "warning",
+        "args": [
+          "'life worker execute commit aborted (%s); will retry next cycle.'",
+          "err_code"
+        ],
+        "keywords": []
+      },
+      {
+        "file": "backend/app/life/worker.py",
+        "line": 211,
+        "method": "warning",
+        "args": [
+          "'life worker execute commit conflict (execute_unique_conflict); will retry next cycle.'"
+        ],
+        "keywords": []
+      }
+    ]
+  },
+  "dynamic_audit": {
+    "triggered_paths": [
+      "normal_worker_cycle",
+      "worker_needs_review_data_incomplete",
+      "worker_lock_timeout_pending",
+      "api_errors_401_403_404_422_503"
+    ],
+    "total_captured_lines_all_loggers": 4,
+    "app_and_server_lines_scanned": 4,
+    "forbidden_tokens_checked_count": 65,
+    "hits": [],
+    "dynamic_clean": true,
+    "sample_lines": [
+      {
+        "logger": "app.life.worker",
+        "level": "INFO",
+        "message": "INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 6, \"game_changed\": 3, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 10, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 10}, \"processed\": 10, \"scan_completed\": true, \"warnings\": []}"
+      },
+      {
+        "logger": "app.life.worker",
+        "level": "INFO",
+        "message": "INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 11, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+      },
+      {
+        "logger": "app.life.worker",
+        "level": "WARNING",
+        "message": "WARNING app.life.worker life worker scan aborted (db_lock_timeout); will retry next cycle."
+      },
+      {
+        "logger": "app.life.worker",
+        "level": "WARNING",
+        "message": "WARNING app.life.worker life_worker_cycle {\"enqueued\": {}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 11, \"failed\": 0, \"needs_review\": 0, \"pending\": 1, \"running\": 0}, \"leagues\": [], \"oldest_pending_wait_seconds\": 17398257, \"outcomes\": {}, \"processed\": 0, \"scan_completed\": false, \"warnings\": [\"oldest_pending_over_threshold\", \"scan_aborted\"]}"
+      }
+    ]
+  },
+  "all_clean": true
+}

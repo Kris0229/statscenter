@@ -212,7 +212,7 @@ export function LineageStep({
                 <p className="flex items-start gap-2">
                   <CircleAlert aria-hidden className="mt-1 size-4 shrink-0" />
                   <Text>
-                    以下紀錄聯盟目前沒有完整提供，對應的成長來源會暫停，不會扣分，也不會因此判定失敗：
+                    以下紀錄聯盟目前沒有完整提供，對應的成長來源會暫停，屬性不會因此下降：
                   </Text>
                 </p>
                 <ul className="ml-6 list-disc">

@@ -102,6 +102,10 @@ describe("LifeCreatePage — 規格算例（§13.1）", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /打者世家/ }));
     expect(screen.getByText("加權屬性：力量、接觸、選球")).toBeInTheDocument();
     expect(screen.getByText(/長打（二壘打、三壘打、全壘打）：無法判定是否完整/)).toBeInTheDocument();
+    // 中性說明（BL13b 小修提出、BL14b 修正）：只說來源暫停、屬性不會因此下降，沒有「扣分」「失敗」。
+    const checkSection = screen.getByRole("region", { name: "這個流派用到的紀錄" });
+    expect(within(checkSection).getByText("以下紀錄聯盟目前沒有完整提供，對應的成長來源會暫停，屬性不會因此下降：")).toBeInTheDocument();
+    expect(checkSection.textContent).not.toMatch(/扣分|不扣|失敗|懲罰/);
     fireEvent.click(screen.getByRole("button", { name: "下一步：擲骰" }));
 
     // 擲骰

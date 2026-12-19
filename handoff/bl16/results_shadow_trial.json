@@ -1,0 +1,45 @@
+{
+  "seed": 20261219,
+  "n_games": 20,
+  "players_per_game": 30,
+  "n_characters": 36,
+  "jobs_initial_settle": 57,
+  "jobs_after_revision": 2,
+  "jobs_after_close": 1,
+  "total_cards": 360,
+  "active_badges": 108,
+  "challenge_results_by_status": {
+    "achieved": 12,
+    "archived": 2,
+    "not_achieved": 6
+  },
+  "summaries_generated": 36,
+  "summaries_with_template_match": 33,
+  "max_single_attribute": "61.60",
+  "origin_growth_comparison": {
+    "city": {
+      "count": 9,
+      "avg_total_gain": 57.31,
+      "min_gain": 40.0,
+      "max_gain": 64.6
+    },
+    "countryside": {
+      "count": 9,
+      "avg_total_gain": 55.92,
+      "min_gain": 49.26,
+      "max_gain": 67.52
+    },
+    "prestige": {
+      "count": 9,
+      "avg_total_gain": 53.98,
+      "min_gain": 47.13,
+      "max_gain": 60.53
+    },
+    "amateur": {
+      "count": 9,
+      "avg_total_gain": 55.58,
+      "min_gain": 50.96,
+      "max_gain": 60.66
+    }
+  }
+}

@@ -143,6 +143,30 @@
 .life-radar-dot {
   fill: var(--color-accent);
 }
+.life-radar-baseline {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.life-radar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.life-radar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.life-radar-legend svg line {
+  stroke-width: 2;
+}
 
 /* 角色首頁與賽後卡（BL11b）。同樣只用 Astryx 主題變數。 */
 .life-state {
@@ -234,10 +258,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.life-stat-grid > div[data-missing] dd {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-}
 .life-attr-list {
   display: grid;
   gap: 0.5rem;
@@ -279,4 +299,148 @@
 }
 .life-skipped {
   color: var(--color-text-secondary);
+}
+
+/* 挑戰、收藏室、徽章與修訂（BL13b）。同樣只用 Astryx 主題變數；沒有新的動畫。 */
+.life-subheading {
+  font-weight: 700;
+  font-size: 1.125rem;
+  margin: 0;
+}
+.life-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.life-inline-link:focus-visible,
+.life-choice input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.life-plain-list,
+.life-chip-list {
+  display: grid;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.life-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+}
+.life-history-item {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  min-width: 0;
+}
+.life-history-item[data-status="superseded"],
+.life-history-item[data-status="archived"] {
+  color: var(--color-text-secondary);
+}
+.life-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.life-revision-table {
+  width: 100%;
+}
+.life-target {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  column-gap: 0.75rem;
+}
+.life-target input {
+  margin-top: 0.3rem;
+}
+.life-nowrap {
+  display: inline-block;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.life-milestone-row {
+  align-items: flex-start;
+}
+
+/* BL14b：年度球探報告 */
+.life-select {
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 0.375rem;
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  max-width: 100%;
+}
+.life-select:focus-visible,
+.life-details summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.life-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.life-report-table th,
+.life-report-table td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+.life-report-table th:first-child,
+.life-report-table thead th {
+  text-align: left;
+}
+.life-report-table thead th:not(:first-child) {
+  text-align: right;
+}
+.life-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.life-details[open] summary {
+  margin-bottom: 0.5rem;
+}
+.life-curve {
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.life-curve svg {
+  width: 100%;
+  max-width: 36rem;
+  height: auto;
+}
+.life-curve-grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+.life-curve-label {
+  fill: var(--color-text-secondary);
+  font-size: 10px;
+}
+.life-curve-line {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.life-curve-dot {
+  fill: var(--color-accent);
+  stroke: var(--color-background-card);
+  stroke-width: 2;
+}
+.life-curve-dot-skip {
+  fill: var(--color-background-card);
+  stroke: var(--color-accent);
 }

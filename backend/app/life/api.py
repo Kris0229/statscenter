@@ -20,9 +20,17 @@ from app.api.deps import Principal
 from app.core.errors import ApiError
 from app.db.session import get_db
 from app.life import creation
+from app.life.admin import (
+    M1_UNSUPPORTED_CAPABILITIES,
+    latest_effective_ruleset,
+    pending_changes,
+    timezone_locked_for_update,
+)
+from app.life.admin import router as admin_router
 from app.life.access import (
     NO_STORE,
     advisory_xact_lock,
+    advisory_xact_lock_shared,
     bound_player,
     can_create,
     capability_overrides,
@@ -42,6 +50,9 @@ from app.life.access import (
 )
 from app.life.cards import get_me_card_summary
 from app.life.cards import router as cards_router
+from app.life.challenges import get_me_challenge_and_milestone_summary
+from app.life.challenges import router as challenges_router
+from app.life.summaries import router as summaries_router
 from app.life.models import LifeAudit, LifeCharacter, LifeLeagueSettings
 from app.life.schemas import (
     AllocationIn,
@@ -52,6 +63,7 @@ from app.life.schemas import (
     DraftPlacementOut,
     LeagueSettingsIn,
     LeagueSettingsOut,
+    LeagueSettingsPutOut,
     MeBoundOut,
     MeCharacterOut,
     MeDisabledOut,
@@ -120,6 +132,9 @@ def get_me(
         )
     team = db.get(Team, player.team_id) if player.team_id is not None else None
     latest_card, unread_count = get_me_card_summary(db, character=character, settings=settings)
+    active_challenge, next_milestone = get_me_challenge_and_milestone_summary(
+        db, character=character, settings=settings
+    )
     out = MeBoundOut(
         player=MePlayerOut(
             id=player.id, name=player.name, team_name=team.name if team else None,
@@ -130,6 +145,8 @@ def get_me(
         capabilities=league_capabilities(settings).to_dict(),
         latest_card=latest_card,
         unread_count=unread_count,
+        active_challenge=active_challenge,
+        next_milestone=next_milestone,
     )
     return out.model_dump(mode="json")
 
@@ -162,12 +179,12 @@ def get_admin_settings(
     return _settings_out(admin.league_id, league_settings(db, admin.league_id))
 
 
-@router.put("/admin/settings", response_model=LeagueSettingsOut)
+@router.put("/admin/settings", response_model=LeagueSettingsPutOut)
 def put_admin_settings(
     body: LeagueSettingsIn,
     db: Session = Depends(get_db),
     admin: Principal = Depends(require_life_admin),
-) -> LeagueSettingsOut:
+) -> LeagueSettingsPutOut:
     league_id = admin.league_id
     assert league_id is not None
 
@@ -182,6 +199,12 @@ def put_admin_settings(
             overrides = capability_overrides(body.capabilities)
         except ValueError as exc:
             raise ApiError(422, str(exc), "invalid_input") from exc
+        # BL15：M1 尚未支援的開關不接受設為 complete（審查 1 獨立判斷 d）
+        unsupported = sorted(k for k in M1_UNSUPPORTED_CAPABILITIES if body.capabilities.get(k) == "complete")
+        if unsupported:
+            raise ApiError(
+                422, f"M1 尚未支援這些開關，不能設為 complete：{', '.join(unsupported)}", "capability_unsupported",
+            )
 
     if body.enabled is True and not pilot_allowed(league_id):
         raise ApiError(403, "this league is not approved for the Baseball Life pilot", "forbidden")
@@ -196,6 +219,11 @@ def put_admin_settings(
         .one_or_none()
     )
     before = _snapshot(settings)
+    # BL15（設計 §11.7）：聯盟一旦有規則集版本，時區就不可再改；送相同的時區不算修改。
+    if body.timezone is not None and body.timezone != before["timezone"] and timezone_locked_for_update(db, league_id):
+        raise ApiError(
+            409, "這個聯盟已有規則版本，時區會影響版本歸屬與創角當天的判定，不能再修改", "timezone_locked",
+        )
     after = dict(before)
     if body.enabled is not None:
         after["enabled"] = body.enabled
@@ -219,7 +247,11 @@ def put_admin_settings(
         ))
         db.commit()
         db.refresh(settings)
-    return _settings_out(league_id, settings)
+    # BL15（設計 §10.5）：儲存不會建立版本，回應直接說明是否「已儲存但尚未生效」。
+    changes = pending_changes(settings, latest_effective_ruleset(db, league_id))
+    return LeagueSettingsPutOut(
+        **_settings_out(league_id, settings).model_dump(), settings_pending=bool(changes), pending_changes=changes,
+    )
 
 
 # --- 創角（BL06，設計 §6） ---------------------------------------------------------
@@ -360,6 +392,10 @@ def create_character(
     season = current_season(db, league_id)
     check_can_create(db, player, season)
     assert player is not None and season is not None
+
+    # 與並發封季（exclusive advisory_xact_lock）串行：多玩家同時創角共享鎖互不阻塞
+    advisory_xact_lock_shared(db, f"life_season_close:{league_id}:{season.id}")
+    check_can_create(db, player, season)
 
     # Same player, same season: serialise the "is there a draft yet?" check.
     advisory_xact_lock(db, f"life_characters:{league_id}:{season.id}:{player.id}")
@@ -510,3 +546,6 @@ def confirm_character(
 
 # BL11a 賽後卡片與個人偏好子路由（設計 §8）
 router.include_router(cards_router)
+router.include_router(challenges_router)  # BL13a 挑戰與徽章（設計 §11.5）
+router.include_router(summaries_router)  # BL14a 歷代角色與年度球探報告（設計 §12.5）
+router.include_router(admin_router)  # BL15 管理端點（設計 §10）

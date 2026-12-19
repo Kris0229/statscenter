@@ -1,0 +1,6037 @@
+{
+  "captured_at": "2026-12-19T12:55:27.733339+00:00",
+  "concurrency": 100,
+  "repeats": 3,
+  "total_requests": 300,
+  "total_errors": 300,
+  "round_p50_median_ms": 0.0,
+  "round_p95_median_ms": 0.0,
+  "round_p95_range_ms": [
+    0.0,
+    0.0
+  ],
+  "meets_p95_under_1000ms_and_zero_errors": false,
+  "concurrency_100": {
+    "concurrency": 100,
+    "repeats": 3,
+    "total_requests": 300,
+    "total_errors": 300,
+    "round_p50_median_ms": 0.0,
+    "round_p95_median_ms": 0.0,
+    "round_p95_range_ms": [
+      0.0,
+      0.0
+    ],
+    "pooled_p50_ms": 0.0,
+    "pooled_p95_ms": 0.0,
+    "pooled_max_ms": 0.0,
+    "meets_p95_under_1000ms_and_zero_errors": false,
+    "by_endpoint": {
+      "me": {
+        "count": 51,
+        "errors": 51,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "cards_list": {
+        "count": 51,
+        "errors": 51,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "card_detail": {
+        "count": 51,
+        "errors": 51,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "badges": {
+        "count": 51,
+        "errors": 51,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "challenge": {
+        "count": 48,
+        "errors": 48,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      "summary": {
+        "count": 48,
+        "errors": 48,
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      }
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "concurrency": 100,
+        "total_requests": 100,
+        "ok_count": 0,
+        "error_count": 100,
+        "http_500_count": 0,
+        "timeout_count": 100,
+        "error_samples": [
+          {
+            "round": 1,
+            "endpoint": "me",
+            "status": 0,
+            "ms": 35008.35,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 1,
+            "endpoint": "cards_list",
+            "status": 0,
+            "ms": 35045.58,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 1,
+            "endpoint": "card_detail",
+            "status": 0,
+            "ms": 35025.26,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 1,
+            "endpoint": "badges",
+            "status": 0,
+            "ms": 35027.6,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 1,
+            "endpoint": "challenge",
+            "status": 0,
+            "ms": 35028.17,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          }
+        ],
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      {
+        "round": 2,
+        "concurrency": 100,
+        "total_requests": 100,
+        "ok_count": 0,
+        "error_count": 100,
+        "http_500_count": 0,
+        "timeout_count": 100,
+        "error_samples": [
+          {
+            "round": 2,
+            "endpoint": "me",
+            "status": 0,
+            "ms": 35015.4,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 2,
+            "endpoint": "cards_list",
+            "status": 0,
+            "ms": 35012.96,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 2,
+            "endpoint": "card_detail",
+            "status": 0,
+            "ms": 35051.17,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 2,
+            "endpoint": "badges",
+            "status": 0,
+            "ms": 35013.19,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 2,
+            "endpoint": "challenge",
+            "status": 0,
+            "ms": 35012.99,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          }
+        ],
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      },
+      {
+        "round": 3,
+        "concurrency": 100,
+        "total_requests": 100,
+        "ok_count": 0,
+        "error_count": 100,
+        "http_500_count": 0,
+        "timeout_count": 100,
+        "error_samples": [
+          {
+            "round": 3,
+            "endpoint": "me",
+            "status": 0,
+            "ms": 25.47,
+            "ok": false,
+            "error": "ConnectError: [Errno 54] Connection reset by peer"
+          },
+          {
+            "round": 3,
+            "endpoint": "cards_list",
+            "status": 0,
+            "ms": 4.55,
+            "ok": false,
+            "error": "ConnectError: [Errno 54] Connection reset by peer"
+          },
+          {
+            "round": 3,
+            "endpoint": "card_detail",
+            "status": 0,
+            "ms": 25.59,
+            "ok": false,
+            "error": "ConnectError: [Errno 54] Connection reset by peer"
+          },
+          {
+            "round": 3,
+            "endpoint": "badges",
+            "status": 0,
+            "ms": 35025.99,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          },
+          {
+            "round": 3,
+            "endpoint": "challenge",
+            "status": 0,
+            "ms": 35036.84,
+            "ok": false,
+            "error": "ReadTimeout: timed out"
+          }
+        ],
+        "p50_ms": 0.0,
+        "p95_ms": 0.0,
+        "max_ms": 0.0
+      }
+    ],
+    "raw_samples": [
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35008.35,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35045.58,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35025.26,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35027.6,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35028.17,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35052.76,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35023.39,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35008.32,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35028.41,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35024.99,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35026.17,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35052.24,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35050.91,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35028.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35006.23,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35054.97,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35051.47,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35050.0,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35025.13,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35055.24,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35005.75,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35053.07,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35027.36,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35028.15,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35052.51,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35021.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35007.88,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35007.95,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35052.35,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35051.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35023.78,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35024.5,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35027.43,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35054.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35027.15,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35050.69,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35023.81,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35018.32,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35055.2,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35024.3,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35027.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35007.57,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35048.88,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35027.23,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35004.76,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35054.89,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35048.88,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35027.31,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35020.84,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35054.56,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35024.49,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35021.21,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35023.94,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35026.44,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35025.94,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35051.68,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35023.39,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35054.51,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35050.63,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35026.06,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35051.78,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35049.88,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35022.9,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35051.84,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35021.65,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35024.85,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35027.0,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35053.99,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35022.59,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35025.7,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35054.05,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35022.71,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35025.68,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35047.09,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35051.19,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35053.46,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35049.91,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35023.18,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35048.66,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35025.19,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35050.21,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35026.31,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35053.27,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35026.26,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35052.98,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35050.91,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35051.2,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35053.58,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35050.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35025.72,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35025.49,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35050.28,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35021.59,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35052.84,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35023.29,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35053.06,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35051.72,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35002.39,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35052.98,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35055.34,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35015.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35012.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35051.17,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35013.19,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35012.99,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35048.7,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35013.5,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35011.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35009.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35049.06,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35010.17,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35048.7,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35015.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35012.0,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35016.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35010.23,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35012.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35052.27,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35016.29,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35015.41,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35008.12,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35048.64,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35051.28,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35048.76,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35016.19,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35013.27,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35012.78,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35045.25,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35011.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35050.9,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35050.51,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35008.97,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35046.83,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35051.34,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35014.66,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35009.36,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35015.57,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35047.7,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35014.78,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35050.8,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35012.09,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35010.27,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35050.36,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35011.33,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35014.39,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35008.85,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35050.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35008.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35047.36,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35014.62,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35012.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35008.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35003.89,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35014.72,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35015.26,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35013.81,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35044.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35050.03,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35007.54,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35045.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35050.14,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35011.57,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35049.63,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35011.73,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35011.72,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35014.77,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35010.7,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35050.13,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35050.24,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35010.58,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35046.68,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35013.34,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35011.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35014.66,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35012.63,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35047.62,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35046.62,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35013.62,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35048.97,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35014.32,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35049.93,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35046.55,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35010.47,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35011.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35006.13,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35008.27,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35007.74,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35045.51,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35049.52,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35046.66,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35044.65,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35005.46,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35046.68,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35014.01,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35048.3,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35049.39,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35009.67,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35007.69,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35049.36,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35052.47,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 25.47,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 4.55,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 25.59,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35025.99,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35036.84,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 5.49,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 5.94,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35024.72,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35006.49,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35026.51,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 24.14,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35017.21,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35022.53,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 15.19,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 24.98,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 3.97,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 4.92,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 3.68,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35024.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 16.0,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 12.57,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35026.22,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35.62,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 10.63,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35016.35,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35.19,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 22.31,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35006.07,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 11.38,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 22.68,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35026.38,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35007.67,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35024.76,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 13.68,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 4.31,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35026.4,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 3.98,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 4.72,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35022.63,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 24.36,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 23.7,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 15.61,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 17.4,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 23.6,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35024.48,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 17.3,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 5.21,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 34.14,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 24.62,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 35025.79,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 3.74,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 4.18,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 4.13,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35023.19,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35024.84,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 3.77,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 16.06,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 23.65,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 34.1,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 21.18,
+        "ok": false,
+        "error": "ConnectError: [Errno 22] Invalid argument"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 4.36,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 23.75,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35024.58,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 13.29,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 2.43,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35025.04,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 2.47,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 4.18,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 34.39,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 35023.62,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 6.87,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 3.22,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 34.26,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 3.34,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 14.2,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 0.92,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 34.04,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 23.34,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 35024.04,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 4.86,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 5.77,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 33.51,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35006.96,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 14.3,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 2.74,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 33.39,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 4.85,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 16.64,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 15.99,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 35017.17,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 13.22,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 6.28,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 2.93,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 3.93,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 0,
+        "ms": 35007.44,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 0,
+        "ms": 3.01,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 0,
+        "ms": 6.09,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 0,
+        "ms": 11.91,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 0,
+        "ms": 35026.42,
+        "ok": false,
+        "error": "ReadTimeout: timed out"
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 0,
+        "ms": 4.78,
+        "ok": false,
+        "error": "ConnectError: [Errno 54] Connection reset by peer"
+      }
+    ]
+  },
+  "concurrency_35_probe": {
+    "concurrency": 35,
+    "repeats": 1,
+    "total_requests": 100,
+    "total_errors": 0,
+    "round_p50_median_ms": 102.01,
+    "round_p95_median_ms": 160.05,
+    "round_p95_range_ms": [
+      160.05,
+      160.05
+    ],
+    "pooled_p50_ms": 102.01,
+    "pooled_p95_ms": 160.05,
+    "pooled_max_ms": 194.61,
+    "meets_p95_under_1000ms_and_zero_errors": true,
+    "by_endpoint": {
+      "me": {
+        "count": 17,
+        "errors": 0,
+        "p50_ms": 111.09,
+        "p95_ms": 137.92,
+        "max_ms": 159.84
+      },
+      "cards_list": {
+        "count": 17,
+        "errors": 0,
+        "p50_ms": 102.16,
+        "p95_ms": 150.52,
+        "max_ms": 159.98
+      },
+      "card_detail": {
+        "count": 17,
+        "errors": 0,
+        "p50_ms": 106.76,
+        "p95_ms": 140.01,
+        "max_ms": 178.87
+      },
+      "badges": {
+        "count": 17,
+        "errors": 0,
+        "p50_ms": 92.44,
+        "p95_ms": 142.77,
+        "max_ms": 181.06
+      },
+      "challenge": {
+        "count": 16,
+        "errors": 0,
+        "p50_ms": 95.94,
+        "p95_ms": 131.63,
+        "max_ms": 148.14
+      },
+      "summary": {
+        "count": 16,
+        "errors": 0,
+        "p50_ms": 100.68,
+        "p95_ms": 179.72,
+        "max_ms": 194.61
+      }
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "concurrency": 35,
+        "total_requests": 100,
+        "ok_count": 100,
+        "error_count": 0,
+        "http_500_count": 0,
+        "timeout_count": 0,
+        "error_samples": [],
+        "p50_ms": 102.01,
+        "p95_ms": 160.05,
+        "max_ms": 194.61
+      }
+    ],
+    "raw_samples": [
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 107.8,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 61.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 115.64,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 40.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 126.13,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 87.49,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 73.83,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 59.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 61.89,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 51.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 80.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 98.14,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 124.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 140.37,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 50.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 51.08,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 53.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 98.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 73.25,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 99.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 106.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 39.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 114.02,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 194.61,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 109.46,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 97.22,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 61.84,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 133.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 33.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 94.06,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 159.84,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 64.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 113.08,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 106.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 52.66,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 106.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 132.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 108.26,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 104.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 109.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 106.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 94.52,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 113.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 104.31,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 119.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 181.06,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 116.98,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 174.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 123.55,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 114.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 178.87,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 38.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 97.24,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 161.36,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 117.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 159.98,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 121.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 111.63,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 108.86,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 99.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 121.58,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 112.48,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 130.29,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 115.32,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 45.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 108.72,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 60.62,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 107.52,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 117.99,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 52.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 148.14,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 101.86,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 72.53,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 49.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 115.71,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 96.7,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 101.03,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 149.33,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 120.83,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 148.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 102.28,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 92.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 94.65,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 104.03,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 111.09,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 102.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 100.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 91.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 87.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 38.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 92.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 98.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 87.59,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 94.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 84.61,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 32.37,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 88.59,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 84.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 46.95,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 78.86,
+        "ok": true,
+        "error": null
+      }
+    ]
+  },
+  "concurrency_20_baseline": {
+    "concurrency": 20,
+    "repeats": 3,
+    "total_requests": 300,
+    "total_errors": 0,
+    "round_p50_median_ms": 59.28,
+    "round_p95_median_ms": 86.46,
+    "round_p95_range_ms": [
+      82.37,
+      87.84
+    ],
+    "pooled_p50_ms": 58.96,
+    "pooled_p95_ms": 87.04,
+    "pooled_max_ms": 115.92,
+    "meets_p95_under_1000ms_and_zero_errors": true,
+    "by_endpoint": {
+      "me": {
+        "count": 51,
+        "errors": 0,
+        "p50_ms": 70.77,
+        "p95_ms": 104.09,
+        "max_ms": 115.92
+      },
+      "cards_list": {
+        "count": 51,
+        "errors": 0,
+        "p50_ms": 57.47,
+        "p95_ms": 70.79,
+        "max_ms": 73.88
+      },
+      "card_detail": {
+        "count": 51,
+        "errors": 0,
+        "p50_ms": 63.38,
+        "p95_ms": 87.18,
+        "max_ms": 97.6
+      },
+      "badges": {
+        "count": 51,
+        "errors": 0,
+        "p50_ms": 52.27,
+        "p95_ms": 78.2,
+        "max_ms": 80.28
+      },
+      "challenge": {
+        "count": 48,
+        "errors": 0,
+        "p50_ms": 55.17,
+        "p95_ms": 75.88,
+        "max_ms": 95.36
+      },
+      "summary": {
+        "count": 48,
+        "errors": 0,
+        "p50_ms": 50.61,
+        "p95_ms": 81.0,
+        "max_ms": 87.84
+      }
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "concurrency": 20,
+        "total_requests": 100,
+        "ok_count": 100,
+        "error_count": 0,
+        "http_500_count": 0,
+        "timeout_count": 0,
+        "error_samples": [],
+        "p50_ms": 60.22,
+        "p95_ms": 87.84,
+        "max_ms": 115.92
+      },
+      {
+        "round": 2,
+        "concurrency": 20,
+        "total_requests": 100,
+        "ok_count": 100,
+        "error_count": 0,
+        "http_500_count": 0,
+        "timeout_count": 0,
+        "error_samples": [],
+        "p50_ms": 59.28,
+        "p95_ms": 86.46,
+        "max_ms": 107.36
+      },
+      {
+        "round": 3,
+        "concurrency": 20,
+        "total_requests": 100,
+        "ok_count": 100,
+        "error_count": 0,
+        "http_500_count": 0,
+        "timeout_count": 0,
+        "error_samples": [],
+        "p50_ms": 58.3,
+        "p95_ms": 82.37,
+        "max_ms": 97.17
+      }
+    ],
+    "raw_samples": [
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 115.92,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 64.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 96.83,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 51.35,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 52.01,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 44.55,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 75.24,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 57.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 63.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 37.92,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 45.09,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 86.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 67.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 68.4,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 51.32,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 51.36,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 87.01,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 44.92,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 103.31,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 51.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 62.08,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 60.18,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 55.52,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 45.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 60.69,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 47.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 60.98,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 53.63,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 41.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 58.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 77.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 68.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 75.52,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 66.24,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 68.03,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 53.46,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 72.46,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 49.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 63.85,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 43.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 55.83,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 40.46,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 104.87,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 63.58,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 56.94,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 49.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 75.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 62.33,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 87.51,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 68.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 69.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 50.18,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 49.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 60.25,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 73.17,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 57.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 71.53,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 62.14,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 47.1,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 47.4,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 94.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 67.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 74.29,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 75.71,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 64.83,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 53.26,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 73.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 61.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 60.37,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 52.32,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 43.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 85.9,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 70.21,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 46.54,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 56.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 49.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 71.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 58.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 66.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 60.56,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 61.8,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 51.37,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 60.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 53.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 65.12,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 54.93,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 65.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 63.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 48.36,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 56.54,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 70.31,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 47.55,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 57.52,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 61.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 54.27,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 43.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 45.91,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 44.25,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 38.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 1,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 39.08,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 107.36,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 49.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 97.6,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 53.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 74.6,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 39.65,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 61.65,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 54.22,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 48.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 29.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 76.17,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 29.22,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 64.71,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 57.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 66.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 38.73,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 29.05,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 71.89,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 70.66,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 60.05,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 65.1,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 60.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 57.53,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 47.77,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 63.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 59.61,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 59.43,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 48.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 53.25,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 46.95,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 71.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 60.35,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 63.4,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 61.31,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 57.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 61.87,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 88.05,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 72.85,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 55.91,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 43.93,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 46.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 59.37,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 100.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 52.88,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 47.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 63.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 42.32,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 60.73,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 86.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 66.88,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 77.53,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 68.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 46.92,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 46.56,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 59.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 57.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 72.11,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 77.05,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 50.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 58.21,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 79.13,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 53.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 71.12,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 74.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 60.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 54.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 70.68,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 66.63,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 76.98,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 55.95,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 32.17,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 48.71,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 57.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 56.17,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 72.7,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 55.88,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 63.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 48.11,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 89.45,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 63.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 64.62,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 39.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 65.38,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 46.18,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 68.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 59.59,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 69.73,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 55.16,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 55.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 49.97,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 61.4,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 43.84,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 46.07,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 59.51,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 43.13,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 48.29,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 51.7,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 48.08,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 44.05,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 2,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 32.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 97.17,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 48.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 94.56,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 79.35,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 54.86,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 87.84,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 63.23,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 48.56,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 60.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 45.58,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 36.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 40.64,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 66.51,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 37.88,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 64.71,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 54.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 95.36,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 40.66,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 61.14,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 47.82,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 48.69,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 46.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 44.22,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 51.24,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 65.1,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 60.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 57.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 47.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 42.02,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 38.48,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 82.31,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 56.78,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 72.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 60.04,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 58.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 40.48,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 70.77,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 58.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 62.57,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 43.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 54.94,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 34.66,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 65.28,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 73.88,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 76.24,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 80.28,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 59.18,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 31.6,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 80.93,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 73.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 78.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 40.15,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 64.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 59.26,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 74.2,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 57.76,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 58.27,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 79.39,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 60.95,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 56.7,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 64.47,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 52.32,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 57.22,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 63.74,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 71.99,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 56.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 78.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 62.86,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 79.8,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 48.77,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 36.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 43.7,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 83.42,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 52.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 62.96,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 50.18,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 54.43,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 54.27,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 72.59,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 63.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 66.93,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 45.63,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 58.44,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 61.79,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 80.67,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 60.41,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 61.34,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 52.27,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 61.02,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 58.3,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 61.25,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 55.46,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 55.69,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 50.14,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "challenge",
+        "status": 200,
+        "ms": 48.51,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "summary",
+        "status": 200,
+        "ms": 43.59,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "me",
+        "status": 200,
+        "ms": 54.21,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "cards_list",
+        "status": 200,
+        "ms": 51.55,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "card_detail",
+        "status": 200,
+        "ms": 41.5,
+        "ok": true,
+        "error": null
+      },
+      {
+        "round": 3,
+        "endpoint": "badges",
+        "status": 200,
+        "ms": 34.36,
+        "ok": true,
+        "error": null
+      }
+    ]
+  },
+  "uvicorn_error_lines_sample": [
+    "ERROR:    Exception in ASGI application",
+    "    raise exc.TimeoutError(",
+    "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)",
+    "ERROR:    Exception in ASGI application",
+    "    raise exc.TimeoutError(",
+    "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)",
+    "ERROR:    Exception in ASGI application",
+    "    raise exc.TimeoutError(",
+    "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)",
+    "ERROR:    Exception in ASGI application",
+    "    raise exc.TimeoutError(",
+    "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)",
+    "ERROR:    Exception in ASGI application",
+    "    raise exc.TimeoutError(",
+    "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)"
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "captured_at": "2026-12-19T13:00:20.560682+00:00",
+  "scale_300": {
+    "n_characters": 300,
+    "n_games": 20,
+    "with_ref_pool": false,
+    "initial_settlement_rounds_at_default_max_jobs_1000": 2,
+    "close_check": {
+      "queries": 5,
+      "elapsed_ms": 4.56
+    },
+    "close_transaction": {
+      "queries": 13,
+      "elapsed_ms": 7.22,
+      "contending_game_update_blocked_ms": 6.03
+    },
+    "post_close_reconcile": {
+      "queries": 967,
+      "elapsed_ms": 426.15,
+      "worker_peak_rss_mb": 125.8,
+      "summaries_created": 300
+    },
+    "post_close_revision_with_ref_pool": null
+  },
+  "scale_300_with_ref_pool": {
+    "n_characters": 300,
+    "n_games": 20,
+    "with_ref_pool": true,
+    "initial_settlement_rounds_at_default_max_jobs_1000": 2,
+    "close_check": {
+      "queries": 5,
+      "elapsed_ms": 4.46
+    },
+    "close_transaction": {
+      "queries": 13,
+      "elapsed_ms": 7.43,
+      "contending_game_update_blocked_ms": 6.13
+    },
+    "post_close_reconcile": {
+      "queries": 974,
+      "elapsed_ms": 441.09,
+      "worker_peak_rss_mb": 127.44,
+      "summaries_created": 300
+    },
+    "post_close_revision_with_ref_pool": {
+      "elapsed_ms": 127.52,
+      "queries": 131,
+      "updated_summaries_v2_count": 1
+    }
+  },
+  "scale_1000": {
+    "n_characters": 1000,
+    "n_games": 20,
+    "with_ref_pool": false,
+    "initial_settlement_rounds_at_default_max_jobs_1000": 3,
+    "close_check": {
+      "queries": 5,
+      "elapsed_ms": 5.41
+    },
+    "close_transaction": {
+      "queries": 13,
+      "elapsed_ms": 11.18,
+      "contending_game_update_blocked_ms": 9.62
+    },
+    "post_close_reconcile": {
+      "queries": 3109,
+      "elapsed_ms": 791.31,
+      "worker_peak_rss_mb": 131.86,
+      "summaries_created": 1000
+    },
+    "post_close_revision_with_ref_pool": null
+  },
+  "concurrency_3min": {
+    "duration_sec": 185.14,
+    "sabotage_disable_close_check": false,
+    "chars_created_after_close": 0,
+    "counters": {
+      "worker_cycles": 2687,
+      "game_flips": 1987,
+      "create_attempts": 72271,
+      "create_succeeded": 4,
+      "create_blocked_closed": 72103,
+      "challenge_attempts": 1227,
+      "challenge_succeeded": 194,
+      "challenge_blocked_archived": 1033,
+      "close_attempts": 616,
+      "close_succeeded": 1,
+      "close_blocked": 5,
+      "close_already_closed": 610,
+      "lock_timeouts": 0,
+      "deadlocks": 0,
+      "unexpected_errors": 0
+    },
+    "unexpected_error_samples": [],
+    "invariant_classification": {
+      "db_constraint_backed": [
+        "close_succeeded_exactly_once",
+        "zero_duplicate_cards",
+        "zero_duplicate_active_badges",
+        "zero_duplicate_challenge_results"
+      ],
+      "actively_verified": [
+        "zero_unexpected_errors",
+        "zero_deadlocks",
+        "post_close_create_actually_blocked",
+        "zero_characters_created_after_close",
+        "incremental_equals_full_replay",
+        "no_extra_summary_versions_after_full_replay"
+      ]
+    },
+    "invariants": {
+      "zero_unexpected_errors": true,
+      "zero_deadlocks": true,
+      "close_succeeded_exactly_once": true,
+      "post_close_create_actually_blocked": true,
+      "zero_characters_created_after_close": true,
+      "zero_duplicate_cards": true,
+      "zero_duplicate_active_badges": true,
+      "zero_duplicate_challenge_results": true,
+      "incremental_equals_full_replay": true,
+      "no_extra_summary_versions_after_full_replay": true
+    },
+    "all_invariants_passed": true
+  },
+  "old_new_season_parallel": {
+    "errors": [],
+    "old_season_max_summary_version": 4,
+    "new_season_summaries_count": 0,
+    "new_season_cards_settled": 30,
+    "new_season_bitwise_unchanged": true,
+    "passed": true
+  },
+  "sabotage_self_test": {
+    "duration_sec": 20.09,
+    "chars_created_after_close": 8,
+    "zero_characters_created_after_close": false,
+    "post_close_create_actually_blocked": false,
+    "sabotage_caught": true
+  }
+}

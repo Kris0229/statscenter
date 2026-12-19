@@ -10,10 +10,20 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, StrictBool, model_validator
 
+from app.life.schemas_challenges import CardChallengeOut
+
 # 規格 §13.3、§16.1：停玩期間的試辦預設結算說明（中性語彙）
 PAUSED_SETTLEMENT_NOTE = "試辦期間停玩只暫停互動提示，仍會依正式出賽紀錄結算；隨時可恢復。"
 
 CardState = Literal["ready", "pending", "revising", "cancelled", "needs_review"]
+RevisionReason = Literal[
+    "game_revised",
+    "game_reopened",
+    "game_void",
+    "removed_from_game",
+    "upstream_replayed",
+    "ruleset_changed",
+]
 
 
 class CardTeamOut(BaseModel):
@@ -73,6 +83,17 @@ class CardStatsOut(BaseModel):
     not_recorded: list[str] = []  # 依規則集快照能力開關列出本聯盟未記錄的成績欄位
 
 
+class CardRevisionOut(BaseModel):
+    """修訂前後差額與上一版成績快照（SPEC §3.6、設計文件 §9.2 #8、§11.2）；未曾修訂的卡片為 null。"""
+
+    revised_at: datetime
+    reason: RevisionReason
+    previous_data_version: int
+    previous_after_attrs: dict[str, str]
+    after_diffs: dict[str, str]
+    previous_stats: CardStatsOut | None = None
+
+
 class CardEventSourceOut(BaseModel):
     code: str
     count: int
@@ -126,10 +147,13 @@ class CardSummaryOut(BaseModel):
     seen: bool
     seen_at: datetime | None
     ruleset: str | None
+    ruleset_version: int | None = None
+    revised: bool = False
+    revised_at: datetime | None = None
     retry_after_seconds: int | None = None
     attribute_changes: list[CardAttributeHighlightOut] = []
-    badges: list[str] = []  # BL13 接上
-    challenge: None = None  # BL13 接上
+    badges: list[str] = []  # BL13a 該場有效徽章代碼清單
+    challenge: CardChallengeOut | None = None  # BL13a 該場結算挑戰摘要
 
 
 class CardListOut(BaseModel):
@@ -157,10 +181,12 @@ class CardDetailOut(BaseModel):
     seen: bool
     seen_at: datetime | None
     ruleset: str | None
+    ruleset_version: int | None = None
     params_version: str | None
+    revision: CardRevisionOut | None = None
     retry_after_seconds: int | None = None
-    badges: list[str] = []  # BL13 接上
-    challenge: None = None  # BL13 接上
+    badges: list[str] = []  # BL13a 該場有效徽章代碼清單
+    challenge: CardChallengeOut | None = None  # BL13a 該場結算挑戰摘要
 
 
 class CharacterStateOut(BaseModel):

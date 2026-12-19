@@ -1,0 +1,976 @@
+{
+  "captured_at": "2026-12-19T12:04:13.348234+00:00",
+  "host": {
+    "cpu": "Apple M5",
+    "ncpu": 10,
+    "mem_gb": 16.0,
+    "uptime": "20:02  up 19 days, 10:49, 1 user, load averages: 3.20 3.08 2.74"
+  },
+  "repeats": 3,
+  "comparisons": {
+    "finalize_p95_B_vs_A_pct": 15.37,
+    "finalize_p95_C_vs_A_pct": 8238.96,
+    "target_B_vs_A_lte_10pct_pass": false
+  },
+  "summary": {
+    "A": {
+      "finalize_p50_ms": {
+        "median": 8.05,
+        "min": 7.69,
+        "max": 8.15
+      },
+      "finalize_p95_ms": {
+        "median": 11.32,
+        "min": 10.86,
+        "max": 11.49
+      },
+      "api_self_rss_mb": {
+        "median": 121.34,
+        "min": 121.2,
+        "max": 121.39
+      },
+      "api_tree_rss_mb": {
+        "median": 121.34,
+        "min": 121.2,
+        "max": 121.39
+      },
+      "all_logs_clean": true
+    },
+    "B": {
+      "finalize_p50_ms": {
+        "median": 8.33,
+        "min": 8.24,
+        "max": 8.34
+      },
+      "finalize_p95_ms": {
+        "median": 13.06,
+        "min": 11.13,
+        "max": 13.13
+      },
+      "api_self_rss_mb": {
+        "median": 135.78,
+        "min": 135.69,
+        "max": 136.62
+      },
+      "api_tree_rss_mb": {
+        "median": 135.78,
+        "min": 135.69,
+        "max": 136.62
+      },
+      "all_logs_clean": true,
+      "reads_100_p50_ms": {
+        "median": 76.7,
+        "min": 74.91,
+        "max": 87.66
+      },
+      "reads_100_p95_ms": {
+        "median": 117.01,
+        "min": 115.21,
+        "max": 125.51
+      },
+      "reads_100_total_errors": 0,
+      "worker_drain_ms": {
+        "median": 2353.48,
+        "min": 2339.14,
+        "max": 2375.49
+      },
+      "worker_rounds_to_drain": [
+        1,
+        1,
+        1
+      ],
+      "worker_peak_rss_mb": {
+        "median": 120.64,
+        "min": 120.52,
+        "max": 120.67
+      },
+      "combined_peak_rss_mb": {
+        "median": 256.33,
+        "min": 256.3,
+        "max": 257.29
+      },
+      "schedule_estimates_from_median": {
+        "every_1m": {
+          "p50_sec": 32.35,
+          "p95_sec": 59.35,
+          "max_sec": 62.35,
+          "meets_p95_under_120s": true
+        },
+        "every_2m": {
+          "p50_sec": 62.35,
+          "p95_sec": 116.35,
+          "max_sec": 122.35,
+          "meets_p95_under_120s": true
+        },
+        "every_5m": {
+          "p50_sec": 152.35,
+          "p95_sec": 287.35,
+          "max_sec": 302.35,
+          "meets_p95_under_120s": false
+        }
+      },
+      "single_revision_ms": {
+        "median": 188.79,
+        "min": 171.65,
+        "max": 206.98
+      },
+      "single_revision_queries": [
+        124,
+        124,
+        124
+      ],
+      "full_replay_ms": {
+        "median": 2782.17,
+        "min": 2730.86,
+        "max": 2820.65
+      },
+      "full_replay_queries": [
+        2757,
+        2756,
+        2756
+      ]
+    },
+    "C": {
+      "finalize_p50_ms": {
+        "median": 909.55,
+        "min": 906.26,
+        "max": 911.7
+      },
+      "finalize_p95_ms": {
+        "median": 943.97,
+        "min": 943.54,
+        "max": 953.1
+      },
+      "api_self_rss_mb": {
+        "median": 137.05,
+        "min": 134.48,
+        "max": 149.31
+      },
+      "api_tree_rss_mb": {
+        "median": 632.8,
+        "min": 630.27,
+        "max": 639.16
+      },
+      "all_logs_clean": true,
+      "reads_100_p50_ms": {
+        "median": 76.24,
+        "min": 75.52,
+        "max": 78.59
+      },
+      "reads_100_p95_ms": {
+        "median": 110.09,
+        "min": 107.78,
+        "max": 118.7
+      },
+      "reads_100_total_errors": 0,
+      "worker_drain_ms": {
+        "median": 2458.45,
+        "min": 2330.73,
+        "max": 2464.53
+      },
+      "worker_rounds_to_drain": [
+        1,
+        1,
+        1
+      ],
+      "worker_peak_rss_mb": {
+        "median": 120.55,
+        "min": 120.42,
+        "max": 120.59
+      },
+      "combined_peak_rss_mb": {
+        "median": 753.39,
+        "min": 750.69,
+        "max": 759.71
+      },
+      "schedule_estimates_from_median": {
+        "every_1m": {
+          "p50_sec": 32.46,
+          "p95_sec": 59.46,
+          "max_sec": 62.46,
+          "meets_p95_under_120s": true
+        },
+        "every_2m": {
+          "p50_sec": 62.46,
+          "p95_sec": 116.46,
+          "max_sec": 122.46,
+          "meets_p95_under_120s": true
+        },
+        "every_5m": {
+          "p50_sec": 152.46,
+          "p95_sec": 287.46,
+          "max_sec": 302.46,
+          "meets_p95_under_120s": false
+        }
+      },
+      "report_images_rendered": [
+        20,
+        20,
+        20
+      ],
+      "report_images_wait_ms": {
+        "median": 7467.99,
+        "min": 7463.94,
+        "max": 7497.67
+      }
+    }
+  },
+  "trials": {
+    "A": [
+      {
+        "group": "A",
+        "trial": 1,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 7.69,
+          "p95_ms": 10.86,
+          "max_ms": 45.71,
+          "mean_ms": 9.67
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {},
+        "concurrent_reads_100": {},
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 121.34,
+          "peak_tree_mb": 121.34,
+          "samples": 15
+        },
+        "log_privacy": {
+          "total_log_lines": 0,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": []
+        }
+      },
+      {
+        "group": "A",
+        "trial": 2,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 8.15,
+          "p95_ms": 11.32,
+          "max_ms": 45.84,
+          "mean_ms": 10.08
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {},
+        "concurrent_reads_100": {},
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 121.2,
+          "peak_tree_mb": 121.2,
+          "samples": 14
+        },
+        "log_privacy": {
+          "total_log_lines": 0,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": []
+        }
+      },
+      {
+        "group": "A",
+        "trial": 3,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 8.05,
+          "p95_ms": 11.49,
+          "max_ms": 46.83,
+          "mean_ms": 10.2
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {},
+        "concurrent_reads_100": {},
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 121.39,
+          "peak_tree_mb": 121.39,
+          "samples": 16
+        },
+        "log_privacy": {
+          "total_log_lines": 0,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": []
+        }
+      }
+    ],
+    "B": [
+      {
+        "group": "B",
+        "trial": 1,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 8.34,
+          "p95_ms": 11.13,
+          "max_ms": 47.12,
+          "mean_ms": 10.32
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2339.14,
+          "worker_peak_rss_mb": 120.52,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2339.14,
+              "worker_rss_mb": 113.14,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.34,
+              "p95_sec": 59.34,
+              "max_sec": 62.34,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.34,
+              "p95_sec": 116.34,
+              "max_sec": 122.34,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.34,
+              "p95_sec": 287.34,
+              "max_sec": 302.34,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 580.27
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 427.69,
+          "errors": 0,
+          "p50_ms": 76.7,
+          "p95_ms": 117.01,
+          "max_ms": 143.38,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 76.22,
+              "p95_ms": 90.91
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 80.85,
+              "p95_ms": 117.95
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 70.14,
+              "p95_ms": 98.42
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 88.75,
+              "p95_ms": 111.94
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 85.32,
+              "p95_ms": 125.2
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 70.34,
+              "p95_ms": 91.63
+            }
+          }
+        },
+        "recompute": {
+          "single_game_revision_replay": {
+            "elapsed_ms": 188.79,
+            "queries": 124
+          },
+          "full_season_clean_replay": {
+            "elapsed_ms": 2730.86,
+            "queries": 2757
+          }
+        },
+        "api_rss": {
+          "peak_self_mb": 135.78,
+          "peak_tree_mb": 135.78,
+          "samples": 106
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:02:42,514 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:02:43,136 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      },
+      {
+        "group": "B",
+        "trial": 2,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 8.24,
+          "p95_ms": 13.06,
+          "max_ms": 47.56,
+          "mean_ms": 10.18
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2353.48,
+          "worker_peak_rss_mb": 120.67,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2353.48,
+              "worker_rss_mb": 111.95,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.35,
+              "p95_sec": 59.35,
+              "max_sec": 62.35,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.35,
+              "p95_sec": 116.35,
+              "max_sec": 122.35,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.35,
+              "p95_sec": 287.35,
+              "max_sec": 302.35,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 600.27
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 467.9,
+          "errors": 0,
+          "p50_ms": 87.66,
+          "p95_ms": 125.51,
+          "max_ms": 181.69,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 82.22,
+              "p95_ms": 106.38
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 94.38,
+              "p95_ms": 108.43
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 83.67,
+              "p95_ms": 116.11
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 95.31,
+              "p95_ms": 138.97
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 105.04,
+              "p95_ms": 134.82
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 73.37,
+              "p95_ms": 105.98
+            }
+          }
+        },
+        "recompute": {
+          "single_game_revision_replay": {
+            "elapsed_ms": 206.98,
+            "queries": 124
+          },
+          "full_season_clean_replay": {
+            "elapsed_ms": 2820.65,
+            "queries": 2756
+          }
+        },
+        "api_rss": {
+          "peak_self_mb": 136.62,
+          "peak_tree_mb": 136.62,
+          "samples": 106
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:02:50,392 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:02:51,024 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      },
+      {
+        "group": "B",
+        "trial": 3,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 8.33,
+          "p95_ms": 13.13,
+          "max_ms": 46.32,
+          "mean_ms": 10.29
+        },
+        "report_image": {
+          "enabled": false
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2375.49,
+          "worker_peak_rss_mb": 120.64,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2375.49,
+              "worker_rss_mb": 113.11,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.38,
+              "p95_sec": 59.38,
+              "max_sec": 62.38,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.38,
+              "p95_sec": 116.38,
+              "max_sec": 122.38,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.38,
+              "p95_sec": 287.38,
+              "max_sec": 302.38,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 583.27
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 425.5,
+          "errors": 0,
+          "p50_ms": 74.91,
+          "p95_ms": 115.21,
+          "max_ms": 138.54,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 69.56,
+              "p95_ms": 92.91
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 82.53,
+              "p95_ms": 108.32
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 69.64,
+              "p95_ms": 89.26
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 75.26,
+              "p95_ms": 102.83
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 94.33,
+              "p95_ms": 125.6
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 68.42,
+              "p95_ms": 90.51
+            }
+          }
+        },
+        "recompute": {
+          "single_game_revision_replay": {
+            "elapsed_ms": 171.65,
+            "queries": 124
+          },
+          "full_season_clean_replay": {
+            "elapsed_ms": 2782.17,
+            "queries": 2756
+          }
+        },
+        "api_rss": {
+          "peak_self_mb": 135.69,
+          "peak_tree_mb": 135.69,
+          "samples": 103
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:02:58,508 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:02:59,150 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      }
+    ],
+    "C": [
+      {
+        "group": "C",
+        "trial": 1,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 906.26,
+          "p95_ms": 943.97,
+          "max_ms": 1164.75,
+          "mean_ms": 568.92
+        },
+        "report_image": {
+          "enabled": true,
+          "rendered_count": 20,
+          "expected_count": 20,
+          "wait_complete_ms": 7467.99
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2464.53,
+          "worker_peak_rss_mb": 120.55,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2464.53,
+              "worker_rss_mb": 113.23,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.46,
+              "p95_sec": 59.46,
+              "max_sec": 62.46,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.46,
+              "p95_sec": 116.46,
+              "max_sec": 122.46,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.46,
+              "p95_sec": 287.46,
+              "max_sec": 302.46,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 584.16
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 433.27,
+          "errors": 0,
+          "p50_ms": 78.59,
+          "p95_ms": 118.7,
+          "max_ms": 148.75,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 72.48,
+              "p95_ms": 100.36
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 81.8,
+              "p95_ms": 113.62
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 70.32,
+              "p95_ms": 94.84
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 81.8,
+              "p95_ms": 122.5
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 89.07,
+              "p95_ms": 126.5
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 70.67,
+              "p95_ms": 97.61
+            }
+          }
+        },
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 149.31,
+          "peak_tree_mb": 639.16,
+          "samples": 328
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:03:25,047 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:03:25,681 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      },
+      {
+        "group": "C",
+        "trial": 2,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 911.7,
+          "p95_ms": 943.54,
+          "max_ms": 954.42,
+          "mean_ms": 558.3
+        },
+        "report_image": {
+          "enabled": true,
+          "rendered_count": 20,
+          "expected_count": 20,
+          "wait_complete_ms": 7497.67
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2458.45,
+          "worker_peak_rss_mb": 120.59,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2458.45,
+              "worker_rss_mb": 112.16,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.46,
+              "p95_sec": 59.46,
+              "max_sec": 62.46,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.46,
+              "p95_sec": 116.46,
+              "max_sec": 122.46,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.46,
+              "p95_sec": 287.46,
+              "max_sec": 302.46,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 583.83
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 418.96,
+          "errors": 0,
+          "p50_ms": 75.52,
+          "p95_ms": 110.09,
+          "max_ms": 139.67,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 65.3,
+              "p95_ms": 84.1
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 75.48,
+              "p95_ms": 125.04
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 69.77,
+              "p95_ms": 92.25
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 82.19,
+              "p95_ms": 116.55
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 99.48,
+              "p95_ms": 108.65
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 66.4,
+              "p95_ms": 85.81
+            }
+          }
+        },
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 137.05,
+          "peak_tree_mb": 632.8,
+          "samples": 325
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:03:48,631 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:03:49,270 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      },
+      {
+        "group": "C",
+        "trial": 3,
+        "finalize": {
+          "count": 20,
+          "p50_ms": 909.55,
+          "p95_ms": 953.1,
+          "max_ms": 955.61,
+          "mean_ms": 561.35
+        },
+        "report_image": {
+          "enabled": true,
+          "rendered_count": 20,
+          "expected_count": 20,
+          "wait_complete_ms": 7463.94
+        },
+        "backlog": {
+          "games_backlogged": 20,
+          "rounds_to_drain": 1,
+          "total_drain_ms": 2330.73,
+          "worker_peak_rss_mb": 120.42,
+          "rounds": [
+            {
+              "round": 1,
+              "elapsed_ms": 2330.73,
+              "worker_rss_mb": 113.12,
+              "remaining_open_jobs": 0
+            }
+          ],
+          "schedule_latency_estimates": {
+            "every_1m": {
+              "p50_sec": 32.33,
+              "p95_sec": 59.33,
+              "max_sec": 62.33,
+              "meets_p95_under_120s": true
+            },
+            "every_2m": {
+              "p50_sec": 62.33,
+              "p95_sec": 116.33,
+              "max_sec": 122.33,
+              "meets_p95_under_120s": true
+            },
+            "every_5m": {
+              "p50_sec": 152.33,
+              "p95_sec": 287.33,
+              "max_sec": 302.33,
+              "meets_p95_under_120s": false
+            }
+          },
+          "post_close_summary_worker_ms": 583.77
+        },
+        "concurrent_reads_100": {
+          "total_requests": 100,
+          "concurrency": 20,
+          "wall_ms": 409.83,
+          "errors": 0,
+          "p50_ms": 76.24,
+          "p95_ms": 107.78,
+          "max_ms": 145.59,
+          "by_endpoint": {
+            "badges": {
+              "count": 17,
+              "p50_ms": 73.09,
+              "p95_ms": 103.06
+            },
+            "card_detail": {
+              "count": 17,
+              "p50_ms": 76.15,
+              "p95_ms": 116.26
+            },
+            "challenge": {
+              "count": 16,
+              "p50_ms": 64.69,
+              "p95_ms": 87.24
+            },
+            "games_list": {
+              "count": 17,
+              "p50_ms": 79.17,
+              "p95_ms": 102.49
+            },
+            "me": {
+              "count": 17,
+              "p50_ms": 86.25,
+              "p95_ms": 113.37
+            },
+            "summary": {
+              "count": 16,
+              "p50_ms": 68.49,
+              "p95_ms": 100.29
+            }
+          }
+        },
+        "recompute": {},
+        "api_rss": {
+          "peak_self_mb": 134.48,
+          "peak_tree_mb": 630.27,
+          "samples": 325
+        },
+        "log_privacy": {
+          "total_log_lines": 4,
+          "forbidden_hits": [],
+          "clean": true,
+          "sample_worker_cycle_lines": [
+            "2026-12-19 20:04:12,076 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 36, \"game_changed\": 20, \"reconcile\": 1}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 57, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 57}, \"processed\": 57, \"scan_completed\": true, \"warnings\": []}",
+            "2026-12-19 20:04:12,708 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 58, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [1], \"oldest_pending_wait_seconds\": null, \"outcomes\": {\"done\": 1}, \"processed\": 1, \"scan_completed\": true, \"warnings\": []}"
+          ]
+        }
+      }
+    ]
+  }
+}

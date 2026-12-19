@@ -1,0 +1,178 @@
+{
+  "captured_at": "2026-12-19T13:26:03.734959+00:00",
+  "drill_1_derived_rebuild": {
+    "full_season_rebuild_ms": 1291.32,
+    "full_season_exact_match": true,
+    "single_character_rebuild_ms": 100.76,
+    "single_character_exact_match": true,
+    "summary_versions_unchanged": true,
+    "passed": true
+  },
+  "drill_2_o01_outage_recovery": {
+    "steps": [
+      {
+        "scenario": "global_switch_off",
+        "game_id": 1,
+        "finalize_http": 200
+      },
+      {
+        "scenario": "removed_from_pilot",
+        "game_id": 2,
+        "finalize_http": 200
+      },
+      {
+        "scenario": "league_switch_off",
+        "game_id": 3,
+        "finalize_http": 200
+      },
+      {
+        "scenario": "worker_stopped",
+        "game_id": 4,
+        "finalize_http": 200
+      },
+      {
+        "scenario": "report_image_crash",
+        "game_id": 5,
+        "finalize_http": 200
+      }
+    ],
+    "all_core_finalizes_200": true,
+    "recovered_matches_uninterrupted_control": true,
+    "cards_recovered": 60,
+    "passed": true
+  },
+  "drill_3_migration_0022_to_0017": {
+    "executed_via_script": "handoff/bl16/rollback_0022_to_0017.sh",
+    "precondition_env_life_enabled": false,
+    "negative_tests": {
+      "life_enabled_false_rejected": true,
+      "life_enabled_false_exit_code": 3,
+      "life_enabled_false_message": "ERROR: replay-and-restore-prefs 必須臨時設定 LIFE_ENABLED=true（目前為 'false'），否則 worker --once 不會執行重播。請改以：LIFE_ENABLED=true LIFE_PILOT_LEAGUE_IDS=<聯盟ID> bash /Users/kris/statscenter/handoff/bl16/rollback_0022_to_0017.sh replay-and-restore-prefs",
+      "wrong_pilot_zero_jobs_rejected": true,
+      "wrong_pilot_exit_code": 5,
+      "wrong_pilot_message": "2026-12-19 21:26:02,072 INFO app.life.worker life_worker_cycle {\"enqueued\": {\"character_replay\": 0, \"game_changed\": 0, \"reconcile\": 0}, \"error_codes\": {}, \"failed\": 0, \"jobs_by_state\": {\"done\": 0, \"failed\": 0, \"needs_review\": 0, \"pending\": 0, \"running\": 0}, \"leagues\": [], \"oldest_pending_wait_seconds\": null, \"outcomes\": {}, \"processed\": 0, \"scan_completed\": true, \"warnings\": []}\n2026-12-19 21:26:02,072 INFO __main__ life worker --once finished: leagues=() jobs=0\nERROR: worker --once 未處理任何結算工作（done_jobs_before=0, done_jobs_after=0）。請檢查 LIFE_PILOT_LEAGUE_IDS 是否包含目標聯盟 ID、以及目標聯盟於 life_league_settings.enabled 是否為 true。"
+    },
+    "backup_ms": 290.43,
+    "downgrade_steps": [
+      {
+        "step": "20261219_0022 -> 20261219_0021",
+        "elapsed_ms": 292.31,
+        "tables_dropped": [
+          "life_ref_players",
+          "life_season_closures",
+          "life_season_summaries"
+        ],
+        "loss_summary": "刪除封季紀錄、年度報告歷史、參照池及 waiting_game 兩欄",
+        "core_tables_intact": true
+      },
+      {
+        "step": "20261219_0021 -> 20261219_0020",
+        "elapsed_ms": 275.15,
+        "tables_dropped": [
+          "life_badges",
+          "life_challenge_choices",
+          "life_challenge_results"
+        ],
+        "loss_summary": "刪除挑戰選擇歷程、挑戰結果、徽章表；revision 還原回 detail",
+        "core_tables_intact": true
+      },
+      {
+        "step": "20261219_0020 -> 20261219_0019",
+        "elapsed_ms": 270.04,
+        "tables_dropped": [],
+        "loss_summary": "刪除 life_game_results.ruleset_id（衍生欄位，可重算）",
+        "core_tables_intact": true
+      },
+      {
+        "step": "20261219_0019 -> 20261219_0018",
+        "elapsed_ms": 281.89,
+        "tables_dropped": [
+          "life_batches",
+          "life_character_state",
+          "life_events",
+          "life_game_results",
+          "life_game_sources",
+          "life_jobs"
+        ],
+        "loss_summary": "刪除六張結算表（須備份 life_game_results 的 pinned/seen_at）",
+        "core_tables_intact": true
+      },
+      {
+        "step": "20261219_0018 -> 20261208_0017",
+        "elapsed_ms": 273.05,
+        "tables_dropped": [
+          "life_audit",
+          "life_characters",
+          "life_league_settings",
+          "life_rulesets"
+        ],
+        "loss_summary": "刪除聯盟設定、規則版本、創角紀錄、稽核紀錄",
+        "core_tables_intact": true,
+        "core_schema_matches_0017_baseline": true
+      }
+    ],
+    "upgrade_0017_to_0022_ms": 310.03,
+    "restore_sql_ms": 215.99,
+    "replay_and_restore_prefs_ms": 931.77,
+    "replay_stdout": "[rollback_0022_to_0017] replay-and-restore-prefs OK: jobs_processed=19, cards=72, prefs_restored=2/2",
+    "irreplaceable_row_counts": {
+      "life_league_settings": 1,
+      "life_rulesets": 2,
+      "life_characters": 12,
+      "life_audit": 2,
+      "life_challenge_choices": 12,
+      "life_ref_players": 24,
+      "life_season_closures": 1
+    },
+    "irreplaceable_exact_match": {
+      "life_league_settings": true,
+      "life_rulesets": true,
+      "life_characters": true,
+      "life_audit": true,
+      "life_challenge_choices": true,
+      "life_ref_players": true,
+      "life_season_closures": true
+    },
+    "summaries_history_rows": 13,
+    "summaries_v2_plus_rows": 1,
+    "summaries_history_exact_match": true,
+    "summaries_batch_id_all_null_after_restore": true,
+    "card_prefs_restored_count": 2,
+    "card_prefs_exact_match": true,
+    "sequences_reset_ok": {
+      "life_rulesets": true,
+      "life_characters": true,
+      "life_audit": true,
+      "life_challenge_choices": true,
+      "life_ref_players": true,
+      "life_season_closures": true,
+      "life_season_summaries": true
+    },
+    "core_tables_unchanged": true,
+    "core_schema_matches_0017": true,
+    "player_view_exact_match": true,
+    "core_fingerprint_sample": {
+      "leagues": 1,
+      "seasons": 1,
+      "teams": 2,
+      "players": 18,
+      "season_rosters": 18,
+      "games": 6,
+      "game_innings": 42,
+      "game_lineups": 108,
+      "batting_lines": 108,
+      "pitching_lines": 24,
+      "users": 13,
+      "league_memberships": 13
+    },
+    "passed": true
+  },
+  "drill_4_single_character_incident": {
+    "entry_closed_http": 404,
+    "entry_restored_http": 200,
+    "jobs_preserved": true,
+    "replayed_attrs_match_expected": true,
+    "passed": true
+  },
+  "all_passed": true
+}

@@ -3,12 +3,14 @@
 `params` 由 BL09 填（§15 的數值參數）；BL05 先存空物件。
 `capabilities` 是建立當時聯盟生效的完整能力開關（試辦預設值合併聯盟覆寫）。
 """
-from datetime import datetime, timezone
+from collections.abc import Sequence
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.life.access import advisory_xact_lock, league_capabilities, league_settings
+from app.life.capabilities import CapabilityState, LeagueCapabilities
 from app.life.models import LifeRuleset
 from app.life.r1_params import DEFAULT_R1_PARAMS
 
@@ -26,26 +28,93 @@ def create_ruleset_version(
 ) -> LifeRuleset:
     """Appends the next version for (league, code). Concurrent callers are
     serialised by a transaction lock on (league, code), so they get versions
-    n+1, n+2, … instead of a unique-key violation."""
+    n+1, n+2, … instead of a unique-key violation.
+
+    BL12 (§9.1): effective_at must be monotonically non-decreasing relative to
+    the latest existing version of (league, code).
+    """
     _lock(db, league_id, code)
-    latest = (
-        db.query(func.max(LifeRuleset.version))
+    latest_row = (
+        db.query(LifeRuleset.version, LifeRuleset.effective_at)
         .filter(LifeRuleset.league_id == league_id, LifeRuleset.code == code)
-        .scalar()
+        .order_by(LifeRuleset.version.desc())
+        .first()
     )
+    now_utc = datetime.now(timezone.utc)
+    eff_ts = effective_at if effective_at is not None else now_utc
+    if eff_ts.tzinfo is None:
+        raise ValueError("effective_at must include timezone info")
+    if effective_at is not None and eff_ts > now_utc:
+        raise ValueError("new ruleset effective_at cannot be in the future")
+    if latest_row is not None and eff_ts < latest_row.effective_at:
+        raise ValueError("new ruleset effective_at cannot be earlier than the latest version")
+
+    next_version = (int(latest_row.version) if latest_row is not None else 0) + 1
     ruleset = LifeRuleset(
         league_id=league_id,
         code=code,
-        version=(latest or 0) + 1,
+        version=next_version,
         params=dict(params or {}),
         capabilities=league_capabilities(league_settings(db, league_id)).to_dict(),
+        effective_at=eff_ts,
         created_by=created_by,
     )
-    if effective_at is not None:
-        ruleset.effective_at = effective_at
     db.add(ruleset)
     db.flush()
     return ruleset
+
+
+def list_ruleset_versions(
+    db: Session,
+    league_id: int,
+    code: str = DEFAULT_CODE,
+) -> list[LifeRuleset]:
+    """依 version 升冪回傳該聯盟指定 code 的所有規則集版本（BL12 §9.1）。"""
+    return list(
+        db.query(LifeRuleset)
+        .filter(LifeRuleset.league_id == league_id, LifeRuleset.code == code)
+        .order_by(LifeRuleset.version.asc())
+        .all()
+    )
+
+
+def _ruleset_at_timestamp(versions: Sequence[LifeRuleset], ts: datetime) -> LifeRuleset:
+    """取 effective_at <= ts 的最高 version；若全部版本皆晚於 ts 則取第 1 版。
+
+    由高版本往低版本掃描（不提前 break），與 cards.py 的 SQL CASE 完全一致，
+    即使舊資料存在生效時間不單調的版本仍保證兩邊判定相同（BL12 審查細節 1）。
+    """
+    for rs in reversed(versions):
+        if rs.effective_at <= ts:
+            return rs
+    return versions[0]
+
+
+def resolve_game_ruleset(
+    *,
+    game_date: date,
+    start_time: time | None,
+    versions: Sequence[LifeRuleset],
+    league_timezone: str = "Asia/Taipei",
+) -> LifeRuleset:
+    """依設計文件 §9.1 二段歸屬演算法判定單場比賽適用的規則集版本。
+
+    1. 先取 effective_at <= local(game_date, 00:00) 的最新一版作為當日版 v_day（早於第 1 版取第 1 版）。
+    2. 唯有當日版 v_day 的 reliable_start_time == COMPLETE 且該場 start_time 非空時，
+       才改以 local(game_date, start_time) 再取一次最新版；否則直接採用 v_day。
+    """
+    if not versions:
+        raise ValueError("versions must be non-empty")
+    tz = ZoneInfo(league_timezone)
+    day_start = datetime.combine(game_date, time.min, tzinfo=tz)
+    v_day = _ruleset_at_timestamp(versions, day_start)
+    if start_time is None:
+        return v_day
+    v_day_caps = LeagueCapabilities.from_mapping(v_day.capabilities)
+    if v_day_caps.reliable_start_time is CapabilityState.COMPLETE:
+        exact_ts = datetime.combine(game_date, start_time, tzinfo=tz)
+        return _ruleset_at_timestamp(versions, exact_ts)
+    return v_day
 
 
 def current_ruleset(

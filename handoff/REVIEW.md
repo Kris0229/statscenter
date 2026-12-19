@@ -3806,3 +3806,2328 @@ BL11a 沒有 migration。要回退時：
 - 未連線正式環境或 Supabase，未讀 `backend/.env`，未部署、未安裝套件。
 - 審查 1 所列「擋內部測試」的 4 項中，第 3 項（BL11a 契約前端小同步）已完成解除；其餘 3 項（Render worker 部署配置、Migration 0018/0019 上線程序、內測範圍是否排除 BL12 複雜改名單重播）仍待 Kris 依部署計畫定案。
 - 回退方法同「BL11b — 審查 1」。
+
+## BL12 — 審查 1
+
+**結果：PASS**
+
+發現：嚴重 0、重要 1（不阻擋，M1 觸發不到）、細節 5
+
+我沒有只跑 sc-coder2 的測試。我另寫了一套「預期值」計算，用來和資料庫裡 worker 寫入的結果逐欄比對：
+- 版本歸屬：依設計 §9.1 的文字自己實作，沒有抄 `rulesets.py`。
+- 聚合：直接呼叫 BL08 的 `aggregate_season_games`，一次聚合整季，不分批。
+- 引擎：直接呼叫 `simulate_character_season`。
+
+比對的欄位：
+- 目前屬性、本季高點。
+- 每張卡：狀態、版本、`data_version`、是否計成長、跳過原因、八項的前後值、`params_version`。
+- 每筆有效事件：合計等於卡片增量，`data_version` 與 `params_version` 都與卡片一致。
+- 非 ready 卡：沒有有效事件、不計成長。
+
+所有情境、所有角色都**逐欄一致**。
+
+### 審查範圍與檔案確認
+- **BL12 的改動**（`git diff` 對 7bb3487）：
+  - `models.py`：+1 欄。
+  - `rulesets.py`、`engine.py`、`settlement.py`、`cards.py`、`schemas_cards.py`。
+  - migration 0020。
+  - 測試：`tests/test_life_bl12.py`、`tests/test_life_bl12_migration.py`；`tests/test_life_settlement.py` 改了 1 個測試。
+  - 文件：`handoff/bl12/README.md`、`handoff/bl11a/README.md`。
+- **`aggregation.py` 沒有改**（無 diff）。逐場版本是靠 BL08 早已存在的 `game_capability_overrides` 參數接上的。
+- **`access.py`、`creation.py`、`capabilities.py` 沒有改**。核心程式、部署設定也沒有改：`git diff --stat` 只有 life、`frontend/` 與 `handoff/`。
+- **`api.py`、`schemas.py`、`worker.py` 的 diff 全是 BL15**：
+  - `api.py`、`schemas.py`：掛上 `admin_router`、`LeagueSettingsPutOut`。
+  - `worker.py`：`log_worker_cycle`。
+  - 與 BL12 無關，由 sc-reviewer-agy 審。
+- 階段 A、B 已 commit，所以 `git diff --cached` 現在是空的（shasum `da39a3ee…`），不再是先前的 `069a8985…`。我全程沒有動暫存區。
+
+### 實跑指令與結果
+1. **隔離執行**：
+   - 每次新建名稱唯一的 `statscenter_rv_bl12_<UTC>_<8hex>`。
+   - 在沒有 `.env` 的暫存目錄執行，`STORAGE_BACKEND=local`。
+   - pytest 一律用 `timeout -s KILL` 設總時限。
+   - 沒有任何一次卡住，所以不需要終止連線；每個暫存庫跑完都已刪除。
+   - 沒有碰任何既有資料庫。
+2. **ruff**：全部通過。
+3. **pytest**：
+
+   | 範圍 | 結果 |
+   |---|---|
+   | life 相關：`test_life_bl12`、`bl12_migration`、`settlement`、`cards`、`engine`、`aggregation` | **90 passed** |
+   | 後端全套 | **659 passed、0 failed**，236 秒；含 BL15 新增的測試，沒有遇到 BL15 造成的暫時失敗 |
+4. **審查者實驗**（不在 repo）：`scratchpad/bl12/` 下 `rvlib.py`（預期值計算）、`test_rv_bl12a.py`（E1–E3）、`test_rv_bl12b.py`（B1–B4）、`test_rv_bl12m.py`（M1），共 10 項，全部執行完畢。
+5. **fixtures：被我的全套執行改寫了，未還原。**
+   - 跑全套時，報表測試重寫了 `fixtures/golden/01_standard_7inning_game/scoreboard.png`（624,429 → 624,164 bytes）與 `fixtures/golden/06_walkoff_game/scoreboard.png`（611,918 → 611,872 bytes），修改時間是 17:19，正在我的全套執行期間。
+   - 依指示只記錄、不還原。這兩個檔案目前在 `git status` 顯示為 M，請 sc-planner 決定是否還原。
+   - `statscenter_c2` 沒有連。
+
+### A. 規則版本逐場生效
+
+**1. 二段歸屬：正確。**
+- **E1 邊界網格**：共 2,560 個組合，Python 的 `resolve_game_ruleset`、`cards.py` 的 SQL CASE、我自己的實作三者**0 不一致**。網格包含：
+  - 兩種時區：`Asia/Taipei`，以及有夏令時間的 `America/New_York`（2026-03-08 切換日）。
+  - 三個版本、64 種開關組合。
+  - 比賽在前一天 23:59、當天沒有開賽時間、00:29、00:30、11:59、12:00、18:00、隔天，以及早於第 1 版。
+- **台北時間 00:30（UTC 前一天 16:30）生效的第 2 版**：
+
+  | 比賽 | 歸屬 |
+  |---|---|
+  | 4/10 00:29 | v1 |
+  | 4/10 00:30 | v2 |
+  | 4/10 沒有開賽時間 | v1（當日版看 00:00） |
+  | 4/11 | v2 |
+
+  日界線依聯盟時區，沒有用 UTC 日期。
+- **反例 A、B、C**（E3，兩種時區各跑一次）：行為都與設計相同。
+  - A：同日中午關掉雙重賽順序 → 那一天整組退回以場次 id 排序。
+  - B：中午關掉可信開賽時間 → 同上。
+  - C：中午才打開 → 當天下午仍算 v1，隔天起算 v2。
+
+**2. 只有一個版本時，結果與改動前相同。**
+- 規格算例 42 → 45.51 → 44.47 逐位相同（B2 實測，加上它的測試）。
+- 只改了 1 個既有測試：`test_ruleset_params_persisted_and_replay_uses_bound_ruleset`。
+  - 改動內容：只把「批次的 `ruleset_id` 仍是 v1」改成「批次是 v2、卡片是 v1」。
+  - 判斷：這是新語意必然的結果。§9.1 已把批次的 `ruleset_id` 改定義為「重算當時最新的版本」。
+  - 沒有掩蓋退步：真正驗證「舊場用舊參數」的 `CON == 43.90` 斷言還在，而且多了 `card.ruleset_id == v1` 的斷言，反而更嚴格。
+- 其他既有測試都沒有被放寬（diff 中只有 `test_life_core.py` 的 BL15 路由白名單）。
+
+**3. 季中建立第 2 版（E2）。**
+
+情境：第 2 版開啟盜壘，並把 `hit_gain` 0.80 改為 1.20。
+
+| 檢查 | 結果 |
+|---|---|
+| 舊場 | v1，`batting.sb` 列在 `not_recorded`，SPD 只有 `appearance` |
+| 新場 | v2，`not_recorded` 不含 `sb`，SPD 多了 `stolen_base` |
+| 列表與單張的 `ruleset_version` | 都正確 |
+| 改判舊場 / 改判新場 | 仍分別用 v1 / v2 |
+| 每一步與預期值比對 | 逐欄一致 |
+
+跨場狀態（目前值、高點、一致性觀察窗、連續缺賽）在版本交界處照常延續：
+- 一致性觀察窗只收「該場、該版本可觀測」的屬性。
+- 新版開啟盜壘後，舊場不會被補當成「盜壘可觀測」；新項目的觀察從新版第一場開始累積。我認為這合理。
+
+各場也各用自己那一版的參數：
+- E2b 把上限改成 44 後，舊場仍是 v1 的 99，新場才是 44。
+- 但這也正是下面「重要 1」的來源。
+
+**4. 同日排序（E3）。**
+- 6 組（3 種反例 × 2 種時區），每組 10 場，涵蓋：
+  - 同日兩場的 id 與時間相反。
+  - 同日 00:30 的比賽。
+  - 同隊同日有一場本人沒出賽。
+  - 版本交界那天的組合。
+- 三者全部一致：卡片列表的順序 = 用我的歸屬、直接呼叫聚合層得到的順序；`/me` 最新一張 = 引擎的最後一場。
+- B1 另外驗證 D02、季中轉隊、同日為兩隊出賽之後，列表與引擎仍一致。
+
+**5. migration 0020（M1 與它的測試）。**
+- **只動 life 表**：schema 比對顯示 0020 只新增 `life_game_results.ruleset_id bigint NULL`，以及 FK `life_game_results_ruleset_id_fkey`；沒有移除任何東西，也沒有碰核心表。
+- **一起套用**：0017 → head（0018、0019、0020 一次套用）→ 0017（life 物件全部清掉）→ head，前後 schema 完全相同。
+- **與 ORM 比對**：`compare_metadata` 的差異全在既有核心表（`positions`、`report_images`、`season_rosters`、`season_team_divisions`），life 表 0 差異。
+- **回填與降版**：它的測試先在已有 0019 資料、且兩個批次分屬不同版本的庫上升級，驗證回填為各自批次的版本；再 downgrade → upgrade。
+- **「沒有批次的卡片」不存在**：`life_game_results.batch_id` 是 NOT NULL，所以不會有回填不到的卡片。
+- **downgrade 與 How to revert** 都有。
+
+**6. 卡片自己的版本。**
+- **讀卡片自己的版本**：`not_recorded`、`bb_hp`、來源說明（事件）、`ruleset_version` 都讀卡片自己的 `ruleset_id`（E2）。
+- **待結算的即時成績**：依該場目前的開賽時間判定版本，用那一版的開關聚合（讀程式碼確認）。
+- **結果雜湊含版本**：E2 只把比賽日由 4/07 改到 4/10（沒有遞增 `data_version`），該場由 v1 改歸 v2，卡片被重寫，`revision.reason` 是 `ruleset_changed`，與預期值一致。
+- **`create_ruleset_version`**：
+  - 簽名不變。
+  - 不帶時區的時間 → `ValueError`；早於最新一版 → `ValueError`。
+  - 6 條連線同時建立、都不指定時間：拿到 v2–v7，沒有錯誤，生效時間單調不遞減。
+
+### B. 修訂重播
+
+**7. §9.2 八個情境，全部與預期值逐欄一致。**
+
+| 情境 | 實驗 | 結果 |
+|---|---|---|
+| 1 重開、再定稿、作廢 | B2、E2 | 一致；作廢後的後續場次也重算了 |
+| 2 改名單 | B1 | 一致 |
+| 3 補登舊場、D02 | B1 | 一致 |
+| 4 轉隊、同日兩隊、幽靈綁定 | B1 | 一致 |
+| 5 創角前的比賽 | B1 | 一致 |
+| 6 D03、並發 | B3 | 一致 |
+| 7 增量 = 全季重跑 | 每一步都用預期值比對 | 一致 |
+| 8 修訂差額 API | E2、B1、B2 | 數值正確 |
+
+它的比對函式 `assert_incremental_matches_full_replay` 確實逐欄比對：屬性、高點、ready 卡的前後值、`detail`（去掉修訂中繼欄位）、`stat_snapshot`、雜湊、版本、事件的序號、屬性、來源、差額、`params_version`，並檢查「有效事件合計等於增量」。
+
+沒比到的部分：
+- 事件的 `data_version`。
+- 非 ready 卡的狀態與跳過原因：清空後重跑本來就不會產生這種卡，所以只能檢查它們沒有有效事件。
+
+這兩項我的預期值比對都補驗了，結果一致。
+
+**8. 「修訂中／已取消的卡片帶入季末屬性，造成雜湊空轉」的修正：正確，沒有退步。**
+- 卡片進入修訂中後，再定稿一場較晚的新比賽，修訂中卡片的 `updated_at` 不變（不再被重寫）。
+- 資料庫裡修訂中卡片的前後值保留上次 ready 的值（CON 42.00 → 45.51）。
+
+BL10 與 BL11a 的行為都沒變：
+
+| 狀態 | 單張回應 | 細節 |
+|---|---|---|
+| 重開、worker 還沒跑 | 200 ready | 沿用 BL11a |
+| 重開、worker 跑過 | 202 revising | 屬性不顯示，與 BL11a 相同（只有 ready 才顯示屬性） |
+| 再定稿、worker 前 | 202 pending | h=1，`revision` 為 null |
+| 再定稿、worker 後 | ready | CON 44.47；`revision` = `game_revised`，上一版 45.51，差額 −1.04 |
+| 作廢 | 200 cancelled | `game_void` |
+
+- 每一步置頂都保留，`seen_at` 都不變。
+- 別人和 admin 讀這張卡片都回 404。
+
+**9. 改名單（B1）與 D03（B3）。**
+- **移出甲**：
+  - 卡片轉為 cancelled 加 `removed_from_game`。
+  - 置頂、`seen_at` 保留。
+  - 11 筆事件都標為被取代，有效事件 0。
+  - `revision` 的 CON 差額是 −3.51。
+- **加入乙**：產生新卡。
+- **把甲加回**：回到 ready，`revision` = `game_revised`，對照的是移出前那一版。
+- **D03**：舊工作在提交前，另一條連線移出甲、遞增版本，並由另一個 worker 先完成。舊工作的結果是 `discarded_stale`，最終甲的卡片是 cancelled，6 個角色都與預期值一致。
+
+**10. 其他情境（B1）。**
+- **補登 4/08 舊場**：後續場次全部依序重播。
+- **D02**：先定稿雙重賽第 2 場，再定稿第 1 場；引擎與列表的順序都是第 1 場在前。
+- **季中轉隊、同日為紅隊（10:00）與綠隊（15:00）出賽**：卡片各帶自己的球隊；同隊同日另有一場本人沒出賽。
+- **幽靈列綁定給丙**：補出 2 張卡。
+- **創角前的比賽**：有卡、不計成長；改判後 `data_version` 是 2，仍然不計。
+- 每一步都與預期值一致。
+
+**11. 修訂前後差額（E2、B1、B2）。**
+- **數值**：`after_diffs` = 新後值 − `previous_after_attrs`，逐項都對。
+- **作廢或移出**：差額是「移除的貢獻」，即負的原增量。E2 作廢 d 場的 CON 差額 −1.43，等於原增量。
+- **連續修訂兩次**：「上一版」指的是最近一次 ready 的結果（第 2 次修訂對照第 1 次修訂後的值，`previous_data_version` = 2），而不是最初的版本。我認為這樣對。
+- **下游場次**：`reason` 是 `upstream_replayed`，差額正確。
+- **差額不放進雜湊：合理。**
+  - 雜湊沒變的卡片完全不寫，所以不會反覆重寫。我在 E2 重跑 worker 並觸發 reconcile，所有卡片的指紋都沒變。
+  - 雜湊一變就會重算差額，所以該更新時一定會更新。
+- **既有欄位都沒有被改。**
+- **新欄位只給本人**：都在本人才能讀的卡片端點裡；別人和 admin 讀都是 404。
+- **對玩家是否足以說明**：數值已足以說明「屬性前後差多少、為什麼」，但看不出成績本身改了什麼，見下方 b。
+
+**12. 並發（B3）。**
+- 3 個 worker 同時處理，期間連續 10 次切換置頂、已讀與偏好：
+  - 沒有例外；PATCH 全部 200。
+  - 每個角色只有 1 個 active 批次。
+  - 置頂、已讀、paused 都保留。
+  - 6 個角色都與預期值一致。
+- 鎖逾時 503 的路徑在 `api.py` 與 `cards.py` 中沒有改動；它的情境 6 另外驗證了鎖逾時與語句逾時。
+- pytest 沒有卡住。
+
+**13. 效能（B4）。**
+
+| 量測 | 1 個版本 | 3 個版本 |
+|---|---|---|
+| 單筆 `game_changed` 工作（30 角色 × 20 場，每個角色都重寫一張卡） | 32 次查詢 | 32 次查詢 |
+| 卡片列表 limit 1 / 20 | 10 次 | 10 次 |
+| `/me` | 14 次 | 14 次 |
+
+- 單筆工作的時間約 0.12–0.16 秒。查詢次數不隨版本數增加。
+- 卡片列表與 `/me` 都比 BL11a 審查 3 時多 1 次（原本 9、13）。多的那一次就是 `list_ruleset_versions`，不隨頁數、張數或版本數增加。我量的數字含認證查詢，所以比它回報的 7 次多。
+- 6 變 7 的原因合理：原本一次 join 取「批次版本的開關」，現在改成「讀聯盟全部版本」，每場自己判定。
+
+**14. 範圍**：見上方「審查範圍與檔案確認」。
+
+### 重要（不阻擋 BL12；但在任何「可修改成長參數」的功能上線前必須處理）
+
+**1. 新版調低上限，會讓玩家已拿到的成長在下一場被一次砍掉。**
+- **重現（E2b）**：
+  - v1 時期，CON 已長到 67.74。
+  - 建立 v2，`cap_standard` = 44.00。
+  - v2 的第一場：CON 67.74 → **44.00**，`delta` = −23.74，事件合計也是 −23.74。
+- **原因**：`engine.py` 是 `capped_after = min(raw_after, game_cap)`，而這一版沒有考慮到 `pre_val` 已高於新上限的情況。
+- **違反的決定**：Kris 的「玩家已拿到的成長不會因為管理員改設定而變動」。
+- **M1 碰不到**：BL15 建立新版時，一律沿用上一版的 `params`（`admin.py:528`），只改能力開關；能力開關的改變不會產生負值。
+- **建議**：二擇一。
+  - 改成 `min(raw_after, max(game_cap, pre_val))`，也就是上限只擋增加。
+  - 或在 `create_ruleset_version` 拒收上限下調。
+
+  同理，其他會讓數值往回掉的參數，也要先想清楚舊場與新場交界的處理。
+
+### 細節（不阻擋）
+1. **生效時間不單調的舊資料，Python 與 SQL 判定會不同。**
+   - `_ruleset_at_timestamp` 在遇到第一個「晚於比賽時間」的版本就停；SQL 的 CASE 則由最高版往下找。
+   - E1 實例：v2 生效 5/1、v3 生效 4/1，4/15 的比賽 → Python 判 v1，SQL 與我的實作判 v3。
+   - 只會發生在 BL12 之前、以明確時間建立的版本。建議上線前用一句 SQL 確認正式庫沒有這種資料，例如以 window function 比對同一聯盟、同一 code 前後版本的 `effective_at`。
+2. **`create_ruleset_version` 接受未來的 `effective_at`**（E1b：2030 年 → v2 建立成功）。
+   - 設計寫的是「建立當下、不可指定」。管理端點一律傳現在時間，所以實際碰不到。
+   - 但若有人用程式建了未來版本，之後所有用「現在」建立的版本都會被拒收，直到那個時間過去。
+3. **作廢後又重開的卡片，`revision.reason` 仍是舊的 `game_void`**（B2：state 是 revising）。
+   - 前端若直接顯示 reason，會讓玩家誤以為比賽被作廢。
+   - 建議重開時把 reason 改成新值，或讓前端以 state 為準。
+4. **修訂紀錄只保留最近一次**，存在 `detail._revision`。
+   - 雜湊靠「排除特定鍵名」把它排除在外。
+   - 之後若有人往 `detail` 加其他中繼欄位，很容易忘了排除。建議 BL13 前改放到獨立欄位。
+5. **README 第 5 節沒提到資料量對上線的影響**：回填是 `UPDATE` 全部卡片列。正式庫若已有試辦資料，會鎖住全部卡片列直到交易結束，請照 README 的建議，在非比賽時段設 `lock_timeout` 再執行。
+
+### 獨立判斷
+
+**a. 其他對玩家不直覺、或可被管理員操作而影響成長的情況**
+1. **調低上限會砍掉已得成長**：見「重要 1」。
+2. **改比賽的開賽時間或比賽日，會讓該場換版本。**
+   - E2 已實測：改日期就換了版本，結果因此不同。
+   - 記錄員或管理員若在版本交界附近改時間（例如把 11:30 改成 12:30），就能決定這場用舊版或新版（例如盜壘算不算），而且不需要經過重開。
+   - 這是 §9.1「依開賽時間」的必然結果。建議 BL15 的稽核也記錄比賽時間的修改，或在版本交界日修改時間時提示。
+3. **改聯盟時區（`PUT /admin/settings` 可以隨時改）會回溯改變過去比賽的歸屬。**
+   - 時區不在版本快照裡，日界線與開賽時間的換算都用目前的時區。
+   - 改時區後，版本交界附近的舊場可能換版本，也會影響創角當天的判定（BL09 既有）。
+   - 建議試辦開始後鎖住時區，或把時區記進版本。
+4. **同一天來回切換兩個時間開關，會讓那天的排序退回以場次 id 排序。**
+   - 「先後」會影響一致性觀察窗與連續缺賽的順序，但只在同日多場時有差，影響小。
+5. **新開某項能力後，新項目的觀察窗從零開始**：第一場就有成長、沒有一致性加成。這是合理的「重新開始」，但玩家可能覺得新版前幾場的成長比較少。屬預期行為，可在說明文字提一句。
+
+**b. 新的回應欄位給前端做「修訂說明」夠不夠；前端要做的事**
+- **現有欄位**：
+  - 列表與 `/me`：`revised`、`revised_at`、`ruleset_version`。
+  - 單張：`revision`，含 `reason`、`revised_at`、`previous_data_version`、`previous_after_attrs`、`after_diffs`。
+- **足以呈現**：「這場在某時重新計算，原因是甲；每項屬性由多少變多少」。
+- **不夠的地方**：
+  1. 沒有上一版的成績快照，前端講不出「安打 2 → 1」這種玩家最在意的原因。建議後端在 `_revision` 一併存上一版的 `stat_snapshot`，或存成績差異。
+  2. 只保留最近一次，沒有歷史。
+  3. 版本只有號碼，看不出 v2 改了什麼。若要對玩家說明「本場起盜壘開始計分」，需要一個給玩家看的版本差異說明（BL15 的 `pending_changes` 是給管理員的）。
+- **前端要做的事**：
+  1. **列表**：`revised` 為 true 時顯示「已修訂」標記。`revised_at` 晚於 `seen_at` 時，視為「有新修訂但未讀」。目前修訂不會重設已讀，未讀數也不會增加，只能由前端用這兩個欄位自己判斷。
+  2. **單張**：畫出修訂說明區塊。
+     - 5 種 `reason` 的中文對照：`game_revised` 比賽紀錄更正、`game_void` 比賽作廢、`removed_from_game` 已從名單移除、`upstream_replayed` 先前場次更正連帶重算、`ruleset_changed` 比賽時間異動、改用另一版規則。
+     - 八項屬性的「上一版 → 目前（差額）」表。
+     - cancelled 卡片沒有 attributes，只能用 `revision` 顯示被移除的貢獻（負值）。
+  3. **以 `state` 為準**，不要只看 `reason`（細節 3）。pending 時 `revision` 一律是 null，所以重算中不顯示舊的修訂說明。
+  4. **型別**：加入上述選填欄位。
+  5. **不要假設全聯盟的 `not_recorded` 相同**：同一角色的舊卡與新卡可能不同版本，「本聯盟未記錄」要逐張讀 `stats.not_recorded`。可顯示「規則第 n 版」。
+
+**c. 對 BL13（里程碑、挑戰、徽章）的影響**
+1. **徽章與里程碑必須在每次整季重播時重新推導**，存成和卡片同樣「有雜湊、只寫差異」的衍生資料，不能在結算當下一次性發放。原因：
+   - 改判、作廢、補登、D02 都會改變「第幾場達成」甚至「有沒有達成」。只增不減的發放方式，會出現撤不回或重複發的問題。
+   - 事件表只增不改、加上 `superseded_at` 的模式可以沿用。
+2. **跨多場的挑戰會跨越版本**：例如連續 5 場安打，跨越 v1 → v2，而 v2 關掉了某項能力。BL13 要先決定用「每場各自的版本」還是「挑戰開始時的版本」來判定。
+3. **同日排序不可靠時**（`ordering_reliable` 為 false），先後只依場次 id。「連續」類挑戰要決定這種日子怎麼算；建議同日視為同時，或不納入連續計算。
+4. **修訂中繼資料目前塞在 `detail` 裡、靠鍵名排除在雜湊外**。BL13 再加欄位會更脆弱，建議改成獨立欄位或獨立表。
+5. **cancelled 卡片保留置頂與已讀**；BL13 若把徽章顯示在卡片上，要定義 cancelled 卡片上的徽章怎麼處理。
+6. **整體結構可以支撐 BL13**：逐場版本、整季重播、只寫差異、提交前檢查。B4 顯示 30 角色 × 20 場的單筆重播約 0.13 秒、32 次查詢，有餘裕再加推導。
+
+**d. 上線前 Kris 需要知道的風險**
+1. **上線順序**：0018、0019、0020 一起套用沒有問題（M1 實測 0017 → head → 0017 → head）。
+   - 0020 會短暫鎖住 `life_rulesets` 與 `life_game_results`，並 `UPDATE` 全部卡片。
+   - 若正式庫還沒有 life 資料，幾乎瞬間完成；若已有試辦資料，請在非比賽時段設 `lock_timeout`。
+2. **上線後第一次重播會把既有的 cancelled 卡片重寫一次**（前後值改為空）。無害，但這些卡片不會有 `revision`。
+3. **修訂差額不會因整季重建而還原**（README 已註明）。管理員若清空衍生表重跑，玩家看到的修訂說明會消失。
+4. **「重要 1」**：在任何可修改成長參數的功能上線前，必須先處理。
+5. **比賽時間、比賽日、聯盟時區都會影響版本歸屬**（a 的 2、3）。試辦期間建議不改聯盟時區。
+6. **上線前用一句 SQL 確認**正式庫的 `life_rulesets` 生效時間單調不遞減（細節 1）。
+7. **既有前提不變**：worker 仍要另外以排程執行 `--once`（設計 §7.4），部署設定尚未建立。
+
+### 沒有驗證的部分
+- 沒有在 Render 或 Supabase 上實際量測鎖等待與 migration 時間。
+- 幽靈列在「不遞增版本」時靠 reconcile 補的那條路徑：我的實驗被同一場的遞增版本工作一起帶到了，所以沒有單獨觸發 reconcile；這條路徑由它的情境 4 測試覆蓋。
+- 沒有連正式環境，也沒有讀 `backend/.env`。
+- 審查期間 BL15 仍在修改 `admin.py`、`test_life_core.py`（17:09）；BL12 的檔案在審查前後大小與修改時間都相同。
+
+### 回退方法
+`alembic downgrade 20261219_0019`，再還原 BL12 改過的 life 程式檔：`models.py`、`rulesets.py`、`engine.py`、`settlement.py`、`cards.py`、`schemas_cards.py`。
+- 降版只移除 `ruleset_id` 欄位。卡片、置頂、已讀、事件都保留。
+- 退回舊程式後：
+  - 舊程式算雜湊時不含 `_revision`，所以只有一個版本的 ready 卡片雜湊相同，不會重寫。
+  - 已取消的卡片會被重寫一次（前後值改回目前屬性），無害。
+  - `detail._revision` 會留在舊卡片裡，但沒有程式讀它。
+
+
+---
+
+## BL15 — 審查 1
+
+- **結果**：**FAIL**（必修 2 項）
+- **發現**：嚴重 0、重要 2（列為必修）、細節 3
+
+整體設計與前後端品質很紮實：權限矩陣、防私人資料外洩、overview 固定查詢數、工作重排冪等與並發、規則試算純計算及 360 px 管理頁全棧實測全部通過。但審查獨立實驗實測重現兩個明確違反驗收條件的問題，列為必修：
+1. **必修 1（驗收 6 — BL12 相容性與並發建版）**：`POST /life/admin/rulesets` 在取鎖前就先算 `now = _now()`，並發下踩到 BL12 新增的單調不遞減檢查，回未處理的 **HTTP 500（且遺漏 `Cache-Control: private, no-store`）**。
+2. **必修 2（驗收 11 — 日誌失敗不中斷 worker）**：`log_worker_cycle` 未保護 `cycle_log_record`/`logger.log`，且 `worker.py` 的 `--once` 呼叫點不在 `try/except` 內，日誌本身拋例外會讓 `--once` 在結算完成後崩潰（exit code 1）。
+
+### 審查範圍與檔案確認
+- **後端（僅 BL15）**：新增 `backend/app/life/admin.py`、`schemas_admin.py`、`tests/test_life_admin.py`；修改 `api.py`（掛 `admin_router` 及 `PUT /life/admin/settings` 回 `LeagueSettingsPutOut`）、`schemas.py`（`LeagueSettingsPutOut`）、`worker.py`（僅 3 行：`import` 與 `--once`/迴圈兩處呼叫 `log_worker_cycle`，流程未改）、`tests/test_life_core.py`（路由白名單 +7 條、第 430 行配合新增 `settings_pending`/`pending_changes`，既有斷言未放寬）。
+- **前端（僅 BL15）**：新增 `frontend/src/api/lifeAdmin.ts`、`frontend/src/life/admin/`、`frontend/src/life/testing/fakeLifeAdminServer.ts`、`frontend/src/pages/life/admin/`；修改 `App.tsx`（僅新增 `/admin/life` 包 `RequireRole roles={["admin"]}`）、`components/AppLayout.tsx`（僅新增 `{role === "admin" && <LifeAdminNavItem />}`）。
+- **文件與證據**：`handoff/bl15/`（`README.md`、`e2e.py`、`run_e2e.sh`、`run_backend_tests.sh`、`evidence/`）。
+- **確認未動**：無新增 migration（0020 屬 BL12）；未改 `settlement.py`、`engine.py`、`aggregation.py`、`rulesets.py`、`cards.py`、`models.py`（這些 diff 經確認全屬 BL12）；未改核心、`sw.js`、`package.json`、`package-lock.json`、`ScoreEntryPage`、部署設定。暫存區維持空（階段 A/B 已於 `7bb3487` commit）。
+
+### 實跑指令與結果
+1. **後端 ruff 與全套 pytest（自建獨立暫存庫 `statscenter_rv_bl15_py_20261219171826_45252`，空 cwd 不讀 `.env`、`STORAGE_BACKEND=local`、`timeout 480`，未呼叫 `run_backend_tests.sh` 以避免其自動 `git checkout`）**：
+   - `ruff check backend/app backend/tests`：`rc=0`（All checks passed）。
+   - `pytest -q backend/tests`：**659 passed, 0 failed**（235.06s），暫存庫已 DROP。
+   - **Golden PNG 狀態**：本次執行後 `git diff --name-only -- 'fixtures/golden/*/scoreboard.png'` 為空（無新改動；未執行任何 git 還原指令）。
+2. **前端靜態檢查、單元測試與建置**：
+   - `cd frontend && npx tsc -b && npx eslint .`：`tsc rc=0`、`eslint rc=0`（0 errors，6 warnings 皆屬既有檔案）。
+   - `cd frontend && npx vitest run`：**28 files, 260 passed (260)**（7.08s）。
+   - `cd frontend && npm run build`：`rc=0`（3.06s）。
+3. **獨立後端攻擊、並發與監測實驗（`rv_bl15_attacks.py`，暫存庫 `statscenter_rv_bl15_atk_20261219172127_46206`，結束已 DROP）**：
+   - **EXP 1（權限矩陣＋Cache-Control）**：PASS。全部 7 個新端點 ×（未登入 401、`super_admin` 403、`power` 404、`user` 404、他聯盟 `admin` 404、全域關閉 404、非試辦名單 404、聯盟開關關閉仍 200），全數帶 `Cache-Control: private, no-store`。
+   - **EXP 2（夾帶多餘欄位攻擊）**：PASS。`POST /trial`、`POST /jobs/{id}/retry`、`POST /rulesets` 夾帶 `character_id`／`params` 皆回 **422**。
+   - **EXP 3（overview 查詢數與唯讀）**：PASS。0 角色 vs 15 角色＋30 筆工作，SQL 查詢數固定 **11 次 vs 11 次**，**0 寫入**，計數正確。
+   - **EXP 4（`scan_possibly_stopped` 邊界）**：PASS。0 角色聯盟僅計算 `final`（不誤計 `reopened`/`void`）；跑 worker 後歸零；改判再定稿（`dv=3`）當下 0、超過 10 分鐘未掃描變 1。
+   - **EXP 5（重排冪等＋跨操作者＋並發）**：PASS。同操作者同鍵同內容重送回相同 202、同鍵異內容 409、不同 admin 用同鍵互不衝突（202）、跨聯盟 job 回 404；兩 admin `Barrier` 並發重排同一 failed 工作回 `[202, 409]`。
+   - **EXP 6a/6b（建版相同 409 與 `lock_timeout` 503）**：PASS。內容相同回 409 `ruleset_unchanged`；他連線持有 `life_rulesets:{lg}:R1` 鎖時，3 秒逾時回 **503 `busy` + `Retry-After: 5` + `Cache-Control: private, no-store`**。
+   - **EXP 6c（BL12 單調 `effective_at` 並發競態）**：**FAIL（見必修 1）**。請求 A 先取 `now`，請求 B 晚 50 ms 取時並搶先取得鎖提交 v2（201），請求 A 隨後持較早 `effective_at` 進 `create_ruleset_version` → 回 **HTTP 500（`Cache-Control: None`）**。
+   - **EXP 7（規則試算純計算＋規格算例）**：PASS。SQL 監聽確認 0 寫入且不碰角色／結算表；打者世家 CON 42、2 安 1 犧牲觸擊、輸球：`effective`（犧牲打 complete）得 **`+3.51`（45.51）**、`draft`（undetermined）得 **`+2.47`**、`differs=['CON','STA']`。
+   - **EXP 8（私人資料掃描）**：PASS。全部 GET 管理端點回應不含球員真實姓名、`pinned`/`seen_at`/`dice`/`initial_attributes`/`current_attributes`。
+   - **EXP 9（日誌失敗不中斷 worker）**：**FAIL（見必修 2）**。當 `logger.log` 拋出 `OSError("disk full")` 時，`log_worker_cycle` 直接拋出未捕獲例外，導致 `--once` 崩潰。
+4. **獨立階段 C 真實全棧 360 px 走查（`rv_bl15_e2e.py`，暫存庫 `statscenter_rv_bl15_e2e_20261219172541_47276`，真實 `uvicorn`＋真實 `vite`＋真實 `worker --once`＋**真實 `/login` 表單登入**，結束關伺服器並 DROP）**：**43/43 檢查全數通過**：
+   - Admin 真實 `/login` → 導覽列進 `/admin/life` 看總覽 → 改犧牲打為 `complete` 儲存見「設定已儲存，尚未生效」→ 試算規格算例 CON 42 見生效版 `+2.47` vs 草稿 `+3.51` 且標「不同」→ 建第 2 版 → 合成 failed 工作於畫面填原因重排、跑真實 `worker --once` 轉 `done` 且輸出 `life_worker_cycle` JSON → 停用聯盟（二次確認）→ 頁首登出並掛 `MutationObserver` 換真實 `/login` 登入球員（**管理頁內容 0 次閃現**），確認球員無入口且直進 `/admin/life` 被拒、核心比賽 `RV15-G2` 仍可定稿 → Admin 登入恢復聯盟、跑 `worker --once` 補算至 2 場、稽核區完整列出 3 種動作 → `super_admin` 真實登入無入口且 `/admin/life` 被拒；全程 360 px `scrollWidth = 360 <= 360`。
+5. **sc-coder 走查腳本與證據抽查（驗收 15）**：檢視 `handoff/bl15/e2e.py`、`checks.txt`（52/52 OK）與 `360-04-trial.png`、`360-08-scan-stopped-warning.png`、`360-10-keyboard-focus.png`。其 `drive` 僅三處直接操作暫存 DB：合成 failed 工作（正常流程不會自然產出 4 次失敗）與將暫存合成資料的 `finalized_at`/`occurred_at` 往回撥以模擬 10 分鐘／2 小時經過，做法合理、不影響結論；惟其採測試 token 注入而非真實登入表單，已由本次獨立真實 `/login` 走查補齊驗證。
+
+### 驗收條件逐項判定
+1. **權限與 `no-store`**：PASS（附註：必修 1 觸發未處理 500 時會遺漏 `no-store`，修完必修 1 後即完全滿足）。
+2. **不洩漏私人內容＆無改點端點**：PASS。admin 可寫端點僅 `PUT /settings`、`POST /jobs/{id}/retry`、`POST /rulesets`（`POST /trial` 純計算），皆不可寫角色點數；夾帶欄位全 422；所有 GET 回應與稽核白名單皆無私人資料。
+3. **overview**：PASS（11 次固定 SQL、0 寫入、數字準確）。
+4. **`scan_possibly_stopped` 提醒**：PASS（0 角色、停用恢復、重開／作廢不誤報、改判再定稿均通過實測；只用唯讀查詢）。
+5. **工作列表與重排**：PASS（cursor、篩選、422、409、Idempotency-Key、跨操作者、跨聯盟 404、並發 `[202, 409]`、真實 worker 跑完、寫稽核）。
+6. **規則集版本**：**FAIL** — 並發建版與 BL12 單調 `effective_at` 檢查不相容，實測爆 500（見必修 1）。
+7. **改能力開關不建版與 PUT 回應**：PASS（`settings_pending`/`pending_changes` 正確；GET 不變；`test_life_core.py:430` 未放寬其他斷言）。
+8. **逐聯盟停用與恢復**：PASS。
+9. **規則試算**：PASS（純計算 0 寫入、規格算例 `+3.51` 與 BL12 引擎一致、輸入驗證完整）。
+10. **稽核**：PASS（三類動作皆有紀錄、倒序與 cursor 分頁、無修改／刪除端點、白名單不含私人資料）。
+11. **監測**：**FAIL** — `worker.py` 僅加 3 行日誌、內容與 warning 條件正確、不含私人資料，但日誌本身拋例外會中斷 `--once`（見必修 2）。
+12. **前端管理頁**：PASS（權限隱藏／導離、全功能、409/503 處理、能力開關中文與 BL04 §4.1 及兩個 M1 未支援開關一致、360 px 無水平捲動、鍵盤與焦點可見、`["life"]` 清除含 admin→player 0 閃現、無新套件）。
+13. **範圍**：PASS。
+14. **全套檢查**：PASS（後端 659 passed、前端 260 passed、tsc/eslint/build 全過）。
+15. **獨立整合走查與證據檢查**：PASS（43/43 通過）。
+
+### 必修項目
+1. **並發建立規則集版本在 BL12 單調 `effective_at` 檢查下會回傳 HTTP 500（且缺 `Cache-Control: private, no-store`）**（`backend/app/life/admin.py:529-532`）。
+   - **原因**：`create_ruleset` 在 `create_ruleset_version` 取得交易鎖 `_lock(db, league_id, code)` **之前**就先計算 `now = _now()` 並傳入 `effective_at=now`。若請求 A 先取時間但晚於請求 B（或 worker 的 `current_r1_ruleset()`）取得鎖，請求 B 提交較晚的 `effective_at` 後，請求 A 進入 `rulesets.py:46-47` 即觸發 `ValueError("new ruleset effective_at cannot be earlier than the latest version")`，未捕獲而變成 500（並繞過 `LifeNoStoreMiddleware`）。
+   - **修法**：呼叫 `create_ruleset_version` 時改傳 `effective_at=None`，讓 `rulesets.py:43` 在取得交易鎖**之後**才取當前 UTC 時間（同時建議在取鎖後才讀 `latest.params`，避免未來參數編輯競態）。請補一個並發測試：讓先取時的請求晚於後取時的請求取得鎖，斷言不回 500（只出現 201 與 409 `ruleset_unchanged`）且皆帶 `Cache-Control: private, no-store`。
+2. **日誌寫入失敗時會讓 `worker --once` 在結算完成後崩潰退出（違反驗收 11）**（`backend/app/life/admin.py:772-785`、`backend/app/life/worker.py:243`）。
+   - **原因**：`log_worker_cycle` 僅用 `try/except` 保護 `queue_metrics(...)`，未保護第 784–785 行的 `cycle_log_record(...)`、`json.dumps(...)` 與 `logger.log(...)`；且 `worker.py:243`（Kris 核定的正式 `--once` 模式）位於 `run_worker_once()` 的 `try/except` 之外。實測 `logger.log` 拋出 `OSError` 時整個呼叫直接中斷。
+   - **修法**：將 `admin.py:777-785` 的 `cycle_log_record` 與 `logger.log` 整段一併納入 `try/except Exception:` 保護（監測失敗不可影響結算與退出碼），並補上單元測試驗證 `logger.log` 或 `cycle_log_record` 拋例外時 `log_worker_cycle` 與 `worker.main(["--once"])` 仍正常回傳 0。
+
+### 細節（不擋，3）
+1. **`backend/app/life/admin.py:521-528`**：`latest.params` 是在進入 `create_ruleset_version` 取鎖前讀取的。M1 不開放改參數故不影響結果，但既然會修必修 1，建議順手調整為先取鎖再讀 `latest`。
+2. **`backend/app/life/admin.py:271-284`**：`unscanned_final_games` 比對 `LifeGameSource.data_version == Game.data_version`，不比對 `fingerprint`。若只用 `PATCH /games/{id}` 改 MVP／開賽時間（不遞增 `data_version`）且 worker 停機，不會觸發 `scan_possibly_stopped`。符合 §10.5 針對「已定稿比賽」的定義，註記為已知邊界即可。
+3. **`frontend/src/pages/life/admin/TrialSection.tsx:139`**：投球 `NumberGrid` 全部欄位套用 `max={60}`（後端僅 `outs` 上限 60，`bf` 等為 99）；單場 60 打席實務上已足夠，日後可依欄位分設上限。
+
+### 獨立判斷（a、b、c、d）
+
+#### (a) §10.5 不加心跳表夠不夠？排程間隔建議多久？
+- **在試辦階段夠用，但有兩個盲區須知情**：
+  - 有新定稿比賽或待辦工作時，`scan_possibly_stopped` 與 `oldest_pending_over_threshold`（雙 10 分鐘門檻）足以在不加表的前提下抓出排程失效。
+  - **盲區**：(1) 休兵期間完全沒有新比賽定稿或待辦工作時，排程停擺不會亮燈；(2) 只有新創角（`character_replay` 未被掃出前）或只改 MVP（不升 `data_version`）時不會觸發 `scan_possibly_stopped`。建議搭配 Render Cron Job 內建的失敗通知即可，M1 不必自建心跳表。
+- **排程間隔建議**：**每 2 分鐘**（或 2–3 分鐘）。
+  - 任務表試辦門檻要求「正常負載 95% 場次 2 分鐘內可查看」；若設 5 分鐘，平均等待即 2.5 分鐘、p95 超過 4.5 分鐘，直接不達標。每 2 分鐘跑一次既可滿足 2 分鐘 SLA，對 10 分鐘提醒門檻也剛好留出連續 5 輪容錯，避免單次排程抖動誤報。
+
+#### (b) sc-coder 的五項設計細節評估
+1. **試算預設八項各 40**：**合理**。避開 60／80 遞減門檻、基線直覺，且勾選即可自訂八項。
+2. **操作者顯示「你」或「管理員 #編號」**：**合理**。嚴守不洩漏個人姓名與帳號資訊的邊界，同時方便操作者辨識自己與他人。
+3. **工作列表新的在前**：**合理**。排錯場景一律先看最近執行的工作，搭配狀態篩選最順手。
+4. **有提醒時入口顯示「野球人生管理（有提醒）」**：**合理**。不靠顏色即可辨識；「設定尚未生效」也歸入提醒可防管理員改完設定忘了建立新版本。
+5. **既有 `/admin/settings` 對非 admin 回 403、新端點回 404 並存**：**合理（§10.5 已核定）**。避免破壞 BL05 既定測試契約，也不造成私人資料外洩。
+
+#### (c) 對照任務表，管理員日常操作還缺什麼
+- 任務表 BL15 驗收四點（重試、不可查私人收藏或改點、參數生效版本、逐聯盟停用恢復）皆已完整落地。
+- 日常運維可於後續補強的便利項（不擋 M1）：(1) 工作列表提供對應比賽的快速檢視連結與常見 `last_error_code` 中文解釋；(2) 規則試算頁的一鍵預設範本（如標準打者／投手範例，減少手動填 25 格）；(3) 批次重排失敗工作（避免短暫連線異常時逐筆重排）；(4) 管理頁手動「重新整理」按鈕。
+
+#### (d) 上線前 Kris 需要知道的風險
+1. **先修完本次兩項必修再上線**：避免並發建版爆 500 與 `--once` 日誌例外中斷。
+2. **Render Cron 間隔與成本權衡**：若採 2 分鐘排程以達 2 分鐘 SLA，每日啟動 720 次 Python 進程，冷啟動累計執行分鐘數可能接近甚至超過最小常駐 Background Worker 月費；建議先在 Render 實測單次 `--once` 冷啟動耗時與計費再決定維持 Cron 或改常駐。
+3. **環境變數切換無時間戳**：全域開關或試辦名單重新開啟時，至下一輪 worker 完成前，總覽可能短暫出現「結算程序可能沒有在執行」（README 已註明）。
+4. **能力開關「儲存」與「建立新版本」分離**：管理員若忘記按建立新版本，新開賽比賽仍沿用舊版（前端已有明顯橫幅與導覽提醒，上線說明仍應強調一次）。
+5. **兩個 M1 未支援開關（`game_available_roster`、`season_frozen_dates`）**：前端已鎖定無法切換，但後端 `PUT /settings` 仍允許透過 API 設為 `complete`（結算會忽略、無資料錯誤，但若透過腳本誤改可能造成誤解）。
+
+### 未驗證事項
+- 未連線正式環境或 Supabase，未讀取 `backend/.env`。
+- 未部署至 Render，未實測 Render Cron `--once` 冷啟動時間與 512 MB 容器記憶體。
+
+### 回退方法
+- BL15 沒有 migration，且未改動結算／引擎／核心／`sw.js`／`package.json`。
+- 回退時刪除新檔：`backend/app/life/{admin.py,schemas_admin.py}`、`backend/tests/test_life_admin.py`、`frontend/src/api/lifeAdmin.ts`、`frontend/src/life/admin/`、`frontend/src/life/testing/fakeLifeAdminServer.ts`、`frontend/src/pages/life/admin/`、`handoff/bl15/`；並還原 `backend/app/life/{api.py,schemas.py,worker.py}`、`backend/tests/test_life_core.py`、`frontend/src/{App.tsx,components/AppLayout.tsx}` 中屬於 BL15 的改動（不動 BL12 檔案）。
+
+
+---
+
+## BL15 — 審查 2
+
+- **結果**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 1（首審 2 項必修與指定補強項目全數驗證通過）
+
+### 審查範圍與檔案確認
+- **本輪修改（僅 BL15）**：`backend/app/life/admin.py`、`schemas_admin.py`、`api.py`（`PUT /life/admin/settings` 新增時區鎖定 409 與 M1 未支援開關 422）、`backend/tests/test_life_admin.py`、`frontend/src/life/admin/{adminCodes.ts,adminCodes.test.ts}`、`frontend/src/pages/life/admin/{TrialSection.tsx,LifeAdminPage.test.tsx}`、`handoff/bl15/{README.md,e2e.py,evidence/,*-checks.log}`。
+- **確認未動**：`worker.py` 維持審查 1 內容（僅 3 行日誌呼叫）；無新增 migration（0020 屬 BL12、0021 屬 BL13a）；`settlement.py`/`engine.py`/`rulesets.py`/`cards.py`/`models.py` 異動屬 BL12 與 BL13a；`frontend/src/api/life.ts` 與 `challengeCodes.ts` 屬並行中的 BL13b；既有 BL05 測試未放寬；暫存區維持空。
+
+### 實跑指令與結果
+1. **後端隔離全套（暫存庫 `statscenter_rv_bl15r2_py_20261219180130_56883`、空 cwd、不讀 `.env`、`STORAGE_BACKEND=local`、`timeout 480`）**：
+   - `ruff check backend/app backend/tests`：`rc=0`（All checks passed）。
+   - `pytest -q backend/tests`：**683 passed, 0 failed**（253.56s，含 BL13a 與 BL15 新增測例），暫存庫已 DROP。
+   - **Golden PNG 狀態**：全套執行期間報表測試改寫了 `fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `fixtures/golden/06_walkoff_game/scoreboard.png`；依硬性限制未自行還原，於此註明。
+2. **前端靜態檢查、單元測試與建置**：
+   - `cd frontend && npx tsc -b && npx eslint .`：`tsc rc=0`、`eslint rc=0`（0 errors，6 個既有檔案 warnings）。
+   - `cd frontend && npx vitest run`：**28 files, 262 passed (262)**（6.76s）。
+   - `cd frontend && npm run build`：`rc=0`（2.19s）。
+3. **獨立後端並發、時區鎖定、日誌保護與 BL13a 隔離實驗（`rv_bl15_r2.py`，暫存庫 `statscenter_rv_bl15r2_exp_20261219180403_58213` 含 migration 0021，結束已 DROP）**：**全數通過**：
+   - **複審 1（必修 1）**：
+     - 重跑 EXP 6c（強制先入請求 A 晚於後入請求 B 取鎖）：回 **`reqA=409`、`reqB=201`**，無 500，兩者皆帶 `Cache-Control: private, no-store`。
+     - 與 worker 首次結算 `current_r1_ruleset()` 並發建立第 1 版：回 `admin=409`、`worker_v=1`、`no-store`，無 500。
+     - `create_ruleset_version` 拋出 `ValueError` → 回 **409 `ruleset_conflict`** + `no-store`（不回 500）。
+     - BL13a 拒收未來生效時間下，`POST /rulesets`（傳 `effective_at=None`）正常回 **201**。
+     - EXP 6a（相同內容 409 `ruleset_unchanged`）與 EXP 6b（鎖逾時 503 `busy` + `Retry-After: 5` + `no-store`）無退步。
+   - **複審 2（必修 2）**：
+     - `logger.log` 與 `logger.warning` 皆拋 `OSError("disk full")`、`cycle_log_record` 拋 `RuntimeError`、`json.dumps` 拋 `TypeError` → `log_worker_cycle` 皆正常返回，`worker.main(["--once"])` 一律回 **0**（循環模式亦有 `test_log_failure_never_breaks_the_worker` 驗證連跑 3 輪不中斷）。
+     - `run_worker_once` 本身拋 `RuntimeError("db down")` → `worker.main(["--once"])` 仍回 **1**，確認保護沒有吞掉結算例外。
+   - **複審 3（時區鎖定 §11.7）**：
+     - 建版前 `overview.timezone_locked=False`、`PUT /settings {"timezone": "Asia/Tokyo"}` 成功（200）。
+     - 建版後 `overview.timezone_locked=True`；同一個 PUT 同時改時區與 `capabilities.batting_rbi` → **409 `timezone_locked`** + `no-store`，時區與能力開關皆未寫入、稽核筆數不增；送**相同時區**＋改能力開關 → **200** 成功。
+     - 鎖順序分析：`put_admin_settings`（改時區）持鎖順序為 `life_league_settings:{lg}` → `life_rulesets:{lg}:R1`，`create_ruleset`/`current_r1_ruleset` 只持 `life_rulesets:{lg}:R1`（只讀設定列），嚴格無環不會死結。
+     - 4 個新聯盟實測「改時區 PUT vs 建 v1 POST」`Barrier` 並發 → 結果 `[(200, 201, 'America/New_York'), (409, 201, 'Asia/Taipei'), (200, 201, 'America/New_York'), (409, 201, 'Asia/Taipei')]`，兩種交錯次序皆正確，無「建版後又改到時區」、無死結或 500。
+   - **複審 4（兩個 M1 未支援開關）**：
+     - `game_available_roster=complete`（連同 `batting_steals=complete`）與 `season_frozen_dates=complete` 皆回 **422 `capability_unsupported`**，整筆不寫入、稽核不增；設 `not_recorded`/`undetermined` 回 200。
+   - **複審 5（BL13a 新增端點授權隔離）**：
+     - 管理員實打球員角色 `GET /challenge`、`PUT /challenge`（選 `hit`、改選 `walk`、略過 `null`）、`GET /badges` → 全部 **404** 且帶 `Cache-Control: private, no-store`，`life_challenge_choices` 列數維持 `0 -> 0`。
+   - **複審 6（細節 2、3 與 README 補充）**：
+     - `TrialSection.tsx:140-145` 與 `adminCodes.ts:145` 已依欄位分設上限（`outs: 60`、其餘 `99`）並補齊前後端對照測試與元件測試。
+     - `handoff/bl15/README.md` 已補上「每 2 分鐘排程建議與成本提醒」「兩個監測盲區（休兵期、不遞增 `data_version` 的 MVP／開賽時間修改）」「時區鎖定」與「M1 未支援開關 422」。
+   - **複審 7（抽樣重跑審查 1 通過項目）**：權限（401/403/404）、overview 唯讀（0 寫入、固定 12 次查詢含 `timezone_locked`）與零私人資料外洩、規則試算規格算例 CON `+3.51` 皆無退步。
+4. **複審 9（360 px 真實後端＋真實前端全棧走查，含 migration 0021）**：重跑 `rv_bl15_e2e.py`（暫存庫 `statscenter_rv_bl15_e2e_20261219180413_58275`、真實 `uvicorn`＋真實 `vite`＋真實 `worker --once`＋真實 `/login` 表單）→ **43/43 全數通過**，管理頁在 BL13a 0021 資料表存在下運作正常、360 px 無水平捲動、admin→player 切換 0 閃現；結束已關伺服器並 DROP 暫存庫。
+
+### 必修項目
+無。
+
+### 細節（不擋，1）
+1. **`backend/app/life/api.py:221`（`timezone_locked_for_update`）**：改時區時會取 `life_rulesets:{league_id}:R1` 鎖，但 `put_admin_settings` 未比照 `create_ruleset` 設 `lock_timeout` 與 503 `busy` 攔截（沿用 BL05 既有寫法）。僅在「尚無版本且同時修改時區」的極窄視窗會撞鎖，不影響試辦。
+
+### 未驗證事項與回退方法
+- 未連線正式環境或 Supabase，未讀取 `backend/.env`，未部署至 Render，未安裝套件；未碰 `statscenter_rv_bl13a_*` 或其他既有資料庫。
+- 回退方法同「BL15 — 審查 1」（另還原 `api.py` `PUT /admin/settings` 的時區鎖定與不支援開關檢查）。
+
+## BL13a — 審查 1
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 5
+
+「BL12 — 審查 1」的重要 1 與細節 1–4 都已處理，而且正確。里程碑、挑戰、徽章與 API 我都自己寫了實驗，並另外計算預期值，結果全部一致。
+
+### 審查範圍與檔案確認
+- **工作樹的基準**：仍是 7bb3487，所以 `git diff` 同時包含 BL12 與 BL13a 的改動，我把兩者一起看。
+- **BL13a 新增的檔案**：
+  - 程式：`milestones.py`、`challenge_engine.py`、`challenges.py`、`schemas_challenges.py`。
+  - migration：0021。
+  - 測試：`test_life_bl13.py`、`test_life_bl13_migration.py`。
+  - 文件：`handoff/bl13a/README.md`。
+- **沒有改的檔案**：
+  - `aggregation.py`、`access.py`、`creation.py`、`capabilities.py`：修改時間仍是 06:xx 或 13:09，沒有 diff。
+  - `worker.py`：diff 只有 BL15 的 `log_worker_cycle`。
+  - `admin.py`、`schemas_admin.py`、`test_life_admin.py`：未追蹤的 BL15 檔，裡面完全沒有引用挑戰相關的表或函式。
+  - `frontend/`：只有 BL15 的檔案。
+  - 核心程式、部署設定。
+- **它改的既有測試，逐一判斷**：
+  - `test_life_cards.py`：`badges` 由 `[]` 改為 `["season_first_hit"]`。規格算例那場有 2 安，必然拿到首安章，是新功能的結果。
+  - `test_life_cards.py`、`test_life_settlement.py` 的清理順序多了三張新表：外鍵順序必需。
+  - O01 的鎖表清單多了三張新表：覆蓋範圍變大，反而更嚴格。
+  - `test_life_core.py`：
+    - 路由白名單加了 3 條 BL13a 路由與 7 條 BL15 路由；`/me` 多了兩個鍵；PUT settings 的鍵（BL15）。
+    - 第 535–547 行改成「先斷言帶未來時間會 `ValueError`，再直接插入一筆未來列，驗證它不算生效」。原斷言的意義（未來的版本不算生效）保留，又多驗了拒收，不算放寬。
+  - `test_life_settlement.py` 的 `ruleset` 斷言：BL12 已判斷過，維持。
+
+### 實跑指令與結果
+1. **隔離執行**：
+   - 每次新建名稱唯一的 `statscenter_rv_bl13a_<UTC>_<8hex>`。
+   - 在沒有 `.env` 的暫存目錄執行，`STORAGE_BACKEND=local`。
+   - pytest 一律用 `timeout -s KILL` 設總時限。
+   - 沒有任何一次卡住；每個暫存庫跑完都已刪除，沒有殘留。
+   - 沒有碰任何既有資料庫。
+2. **ruff**：全部通過。
+3. **pytest**：
+   - 後端全套：**683 passed、0 failed**，249 秒。
+     - 這次已包含 life 相關的全部測試檔。
+     - sc-coder2 回報的那一項 BL15 失敗（`test_admin_has_no_endpoint_that_changes_character_points_or_attributes`），在我執行時已不存在：sc-coder 在 17:55 改了 `test_life_admin.py`。
+   - fixtures：前後 shasum 相同，scoreboard.png 沒有被改寫。
+4. **審查者實驗**（不在 repo）：`scratchpad/bl13a/` 下有：
+   - `rv13.py`：預期值計算，加上「清空衍生表後全季重跑」的比對。
+   - `test_rv13_a.py`、`test_rv13_b.py`、`test_rv13_c.py`、`test_rv13_m.py`：共 12 項，全部執行完畢。
+
+   屬性的預期值，沿用 BL12 時我自己寫的 `rvlib.py`。
+
+### A. BL12 審查事項
+**1. 重要 1：上限只擋增加，已修好**（A1，重跑我的 E2b）。
+- **情境**：v1 時期，CON 74.18、EYE 44.15、POW 35.95、SPD 33.50；第 2 版把 `cap_standard` 改為 40.00。
+- **之後 3 場**（每場 3 安、1 保送）：
+
+  | 屬性 | 新版前 | 新版 3 場後 | 說明 |
+  |---|---|---|---|
+  | CON | 74.18 | 74.18 | 高於新上限，不下降也不增加（`was_capped` 為 true） |
+  | EYE | 44.15 | 44.15 | 同上 |
+  | POW | 35.95 | 37.12 | 低於上限，照常成長 |
+  | SPD | 33.50 | 34.40 | 低於上限，照常成長 |
+
+- 逐場檢查三個條件：沒有屬性下降、原本低於上限的不會超過上限、原本高於上限的不變。**0 違反**，與預期值逐欄一致。
+- **只有一個版本**：42 → 45.51 → 44.47 逐位相同（A1b）。
+- **缺賽調整**：缺賽路徑不經過 `effective_cap`，照常依地板值下降（讀程式碼確認；M1 無法觸發確定缺賽）。
+- **其他參數**：`floor_peak_ratio`、`absence_decay_*`、門檻與倍率都不會讓「非缺賽」的數值往回掉。版本交界處只有上限一項有這個風險，現已處理。
+
+**2. 細節 1–4 都已處理，而且正確。**
+- **細節 1**：`_ruleset_at_timestamp` 改成由最高版往下找。648 個組合（3 種生效時間排列，其中 2 種刻意不單調 × 27 種開關 × 8 種比賽時點）中，Python、SQL、我的實作 **0 不一致**。
+- **細節 2**：
+  - 未來 5 秒、未來 1 天 → `ValueError`。
+  - 不指定時間 → 成功。
+  - `test_life_core.py` 的改寫保留了原意（見上）。
+  - BL15 的端點一律傳現在時間，不受影響。
+- **細節 3**：作廢 → 重開 → 再定稿 → 作廢 → 再定稿，`revision.reason` 依序是 `game_void` → **`game_reopened`** → `game_revised` → `game_void` → `game_revised`，不再停在作廢。
+- **細節 4**：
+  - 修訂資料已搬到獨立欄位 `life_game_results.revision`。`detail` 不再有 `_revision` 與 `_revision_anchor`。
+  - `previous_stats` 是完整的 `CardStatsOut`：含上一版規則的 `not_recorded`；A1b 中上一版 h=2、目前 h=1。
+  - API 的 `revision` 不外露 `_anchor`、`previous_ruleset_id`、`previous_stat_snapshot`。
+  - 雜湊不含修訂資料：重跑 worker 並觸發 reconcile 後，卡片指紋不變，不會反覆重寫。
+  - 既有資料的搬移：見下方 3（M1 往返測試）。
+
+### B. 里程碑、挑戰、徽章
+**3. migration 0021（M1，加上它的測試）。**
+- **只動 life 表**：
+  - 新增三張表，並在 `life_game_results` 加上 `revision` 欄。
+  - 三張新表都有 `league_id` 外鍵到 `leagues`，RLS 都開啟。
+  - 外鍵：`leagues`、`life_characters`、`life_challenge_choices`、`games`、`life_batches`。
+  - CHECK：`target_code`、`status`、`reason_code`、非空字串。
+  - 部分唯一索引：`uq_life_badges_char_code_scope_active`（限 `superseded_at IS NULL` 的有效列）。
+- **一起套用**：0017 → head（0018–0021 一次套用），life 表與 ORM 0 差異。
+- **資料往返**：在 head 上產生真實資料（2 張有修訂的卡片、2 枚徽章、1 筆選擇）→ downgrade 到 0020 → upgrade。
+  - downgrade 後：`detail._revision` 與 `_revision_anchor` 正確還原，三張新表都移除。
+  - 再 upgrade 後：`revision` 與 `detail` 逐字相同，schema 與原本完全相同。
+  - 之後跑 worker，**沒有任何卡片被重寫**。
+  - 這同時驗證了「在已有 0020 資料的庫上升級並搬移」。
+- **玩家的挑戰選擇在 downgrade 後會遺失**（往返後為 0 筆）。How to revert 與 README §5 都寫明了要先備份 `life_challenge_choices`。
+
+**4. 里程碑（B1、B3、B4），全部與我的預期值一致。**
+
+我的預期值：依引擎順序、用每場自己的版本開關、包含創角前場次，自己累計。
+
+規格 §9.2 案例（B3）：
+
+| 步驟 | 結果 |
+|---|---|
+| 前 23 場共 18 安，第 24 場 2 安，第 25 場 1 安 | 20 安章在**第 24 場** |
+| 第 24 場改為 1 安 | 移到**第 25 場**；舊徽章列 `superseded_at` 有值；第 24 場的置頂與 `seen_at` 不變；卡片的 badges 由 `[]` 變成第 25 場的 `["season_hits_20"]` |
+| 作廢第 25 場（共 19 安） | 20 安章消失 |
+| 補登更早的創角前比賽（2 安） | 20 安章提前到第 18 場；首安章、第 10 場出賽章也一起提前 |
+| 把球員從第 18 場名單移除 | 20 安章移到第 24 場 |
+
+每一步都與預期值相同。每個（角色、代碼、範圍）最多只有 1 筆有效列。增量結果 = 清空後全季重跑。
+
+其他情境：
+- **雙重賽**（B1）：同一天兩場都計入；第 10 場出賽章落在預期值算出的場次。
+- **首安章落在創角前的卡片上**（B1 的 G0）：符合 §11.3。
+- **資料不可用的處理**（B4）：
+  - 聯盟關閉打擊與投球核心時，進度回 `current=null`、`remaining=null`、`observable=false`、`league_not_recorded`，不是 0。出賽里程碑仍可計。
+  - 第 2 版關閉打擊核心後，v2 比賽的 3 安不計入。
+- **`/me` 的 `next_milestone`**：選中最接近完成、而且可觀測的那一項。
+- **季中轉隊**：沒有單獨實跑。里程碑直接使用 BL08 的逐場紀錄，跨隊歸人已在 BL12 驗證過。
+
+**5. 挑戰：§11.4 的九條規則逐條驗證（B1、B2）。**
+
+B1 中同一角色有 12 筆選擇，覆蓋九條規則。我先依規格手算每筆的預期結果，再與 worker 寫入的結果比對：**0 不一致**。
+
+| 選擇 | 情境 | 結果 |
+|---|---|---|
+| c0 | 創角前選的，創角前那場不適用；之後被 c1 取代 | `superseded` / `replaced_by_new_choice` |
+| c1 | 開賽前選，當場 1 安 | `achieved`，挑戰章在 G1 |
+| c2 | **開賽後才選**，不套用到 G1；G2 沒出賽 → 順延；G3 有出賽但 0 安 | `not_achieved` @G3 |
+| c3 | 保送目標，當場 bb=0、hp=1（**明確零值**，觸身球不計） | `not_achieved` @G4 |
+| c4 | 三振目標，G5 只打擊沒投球 → 順延；順延期間改選 c5 | `superseded` |
+| c5 | 改選後的新目標，下一場判定 | `achieved` @G6 |
+| c6 | 同一場開賽前又改選成 c7，**每場只結算最後一次** | `superseded` |
+| c7 | 打席目標，當場只有犧牲打 | `achieved` @G7（PA 含犧牲打） |
+| c8 | 略過 | `superseded` / `skipped` |
+| c10 | 先在 G10 達成；G10 **作廢**後順延到 G11（0 安） | 由 `achieved` @G10 變為 `not_achieved` @G11；G10 的挑戰章標為被取代 |
+| c11 | 晚補登：G12 開賽早於選擇時間，不套用 | `achieved` @G13 |
+| c9 | 雙重賽：第 2 場（18:00）先定稿、第 1 場（13:00）還在進行 | 先是 `waiting_previous` / `previous_game_not_final`；第 1 場定稿後為 `achieved` @G9a。第 2 場也有安打，但**只發一枚章**（D02） |
+| 角色乙 cB | 同日一場沒有開賽時間，排序不可靠 | `personal_goal_only` / `unreliable_game_order` |
+
+B2 的兩個情境：
+- **版本交界**：第 1 版沒有獨立四壞球開關，那場的保送不判定、順延；第 2 版開啟後，下一場的保送判定為 `achieved`。
+- **試辦預設**（兩個時間開關都沒開）：
+  - 當場 2 安，仍是 `personal_goal_only` / `unreliable_game_time`，挑戰章 0 枚。
+  - GET 回 `personal_goal_only: true`，五個目標的 `can_auto_judge` 都是 false。
+
+**純函式**：把同一組輸入（選擇與比賽順序）打亂 5 次，輸出完全相同。
+
+**比較時間**：「開賽前最後一次選擇」以 `selected_at` 與「比賽日加開賽時間（聯盟時區）」比較，嚴格早於開賽時間才算。`selected_at` 是應用程式的伺服器時間（Python `datetime.now(utc)`），不是資料庫的 `now()`。
+
+**6. 徽章與挑戰不影響八項屬性。**
+- 以 BL12 時我自己的屬性預期值計算，在 B1、B3、B5 中比對所有角色（含 12 筆挑戰、多次里程碑移動、並發），**逐欄一致**。比對範圍：目前屬性、高點、每張卡的前後值、事件合計、`params_version`。
+- `evaluate_milestones` 與 `evaluate_challenges` 都在引擎模擬之後才執行，只讀模擬結果，不回寫。
+
+**7. 衍生資料的一致性。**
+- **增量 = 全季重跑**：B1、B3、B5 都在交易內清空 8 張衍生表後全季重跑，再 rollback。有效徽章（代碼、範圍、場次、`data_version`）、挑戰結果（狀態、場次、原因）、角色屬性、ready 卡片都逐欄相同。
+- **全季重跑不刪玩家的選擇**：重跑前後，選擇的筆數與 id 總和都相同。程式碼裡也沒有任何刪除 `life_challenge_choices` 的語句。
+- **並發**（B5）：3 個 worker 同時重播 5 個角色，沒有例外、沒有重複的有效徽章，屬性與預期值一致。
+- **重送不重發**：再跑一次並觸發 reconcile，有效徽章的 id 完全不變。
+- **舊工作不覆蓋新批次**：BL12 的 D03 機制不變。
+- **重播進行中選擇挑戰**（B5）：
+  - 我在 `before_commit_hook` 裡用 API PUT 一筆新選擇，回 200。
+  - 那筆工作因此 `discarded_stale`，驗證了「提交前比對選擇的最大識別碼」。
+  - 重跑後，新選擇有推導結果。
+
+**8. API（C1）。**
+- **授權攻擊**：GET challenge、PUT challenge、GET badges 三個端點，對 9 種攻擊 id 都回與 BL06 逐位元組相同的 404（41 bytes），且帶 no-store。9 種攻擊 id：
+  - 別人的角色、別聯盟的角色、不存在的 id。
+  - `abc`、`-1`、`0`、`1e3`、20 位數、空白。
+- **管理員**：本聯盟 admin 對同一角色的讀與選都回 404。`admin.py` 沒有任何挑戰相關的寫入。**「管理員不能替玩家選挑戰」成立。**
+- **身分與開關**：未登入 401；super_admin 403（帶 no-store）；全域開關關閉、聯盟不在試辦名單時，都是 404。
+- **自己的草稿與封存角色**：
+  - 草稿：GET 200，PUT 409 `character_not_active`。
+  - 封存：GET 200，PUT 409 `character_archived`。
+- **輸入驗證**：
+  - 回 422：缺 `Idempotency-Key`、空白鍵、129 字元的鍵、非法 `target_code`（例如 `homer`）、缺 `target_code` 欄位。
+  - **多帶欄位也回 422**：PUT 的 schema 是 `extra=forbid`，與 BL11a 的 PATCH 一致。
+- **Idempotency-Key**：
+  - 相同鍵、相同內容重送 → 200，回同一個 `choice_id`。
+  - 相同鍵、不同內容 → 409 `idempotency_conflict`，帶 no-store。
+  - 4 條連線同時送：兩台裝置用不同的鍵，各自新增一筆；兩個請求用同一個鍵，只新增一筆、回同一個 id。全部 200。
+- **選擇不影響重播**：角色的 `version` 不變；選擇當下沒有建立任何工作，之後掃描只出現到期的 reconcile。
+- **鎖逾時**：另一條連線持有角色列鎖時，PUT 在 5.0 秒後回 503 `busy`，帶 `Retry-After: 3` 與 no-store；之後用同一個鍵重送，回 200。
+- **不外露內部識別碼與他人資料**：challenge、badges、列表、單張卡、`/me` 都沒有 `batch_id`、`job_id`、`result_hash`、`roll_log`（`/me` 本來就回本人的 `player_id` 與初始值，不算外露）。
+- **卡片的 badges 與 challenge**：只在 ready 時填入，與該場的有效徽章、該場結算的挑戰一致（B1 列表）。
+
+**9. 既有契約。**
+- **卡片回應**：既有欄位的名稱、型別、意義都不變；只是 `badges` 從空陣列變成有內容，`challenge` 從 null 變成物件。
+- **前端現有的 BL11b 頁面**：沒有任何地方讀 `badges` 或 `challenge`，所以執行時不會壞。
+- **前端型別**：`frontend/src/api/life.ts:184` 的 `challenge: null` 已不準確，BL13b 要改成 `CardChallenge | null`。
+- **`revision.reason` 多了 `game_reopened`**：BL11b 若有窮舉這個值域的對照表，要加上。
+
+**10. 效能（C2，30 角色 × 20 場）。**
+
+單筆 `game_changed` 工作，每個角色都重寫一張卡：
+
+| 每個角色的選擇數 | 查詢次數 | 時間 |
+|---|---|---|
+| 0 | 35 | 0.13 秒 |
+| 20 | 37 | 0.14 秒 |
+
+- 有選擇時多 2 次（載入既有結果、未定稿比賽），不隨選擇數增加。
+
+端點的查詢次數（含認證）：
+
+| 端點 | 選擇 0 筆、徽章 2 枚 | 選擇 20 筆、徽章 15 枚 |
+|---|---|---|
+| 卡片列表 limit 1 / 20 | 9 | 9 |
+| GET challenge | 8 | 9 |
+| GET badges | 9 | 9 |
+| `/me` | 19 | 20 |
+| PUT challenge | 12 | 12 |
+
+- GET challenge 與 `/me` 多出的 1 次：只有存在選擇時才查詢結果，之後固定。
+- 卡片列表比 BL12 少 1 次（10 → 9），與它回報的 7 → 6 一致。
+- `/me` 比 BL12 多 5–6 次（14 → 19–20），固定不成長。
+
+**11. 範圍**：見上方「審查範圍與檔案確認」。
+
+**13. README 與程式一致。**
+- 徽章代碼 9 個、目標代碼 5 個、狀態 7 個、修訂原因 6 個，逐一對照 Literal、CHECK 與列舉，都一致。
+- 原因碼表少了 `season_archived`：CHECK 有，保留給 BL14（細節 2）。
+- 狀態與原因碼的說明與前端呈現指引，已足夠讓前端實作。
+
+### 細節（不阻擋）
+1. **`life_badges.badge_code` 只檢查非空字串，沒有限制值域**。值域固定是 9 個；設計 §7.2 補充規定「代碼類 TEXT 欄位值域固定就加 CHECK」，建議補上。
+2. **README §2.4 的原因碼表少了 `season_archived`**。
+3. **徽章重發會換掉 `awarded_at`**：達標場次沒變、但該場 `data_version` 遞增時（例如只改了別的欄位），徽章會被取代並重寫一列，`awarded_at` 變成重算時間。
+   - 收藏室若顯示「獲得時間」會跳動。
+   - 建議前端顯示 `game_date`；或後端在場次不變時沿用舊的 `awarded_at`。
+4. **里程碑進度與徽章的資料來源不同**：
+   - 進度由 API 讀 ready 卡片的成績快照即時累計，而且排除「卡片版本落後於比賽」的待結算卡片。
+   - 徽章由重播寫入。
+   - 待結算期間，可能出現「已達成，但 `current` 暫時少幾支」。重播後就一致，影響小。
+5. **`/me` 由 14 次查詢增加到 19–20 次**（固定）。`/me` 是首頁呼叫，之後若要省，可以把里程碑進度和挑戰摘要合併成一次查詢。
+
+### 獨立判斷
+
+**a. 回應結構給前端夠不夠**
+
+大致夠用：
+- **賽後卡**：`badges`（代碼）與 `challenge`（目標、狀態、原因）。
+- **挑戰頁**：`current`、`available_targets`（含能否判定與原因）、`recent_results`（含場次日期）、`effective_after`。
+- **收藏室**：徽章（種類、場次、日期）與四種里程碑進度。
+- **修訂說明**：`revision.previous_stats` 加上 `after_diffs`。
+
+建議 BL13b 開工前補的欄位：
+1. **等待前場時，沒有告訴前端在等哪一場**。
+   - 建議在 `ChallengeCurrentOut` 加 `waiting_game: {game_id, game_date, opponent}`。
+   - 否則只能顯示「球隊有較早場次未定稿」，玩家不知道是哪一場。
+2. **挑戰頁的 `current.game_id` 永遠是 null**：因為已結算的選擇不會是 current。
+   - 建議加 `last_result`，就是 `recent_results` 的第一筆，前端可以直接用；目前要從 `recent_results` 自己找。
+3. **收藏室的「全部比賽」與「置頂」**：用既有的卡片列表 `pinned=true` 就可以。
+   - 但徽章項目只有 `game_id` 和 `game_date`，沒有對手與比分。點進去要再呼叫單張卡，可以接受。
+4. **`CardChallengeOut` 沒有「已達成但未讀」的概念**；挑戰達成也不會讓未讀數增加。若要在首頁提示「挑戰達成」，需要 `/me` 加 `recent_challenge_result`，或由前端比較 `seen_at`。
+5. **`personal_goal_only` 時沒有「需要開啟哪些開關」的機器可讀清單**。前端只能寫死說明文字；這可接受，因為一般玩家也改不了開關。
+
+BL13b 前端要做的型別調整：
+- `challenge: CardChallenge | null`。
+- `revision.previous_stats` 與 `RevisionReason` 加上 `game_reopened`。
+- 新增 challenge、badges 的型別。
+- `/me` 加上 `active_challenge`、`next_milestone`。
+
+**b. 試辦預設下挑戰只是個人目標：說明文字與要開的開關**
+- **建議文案**：
+  - 挑戰頁頂部：「目前聯盟的比賽紀錄沒有記錄準確的開賽時間，挑戰會先當成你自己的下場目標，不會自動判定，也不會出挑戰章。這不是故障，選擇照樣會保留。」
+  - 每張卡：不顯示「未達成」，只顯示「個人目標：敲出安打」。
+  - 不可使用「失敗」「錯誤」「待修」等字眼。
+- **要開始判定，聯盟要同時做到三件事**：
+  1. 開啟 `reliable_start_time` 與 `reliable_doubleheader_order`，並讓 BL15 建立新版本。新版只管之後開賽的比賽；生效當天沒有開賽時間的比賽，隔天才算。
+  2. 比賽要填開賽時間；同日多場時，開賽時間不可重複。
+  3. 「選到保送」另需 `batting_bb_separate`。「拿下三振」需要投球核心（預設已開）。
+- **管理端應提示**：建議 BL15 在開關說明裡標示「開啟這兩項後，挑戰才會自動判定」。
+
+**c. 對 BL14（封季、年度報告）的影響**
+1. **`archived` 狀態與 `season_archived` 原因已預留**。但目前狀態是由推導函式算出、再用雜湊比對寫入。BL14 若直接把結果改成 `archived`，下一次重播會依推導結果改回去。
+   - BL14 必須把「季已封存」作為推導函式的輸入（例如傳入封季時間），讓推導自己產生 `archived`。
+   - 或在季封存後停止重播該季。
+2. **封季後的修訂**：設計是「一律整季重播」，封季後若有人改判，徽章與挑戰都會跟著移動。BL14 要決定封季後是否凍結衍生資料：
+   - 若凍結：需要「季已封存就不重播」的判斷，並讓報告讀快照。
+   - 若不凍結：年度報告要能重產。
+3. **年度報告需要的累計數**：例如全季安打、挑戰達成率。目前只能從卡片和挑戰結果現算，沒有季彙總表。以 20 場的規模，現算足夠。
+4. **挑戰選擇是只增不改的輸入**，季末封存不會刪除，報告可以回溯完整歷程。這點對 BL14 有利。
+5. **徽章的範圍鍵** `season:{id}`、`game:{id}` 已足夠跨季區分。
+
+**d. 上線前 Kris 需要知道的風險**
+1. **0021 的 downgrade 會刪除玩家的挑戰選擇**（輸入資料，無法重算）。開放挑戰後若要回退，必須先依 How to revert 備份。
+2. **試辦預設下挑戰不會出章**（b）。請先決定試辦聯盟是否要開啟兩個時間開關並填開賽時間。否則挑戰功能看起來會像是沒有作用。
+3. **「尚未定稿」的阻擋包含 `scheduled`**：若正式資料裡有過去日期、從未更新狀態的 `scheduled` 比賽（例如雨天停賽卻沒改成延賽或取消），之後同隊比賽的挑戰會一直停在「等待前場結果」。上線前建議查一次：同季、日期早於今天、仍為 `scheduled` 的比賽。
+4. **等待前場的比賽定稿後，若本人沒出賽那一場**，角色要等下一次自己出賽，或每小時的 reconcile，才會從等待中解開。
+5. **`/me` 的查詢次數增加**（細節 5），在 Supabase 免費方案上會讓首頁稍慢，但仍是固定次數。
+6. **既有前提不變**：worker 要以排程執行 `--once`（設計 §7.4）。migration 0018–0021 可以一次套用，但建立外鍵時需要短暫的鎖，請在非比賽時段設 `lock_timeout`。
+
+### 沒有驗證的部分
+- 確定缺賽（缺賽調整）在 M1 無法觸發，只讀了程式碼。
+- 里程碑的季中轉隊情境沒有單獨實跑。
+- 沒有在 Render 或 Supabase 上量測。
+- 沒有連正式環境，也沒有讀 `backend/.env`。
+
+### 回退方法
+`alembic downgrade 20261219_0020`（**先備份** `life_challenge_choices`），再還原 BL13a 的程式檔。
+- 降版會把 `revision` 還原回 `detail._revision`；實測往返後逐字相同。
+- 降版會移除三張新表。
+
+## BL13a — 審查 1 補充
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 2
+
+sc-coder2 依「BL13a — 審查 1」的細節 1、2、3 與獨立判斷 a 做的五項補充都正確，既有欄位的名稱、型別、意義都沒有改。
+
+### 範圍
+- 自 BL13a 審查 1 之後變動的 BL13a 檔案：`models.py`、`settlement.py`、`challenges.py`、`schemas_challenges.py`、migration 0021、`test_life_bl13.py`、`test_life_bl13_migration.py`、`handoff/bl13a/README.md`，與 sc-coder2 的回報一致。
+- 其他 life 程式檔的修改時間都沒變。`test_life_admin.py` 在 17:55 有改動，屬 BL15，不在範圍。
+- `frontend/` 是 sc-coder 進行中的 BL13b，沒看。
+
+### 實跑指令與結果
+- **隔離執行**：
+  - 每次新建名稱唯一的 `statscenter_rv_bl13a_*` 暫存庫，在沒有 `.env` 的目錄執行，pytest 一律設總時限。
+  - 沒有卡住；跑完殘留 0。
+  - 沒有碰任何既有資料庫。
+- **ruff**：通過。
+- **後端全套**（含 life 的全部測試）：**685 passed、0 failed**，249 秒。
+- **我的實驗**：
+  - 新增 `scratchpad/bl13a/test_rv13_s.py`（3 項）。
+  - 重跑 `test_rv13_b.py`、`test_rv13_c.py`、`test_rv13_m.py`（8 項），全部通過，數字與審查 1 相同。
+- **環境**：
+  - fixtures 前後 shasum 相同，scoreboard.png 沒被改寫。
+  - `git diff --cached` 仍是空的。
+
+### 逐項確認
+**(1) 五項改動，既有欄位不變**
+- **badge_code CHECK**：
+  - `ck_life_badges_code` 限定 9 個值，ORM 與 0021 的文字相同；取代原本的 `ck_life_badges_code_nonempty`。
+  - 直接插入 `season_hits_30` 會被拒（`ck_life_badges_code`）。
+- **awarded_at**：見 (3)。
+- **`waiting_game`**：在 `ChallengeCurrentOut` 與 `MeChallengeSummaryOut` 新增，為選填欄位、預設 null，只在 `waiting_previous` 時才查詢並填入。
+- **`last_result`**：在 `ChallengeStateOut` 新增，取 `recent_results` 中第一筆 `achieved` 或 `not_achieved`。實測與 `recent_results[0]` 相同。
+- **既有欄位**：所有既有欄位的名稱、型別、預設值都沒變，只有新增。
+
+**(2) `waiting_game` 的範圍與授權**（S1、S2）
+- **一般情況**：
+  - 選擇在 09:00，本隊 13:00 那場進行中，18:00 那場已定稿。回傳 `{game_id: 13:00 那場, game_date: 2026-04-10, opponent: 對手隊名}`，`/me` 的 `active_challenge.waiting_game` 相同。
+  - 13:00 那場定稿後，`waiting_game` 消失，結果為 `achieved`@18:00 那場（13:00 那場本人沒出賽，順延）。
+- **不會指到別隊或別聯盟**：同時段有其他聯盟更早的未定稿比賽（10:00），以及本聯盟兩支他隊之間的未定稿比賽，都沒有被選到。查詢限定同聯盟、同季、本人名單上的球隊。
+- **授權攻擊**：
+  - 同聯盟的其他玩家、本聯盟 admin 讀 A 的挑戰 → 與 BL06 逐位元組相同的 404。
+  - challenge 與 `/me` 的回應都沒有 `batch_id`、`job_id`、`result_hash`、`roll_log`。
+  - C1 的 9 種攻擊 id、super_admin、未登入、三層開關，重跑結果都與審查 1 相同。
+- **季中轉隊：細節 1**。查詢用的是本人在該季的**所有**名單列（含已轉出的舊隊），引擎判斷「等待前場」時只看本場所屬球隊。
+  - **實測 S2**：
+    - 球員從紅隊轉到綠隊，選擇在 09:00。
+    - 舊隊紅隊 13:00 有一場 `scheduled`（與本人無關），新隊 15:00 進行中，新隊 18:00 已定稿且本人有出賽。
+    - 引擎依新隊 15:00 那場判定 `waiting_previous`（正確），但 `waiting_game` 回的是**舊隊 13:00 那場**。
+    - 新隊 15:00 那場定稿後，挑戰就結算為 `achieved`；舊隊那場仍是 `scheduled`，這說明它從來不是阻擋原因。
+  - **影響**：
+    - 只影響顯示，不影響判定；舊隊是本人曾效力的球隊，不算洩漏。
+    - 但會讓玩家等錯的比賽。舊隊若有一場過去日期、從未更新狀態的 `scheduled` 比賽，轉隊後 `waiting_game` 會一直指向它（只在確實處於等待時才顯示）。
+    - README 第 61 行寫「僅限本人所屬球隊的較早未定稿比賽」，這個說法在轉隊時不夠精確。
+  - **建議**：結算時把實際的阻擋比賽寫進 `life_challenge_results.game_id`（waiting 時目前是 null），或另加一欄，API 直接讀這個值，就不必另外推測。
+- **同日為兩隊出賽**：沒有單獨實跑。
+  - 讀程式碼：若主客兩隊都在本人名單上，`opponent` 固定取客隊名稱。這時「對手」有可能是本人的另一隊，與細節 1 同源，修法相同。
+- **查詢次數**：
+  - 等待中時，GET challenge 10 次、`/me` 21 次；已結算時 9 次與 20 次。
+  - 只在等待時多 1 次，固定不成長。
+
+**(3) awarded_at**（S3）
+
+| 步驟 | 結果 |
+|---|---|
+| 同一場只遞增 `data_version`（內容不變） | 徽章列 1 → 2（舊列標為被取代）；新列的 `data_version` 1 → 2，**`awarded_at` 沿用原值** |
+| 再跑兩次並觸發 reconcile | 徽章列與卡片指紋都不變，沒有反覆重寫 |
+| 首安改到第 2 場 | `awarded_at` 更新為重算時間 |
+| 再改回第 1 場 | `awarded_at` 為這次重算的時間，不是最初的時間 |
+
+- 最後一步是「移到別場就更新」的必然結果，合理。API 的 badges 回傳同一個值。
+- 雜湊沒有因此改變：B1、B3、B5 的「增量 = 清空後全季重跑」都仍然成立。
+
+**(4) migration 0021**（重跑 M1）
+- 0017 → head（0018–0021 一次套用）。
+- life 表與 ORM 0 差異（compare_metadata）。
+- 0021 沒有碰 life 以外的任何東西；三張表的 RLS、6 個 CHECK、5 種外鍵都在。
+- 用真實資料 downgrade → upgrade：
+  - schema 與原本完全相同。
+  - `revision` 與 `detail` 逐字相同。
+  - 之後跑 worker，沒有重寫任何卡片。
+- 玩家的挑戰選擇在降版後會遺失，已有文件說明（同審查 1）。
+
+**(5) 查詢次數仍固定**（重跑 C2，30 角色 × 20 場）
+- 單筆工作：35 次；有選擇時 37 次。
+- 卡片列表（limit 1 或 20）9 次；GET challenge 8–9 次；GET badges 9 次；`/me` 19–20 次；PUT 12 次。
+- 都與審查 1 相同，不隨選擇數或徽章數增加。等待中多 1 次，見 (2)。
+
+**(6) README 與程式一致**
+- 已補上：原因碼表的 `season_archived`（第 225 行）；`waiting_game`、`last_result`、`/me` 的說明（第 61、62、174 行）；聯盟要開哪些開關才會自動判定（第 232–236 行）；0021 的 `ck_life_badges_code`。
+- 這些說明都與程式一致。唯一不精確的是第 61 行「僅限本人所屬球隊」，見細節 1。
+
+### 細節（不阻擋）
+1. **轉隊時 `waiting_game` 可能指到舊隊的比賽**，與引擎實際等待的比賽不同（見 (2)）。只影響顯示；建議把阻擋比賽的 id 寫進結果，由 API 直接讀取。
+2. **`last_result` 只在最近 20 筆裡找**。若最近 20 筆都是改選或略過（`superseded`），即使更早有已結算的結果，`last_result` 也是 null。實務上罕見，前端把 null 顯示為「尚無結果」即可。
+
+### 回退方法
+同「BL13a — 審查 1」：`alembic downgrade 20261219_0020`（先備份 `life_challenge_choices`），再還原程式檔。
+
+
+## BL13b — 審查 1
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 3
+
+BL13b（賽後卡徽章與挑戰結果、下一場挑戰頁、收藏室、修訂說明、規則版次與里程碑進度）前端實作乾淨、契約對齊完整，所有靜態檢查、前後端全套測試與獨立 360 px 真實全端走查皆通過；走查中針對驗收 15（G1 改判後切到第 2 版）也已確認非後端缺陷，並以正常時序實測證實舊場次改判維持規則第 1 版。
+
+### 審查範圍與隔離確認
+- **前端修改**：`frontend/src/App.tsx`（僅新增 `/life/challenge` 與 `/life/collection`，皆包在 `RedirectSuperAdmin`）、`frontend/src/api/life.ts`、`frontend/src/life/lifeCache.ts`、`frontend/src/life/paths.ts`、`frontend/src/life/accountSwitch.test.tsx`、`frontend/src/life/testing/fakeLifeServer.ts`、`frontend/src/life/testing/cardFixtures.ts`、`frontend/src/pages/life/GrowthList.tsx`、`frontend/src/pages/life/LifeCardPage.tsx`、`frontend/src/pages/life/LifeHomePage.tsx`、`frontend/src/pages/life/lifeCreate.css`。
+- **前端新增**：`frontend/src/life/challengeCodes.ts`、`challengeCodes.test.ts`、`challengeKey.ts`、`challengeCache.test.ts`、`challengeQueries.ts`、`frontend/src/pages/life/ChallengeParts.tsx`、`LifeChallengePage.tsx`、`LifeChallengePage.test.tsx`、`LifeCollectionPage.tsx`、`LifeBadges.test.tsx`、`handoff/bl13b/`。
+- **未動範圍確認**：BL13b 未更動任何後端檔案、管理頁（`frontend/src/pages/life/admin/`）、`frontend/public/sw.js`、`frontend/package.json`、`frontend/package-lock.json`、記錄員計分頁或部署設定。工作樹內同時存在的 BL12、BL13a、BL15 與進行中的 BL14a（migration `0022`）皆未碰觸。
+- **Git 狀態**：`git diff --cached` 維持空白（HEAD 為 `7bb3487`）；`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 依限制保留未還原。
+
+### 實跑指令與結果
+1. **前端型別與 Lint**：
+   - `cd frontend && npx tsc -b && npx eslint .` → **通過**（`tsc rc=0`、`eslint rc=0`、0 errors、6 個既有檔案 warnings）。
+2. **前端單元／整合測試**：
+   - `cd frontend && npx vitest run` → **32 檔、307 passed（307）**（7.24s），含 `challengeCodes.test.ts`（9）、`challengeCache.test.ts`（3）、`LifeChallengePage.test.tsx`（16）、`LifeBadges.test.tsx`（16）、`accountSwitch.test.tsx`（3）、`LifeCreatePage.test.tsx`（18）、`LifeAdminPage.test.tsx`（21）。
+3. **前端建置**：
+   - `cd frontend && npm run build` → **通過**（`rc=0`，2.21s）。
+4. **後端 Ruff 與全套測試（隔離暫存庫）**：
+   - 於無 `.env` 的暫存目錄建立 `statscenter_rv_bl13b_py_20261219182307_65726`、`STORAGE_BACKEND=local`、`timeout 480` 執行 `ruff check app tests` 與 `pytest -q` → **ruff 通過（`rc=0`）、685 passed, 1 warning（248.30s，`rc=0`）**；跑完已 DROP 暫存庫。
+5. **獨立 360 px 真實後端＋真實前端＋真實 worker＋真實 `/login` 走查**：
+   - 腳本：`rv_bl13b_e2e.py`（隔離暫存庫 `statscenter_rv_bl13b_e2e_20261219184121_71107`、無 `.env` 工作目錄、`STORAGE_BACKEND=local`、`LIFE_ENABLED=true`、`LIFE_PILOT_LEAGUE_IDS=1`、360×800 Chromium）：**28/28 項全過（`rc=0`）**，涵蓋：
+     - 試辦預設：球員經 `/login` 進入 `/life/challenge` 看到「目前只顯示個人目標」與「這不是故障」說明 → 選目標 → 比賽定稿＋`worker --once` → 維持 `personal_goal_only`、無挑戰章；首安章出現在 G0 賽後卡與收藏室；經 UI 置頂 G0。
+     - 管理員經真實 `/admin/life` UI（360 px 無水平捲動）開啟 `reliable_start_time`、`reliable_doubleheader_order`、`batting_bb_separate` 並建立規則第 2 版。
+     - 挑戰自動判定三種結果：G2 達成（`敲出安打` → 賽後卡顯示「挑戰達成」＋`challenge_hit` 章＋「規則第 2 版」，挑戰頁顯示 `最近結果`）、G3 未達成（`選到保送` 且明確 `bb=0, hp=1` → 賽後卡顯示「這場未達成，不影響任何屬性」與「再試一次」連結，無失敗／懲罰／扣分字眼）、G4 順延（`拿下三振` 且當場未投球 → G4 無挑戰結果，挑戰頁維持「已選定，等待下一場」）。
+     - 改判與驗收 15 實證：將前一天已以 v1 結算的 G0 重開改判（1 安 → 0 安）再定稿＋worker → 「本季首安」移至 G2，G0 保留置頂、顯示「已修訂」與「打擊・安打：1 → 0」、**維持「規則第 1 版」（`ruleset_version=1`）**，收藏室「本季首安」改連向 G2。
+     - 隱私與換帳號隔離：以純 SPA 導覽＋`MutationObserver` 實測 A 登出改登 B（無角狀態與雙 active 狀態皆測），**0 次閃現** A 的挑戰、徽章或對手資訊；B 經 `/life` 正常進 `/life/create`（抽樣驗證 BL07）；同聯盟他隊的 B 開啟 A 的 `/life/games/{g0_id}` 顯示「找不到這張賽後卡。」；B 以 API 攻擊 A 的 `GET/PUT challenge`、`GET badges`、`GET games/{id}` 皆回 **404** 且帶 `Cache-Control: private, no-store`。
+     - 全程所有 360 px 頁面皆確認 `scrollWidth <= innerWidth`（`360 <= 360`）。
+   - 結束時已關閉 uvicorn／vite 並 DROP 暫存庫，查本機 Postgres 確認 `statscenter_rv_bl13b_*` 殘留為 0。
+
+### 逐項驗收判定
+1. **賽後卡徽章與挑戰**：通過。里程碑章（獎牌圖示）與挑戰章（印章圖示）皆具文字＋圖示，註明「紀念章只是紀錄，不會改變任何屬性」；未達成顯示「這場未達成，不影響任何屬性」與「再試一次」連結，無負面字眼；創角前（不計成長）卡片有章時說明「依本季全部正式比賽計算（包括創角前的比賽）」。
+2. **下一個里程碑進度**：通過。首頁與賽後卡顯示還差多少（卡片註明為目前進度）；不可觀測時顯示「本聯盟未記錄」而非 0；全部達成時顯示「本季四個里程碑都已達成。」。
+3. **挑戰頁**：通過。顯示目前目標／狀態／選擇與生效時間、五個目標與達成條件及各自可判定性與原因、選擇／改選／略過、七種狀態中文＋圖示；`waiting_game` 有值時明確顯示等待哪一場（同時相容字串與 `{name}` 對手形狀），無值時退回一般說明；優先顯示 `last_result`，缺失時回退 `recent_results` 第一筆已結算項目。
+4. **「只顯示個人目標」說明**：通過。完整採用「BL13a — 審查 1」判斷 b 建議文案，清楚告知不是故障；該狀態下賽後卡不顯示「未達成」。
+5. **選擇挑戰與鍵生命週期**：通過。`challengeKey.ts` 與 `LifeChallengePage.tsx` 依 `(characterId, target)` 管理 `sessionStorage` 鍵：網路失敗／5xx 保留同鍵並重讀挑戰與 `/me`，成功／4xx 丟棄，換目標換新鍵，登出／換帳號／切聯盟經 `clearLifeData()` 清除；送出期間 `busyRef`＋停用按鈕防連點；處理 409／422／503／離線；成功後同步寫回挑戰與 `/me` 快取；草稿由 `LifeGate` 導向創角，封存角色呈現唯讀。
+6. **收藏室**：通過。含本季置頂（可取消置頂）、本季徽章（日期取 `game_date` 非 `awarded_at`、可點進該場）、四個里程碑進度、全部比賽（含「比賽已取消」占位且不列入成果）、BL14 歷季回顧占位。
+7. **修訂說明**：通過。列表顯示「已修訂」，已讀且 `revised_at > seen_at` 提示「有新的修訂，打開看看」；單張卡嚴格以 `state` 為準（`pending`/`revising` 不顯示舊修訂），顯示六種原因碼中文、修訂時間、八項前後值與差額、有變化的個人成績差異（兩邊各依自身 `not_recorded` 顯示），作廢卡標「不列入」並呈現移除的負差額。
+8. **規則版本**：通過。卡片顯示「規則第 n 版」；「本聯盟未記錄」逐張依該卡 `stats.not_recorded` 判斷。
+9. **代碼對照**：通過。所有徽章、目標、狀態、原因碼（含 `season_archived`）、修訂原因（含 `game_reopened`）皆有中性中文與未知代碼降級；`challengeCodes.test.ts` 在 sc-coder2 更新後的 `handoff/bl13a/README.md` 下全數通過（9/9），並同時與後端 `schemas_challenges.py`、`schemas_cards.py` 的 `Literal` 做完全相等斷言，實查任刪一代碼皆會立刻失敗。
+10. **規格 §9.2 兩案**：通過。`LifeBadges.test.tsx` 完整覆蓋第 24→25 場 20 安章移動且保留置頂，以及保送挑戰缺欄順延、後續明確 0 保送顯示未達成且不扣屬性。
+11. **私人資料與快取**：通過。`lifeChallengeKey`、`lifeBadgesKey` 皆掛在 `["life"]` 底下並隨 `clearLifeData` 清除；`/api/v1/life/` 不進 `sw.js` 快取且回 `Cache-Control: private, no-store`；真實瀏覽器純 SPA 換帳號實測 0 閃現、他人卡片網址回找不到。
+12. **360 px、無障礙、範圍與抽樣回歸**：通過。360 px 全流程無水平捲動；鍵盤 Tab／方向鍵與焦點外框可見（已查 `360-D-keyboard-focus.png` 與 CSS）；無新增動畫與套件；獨立走查同步驗證 BL07 創角入口與 BL15 `/admin/life` 皆正常。
+13. **靜態與全套檢查**：通過（前端 tsc/eslint/307 vitest/build、後端 ruff/685 pytest 全過）。
+14. **整合走查**：通過。檢視 `handoff/bl13b/run_e2e.sh` 與 `evidence/`（51 項檢查與 21 張截圖）確認安全隔離且與程式一致，並完成獨立 360 px 全端重走 28/28。
+15. **走查中 G1 改判後由第 1 版改用第 2 版之原因判斷**：
+    - **判定：不是後端臭蟲，純屬 sc-coder 走查腳本的合成日期安排。**
+    - **證據**：`handoff/bl13b/e2e.py:413` 將 G1 的 `game_date` 設在 **`today + 1 天`**（明天，無 `start_time`），隨後步驟 B1 在 **`today`** 建立規則第 2 版（`effective_at = today`）。依 `backend/app/life/rulesets.py` 與設計 §9.1，無開賽時間的場次以聯盟時區 `game_date 00:00` 歸屬版本，因 `v2.effective_at（今天）<= G1 00:00（明天）`，重播時套用第 2 版完全符合規則。
+    - **正常時序實證**：本輪獨立走查將 G0 放在**昨天**（先以 v1 結算），今天建立 v2 後再重開改判 G0（1 安 → 0 安）並跑 worker，確認 G0 **維持 `ruleset_version = 1`（畫面顯示「規則第 1 版」）**，既有已開賽場次不會因日後建新版而改版。
+
+### 必修項目
+無。
+
+### 細節（不阻擋）
+1. **收藏室 360 px 里程碑連結換行**（`frontend/src/pages/life/ChallengeParts.tsx` / `360-C1-collection.png`）：360 px 下「四個里程碑」已達成列的右側連結「看那場賽後卡」會斷成「看那場賽後 / 卡」。建議加上 `shrink-0 whitespace-nowrap`。
+2. **聯盟開啟自動判定後，既有 `personal_goal_only` 目標的過渡提示**（`frontend/src/pages/life/LifeChallengePage.tsx`）：若玩家先在試辦預設選了某目標，之後管理員開啟時間開關並建 v2，因目前目標的送出按鈕停用，在下一場比賽結算前畫面上仍顯示「只顯示個人目標」，玩家無法原地重送同目標刷新標籤（不影響實際判定，下一場 v2 比賽仍會自動判定）。建議在 `personal_goal_only === false` 但 `current.status === "personal_goal_only"` 時補一句過渡說明。
+3. **收藏室「本季置頂」與「成長歷程」並列呈現**：剛進入收藏室時同一張置頂卡會先出現在「本季置頂」、下方「成長歷程」又再出現一次（且列表上還有「只看置頂」勾選）。屬可接受的元件復用，未來卡片變多時可視需求精簡。
+
+### 獨立判斷
+
+**a. sc-coder 的呈現與元件選擇是否合理**
+- 合理且克制：目標選擇採原生 radio 群組＋明確「選這個目標／改選這個目標」送出按鈕（兼顧防誤觸與鍵盤方向鍵操作）、同目標不重複送出、僅在已有進行中目標時顯示「略過這次挑戰」、收藏室復用 `GrowthList` 維持作廢占位與分頁一致，整體與 BL07／BL11b 風格統一。僅細節 2 的狀態過渡情境可補強。
+
+**b. 第一次接觸的新玩家能否看懂整個畫面＋最值得改進的前三點**
+- 整體可讀性高：試辦預設的「這不是故障」說明、每個目標的條件與適用紀錄、未達成的中性表述、以及修訂區的「上一版 → 目前」逐欄對照，對新玩家都很友善。
+- 最值得改進的前三點：
+  1. **挑戰頁副標去除「扣分」字眼**（`LifeChallengePage.tsx`）：「沒達成也不扣分」雖屬否定安撫語氣，但首次出現「扣分」反而容易讓新玩家誤以為系統有分數懲罰機制；改為「沒達成也不影響任何屬性」會與賽後卡一致。
+  2. **試辦切換到自動判定時的既有選擇提示**（同細節 2）：避免聯盟開啟開關後，玩家看到自己先前選的目標仍標示「只顯示個人目標」而誤以為需要取消重選。
+  3. **360 px 賽後卡「本聯盟未記錄」欄位的版面密度**（及細節 1 的連結斷行）：試辦預設下個人打擊區塊有十餘格顯示「本聯盟未記錄」，在 360 px 手機上佔掉將近一整屏，把八項變化與徽章推得較下方；日後可考慮將「本聯盟未記錄」的項目摺疊或集中列於有效數據之後。
+
+**c. 對 BL14（封季、歷史角色、年度球探報告）的銜接度與前端需調整之處**
+1. **目前頁面綁死「目前賽季單一角色」**：`LifeGate`、`LifeHomePage`、`LifeChallengePage`、`LifeCollectionPage` 皆由 `/life/me` 的單一 `character` 驅動；BL14 加入歷季切換與歷史角色檢視時，需將 `CollectionView`、`GrowthList`、`BadgesSection`、`LifeCardPage` 支援由路由參數或賽季選擇器傳入指定歷史 `characterId`。
+2. **封存角色的寫入邊界**：`LifeChallengePage` 已完整支援 `character.status === "archived"` 唯讀與 `season_archived` 原因碼；但 `LifeCollectionPage` 的「取消置頂」與 `LifeCardPage` 的「置頂」目前尚未針對 `archived` 停用（僅看 `!online`）。BL14 需決定封季後是否凍結收藏置頂，若凍結則需對 `archived` 停用並提示。
+3. **預留擴充點良好**：`LifeCollectionPage` 已留「歷季回顧」區塊占位，`api/life.ts` 的選填欄位設計與 `challengeCodes.ts` 的未知代碼降級，皆能平滑承接 BL14 新增欄位與年度報告入口。
+
+### 未驗證事項
+- 未以真實螢幕閱讀器（VoiceOver／NVDA）實測朗讀順序。
+- `waiting_game` 顯示「正在等待某場定稿」於 Vitest 單元測試與 BL13a 審查 1 補充的後端實測皆已驗證，本輪獨立 E2E 未另建未定稿阻擋場重演。
+- 未連正式環境或 Supabase，未讀 `backend/.env`。
+
+### 回退方法
+純前端改動，無 migration 與套件變更：還原上述 BL13b 修改的 11 個前端檔案、刪除新增的 10 個前端檔案與 `handoff/bl13b/` 即可完整回退，不影響既有功能與資料庫。
+
+## BL14a — 審查 1
+
+**結果：PASS（程式），必修 2 項（都是 `handoff/bl14a/README.md` 的文件問題，修完不需重審程式）**
+
+發現：嚴重 0、重要 2（文件）、細節 12
+
+**程式部分正確**：
+- 封季檢查與封季、並發、封季後修訂、新季隔離、年度報告、模板比對（§15.2）、S01、權限與 migration 0022，我自己寫實驗並另外計算預期值，結果都一致。
+- 「BL13a — 審查 1 補充」細節 1、2 都已修好。
+
+**README 的問題**：回應結構多處與程式不符，定位說明文字也與規格 §5.4 第 5 點不同。BL14b 正依這份 README 開發，必須先修。
+
+### 範圍與檔案
+- **基準**：工作樹仍以 7bb3487 為基準，BL12 到 BL15 都未提交，我只看 BL14a 的部分。
+- **新增**：
+  - `seasons.py`、`summaries.py`、`schemas_summaries.py`、`template_match.py`。
+  - migration 0022。
+  - `test_life_bl14.py`（5 項）、`test_life_bl14_migration.py`（2 項）。
+  - `handoff/bl14a/README.md`。
+- **修改**：`access.py`（`check_can_create` 加上封季檢查、共享鎖輔助函式）、`api.py`（創角時取共享鎖並再檢查一次）、`admin.py`（兩個端點）、`settlement.py`、`challenge_engine.py`、`challenges.py`、`models.py`。
+- **沒有看**：`frontend/`（BL14b）。
+- **既有測試的修改**：
+  - `test_life_core.py`：只在路由白名單加了 4 條 BL14a 路由。
+  - `test_life_settlement.py`：只在清理清單加了兩張表。
+  - `test_life_admin.py`（約多 0.6 KB）：
+    - 清理清單加了兩張表。
+    - 寫入路由清單加了封季端點。
+    - 「admin 讀不到玩家資料」的路徑加了 summary。
+    - 這些都讓檢查更嚴，沒有放寬權限或私人資料的檢查。
+  - `test_life_bl13.py`：清理清單加了兩張表。
+  - 這兩個檔案未納入 git，無法逐行比對修改前的版本；我是逐段閱讀判斷的。
+
+### 實跑指令與結果
+- **隔離執行**：
+  - 每次新建名稱唯一的 `statscenter_rv_bl14a_<UTC>_<8hex>`，在沒有 `.env` 的目錄執行。
+  - pytest 一律用 `timeout -s KILL` 設總時限，沒有卡住；跑完殘留 0。
+  - 沒有碰任何既有資料庫，也沒有碰 sc-coder 的伺服器與暫存庫。
+- **ruff**：通過。
+- **後端全套**：**693 passed、0 failed**，254 秒。
+- **我的實驗**（`/private/tmp/claude-501/s/169030549867/scratchpad/bl14a/`）：
+  - `rv_tm.py`：我自己依 §15.2 寫的比對程式，不引用 `template_match`。
+  - `rv14.py`：用核心表另外算的整季成績，以及「清空衍生表後全季重跑」。
+  - `test_rv14_t.py`、`test_rv14_t2.py`、`test_rv14_a.py`、`test_rv14_b.py`、`test_rv14_c.py`、`test_rv14_d.py`、`test_rv14_m.py`、`test_rv14_p.py`。
+  - 另在 BL14a 的程式上重跑我在 BL12、BL13a 的 14 項實驗，全部通過。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 在 19:08:43、19:08:45 被改寫。時間落在我的全套測試期間（19:08:11 開始），與 BL12 時相同，應是全套測試的副作用。依指示沒有還原。
+- **環境**：`git diff --cached` 仍是空的；後端 life 程式與測試的修改時間在審查期間沒有變動。
+
+### 驗收條件逐項
+
+**1. BL13a 補充細節：已修好**（B3，加上重跑 S1、S2）
+- **轉隊**：
+  - 情境：同一天 11:00 為舊隊出賽，之後轉隊；新隊 15:00 對舊隊的比賽還在進行，18:00 新隊比賽已定稿。
+  - 結算寫入的 `waiting_game_id` 是 15:00 那場，`waiting_opponent_team_id` 是舊隊。API 回 `{15:00 那場, 舊隊名}`。
+  - 舊隊 13:00 那場與本人無關的 `scheduled` 比賽，不再被選到。
+  - 15:00 那場定稿後，結果為 `achieved`@18:00，兩個等待欄位清空。
+  - 重跑 BL13a 的 S2，現在也指向正確的新隊比賽。
+- **雜湊與重跑**：新增的欄位納入雜湊後，增量結果仍等於全季重跑（比對時也包含兩個等待欄位）；再跑兩次 reconcile 不會重寫。
+- **`last_result`**：最近 21 筆都是 `superseded` 時，`recent_results` 20 筆都是 superseded，`last_result` 仍正確回更早那筆 `achieved`。
+- **`revision` 改為 `none_as_null`**：之後新寫入的列都是 SQL NULL，現有行為不變。但 BL13a 時期的程式寫過 JSON `null`，這種資料會讓 0021 降版失敗（細節 4）。
+
+**2. Migration 0022**（M1、M2）
+- **只動 life 表**：新增 3 張表，並在 `life_challenge_results` 加兩個可空的外鍵欄位。
+  - 外鍵指向 `games`、`teams`、`leagues`、`seasons`、`users`、`life_characters`、`life_batches`（ON DELETE SET NULL）。
+  - 3 張新表都開啟 RLS、沒有 policy。
+  - `life_ref_players` 沒有 `league_id`、0 列。
+- **套用與 ORM**：0017 → head 一次套用；life 表與 ORM 0 差異（其餘差異都是既有的核心表項目）。
+- **往返**：upgrade → downgrade → upgrade，schema 完全相同。
+- **有資料的往返**：在有 0021 資料的庫上升級，再帶封季、報告、參照池資料降版並重新升級：
+  - 卡片的 `revision`、`detail`、`result_hash` 逐字相同。
+  - 3 張表的資料遺失，與文件說明相符。
+- **沒有真實姓名**：migration 與程式沒有任何真實球員姓名；測試用的是「合成範本」「合成管理員」。
+
+**3. 封季檢查與封季**（A1）
+- **三種擋住情況**：各自單獨製造，都回 409 `season_close_blocked`，帶 no-store，並附最新的檢查結果。
+  - 重開中的比賽 → `reopened_games`。
+  - 有待辦或執行中的結算工作 → `open_jobs`（另觸發 `unsettled_final_games`）。
+  - 角色版本落後 → `lagging_characters`。
+  - 另外，已定稿但尚未掃描 → `unsettled_final_games`。
+- **四種例外都要逐項確認**：
+  - 例外：未完成比賽、失敗工作、待核實工作、草稿。
+  - 少一項、數量不對、例外清單為空 → 409 `close_check_stale`。
+  - 同一項重複送出：以集合比對，視為一致，可封季。
+- **輸入驗證**：
+  - 回 422：空白原因、缺 `Idempotency-Key`、201 字元的鍵、不存在的代碼、`count=0`、多帶欄位。
+  - 129 字元的鍵可以使用（上限是 200，README 寫 128）。
+- **冪等**：
+  - 4 條連線同時封季：只有 1 個 200，其餘 409 `season_already_closed`。
+  - 用勝出的鍵重送 → 200，回同一個 `closure_id`。
+  - 封季紀錄、稽核、reconcile 工作都只有 1 筆。
+- **稽核**：只含 `closed`、`season_id`、計數與例外清單，沒有姓名或數值。
+- **權限**：
+  - 本聯盟 admin 可以用。
+  - 回與 BL06 逐位元組相同的 404：power（記錄員）、玩家、其他聯盟 admin、其他聯盟的賽季、不存在的 id、格式錯誤的 id（`abc`、`-1`、`0`）。
+  - super_admin 403、未登入 401，都帶 no-store。
+  - 聯盟開關關閉時仍可用（200）；試辦名單或總開關關閉時 404，與其他 BL15 管理端點一致。
+- **不含私人內容**：close-check 與 close 的回應只有 id、計數、時間。
+
+**4. 並發**（C1–C4）
+- **重開與封季同時進行**：
+  - 重開先提交 → 封季回 409 `season_close_blocked`，比賽是 reopened，沒有封季。
+  - 重開 rollback → 封季成功。
+- **封季交易未提交時**（我手動持有封季交易），同時送出重開、定稿、創角、選挑戰：
+  - 四者都被擋住。
+  - 封季提交後：重開在 1.5 秒後完成（屬於封季後的修訂）；定稿完成；創角 409 `season_closed`；選挑戰 409 `character_archived`。
+  - 該季角色全部是 archived；之後的工作正常處理。
+- **創角交易未提交時封季**：該交易持有共享鎖，並已插入草稿。草稿在封季等鎖期間提交，封季回 409 `close_check_stale`，例外清單出現 `draft_characters: 1`。
+- **工作已被領取（running）時封季** → 409 `open_jobs`。
+- **10 秒混合壓力測試**：
+  - 同時執行：2 個 worker、每 50 毫秒切換一次重開／定稿、選挑戰與創角、每 0.1 秒嘗試封季。
+  - 共 179 次切換、1336 次 worker 執行。
+  - **0 錯誤、0 死結**；封季成功 1 次，之後全部 409；封季後新建的角色 0 個。
+- **鎖順序**（讀程式碼）：
+  - 封季：封季鎖（advisory，獨占）→ 比賽 FOR SHARE → 角色 FOR UPDATE（升冪）。
+  - 結算：只在提交前鎖角色（升冪），之後取報告鎖。
+  - 創角：封季鎖（共享）→ 該球員的鎖 → 角色。
+  - BL15 建立版本：只取版本鎖。
+  - 沒有形成環。
+
+**5. 封季後**（A1、A2）
+- **角色**：該季 3 個角色都是 archived，包括草稿（`activated_at` 仍為 null）。
+- **不可再創角**：`/me` 的 `can_create` 為 false；`POST /characters` 回 409 `season_closed`。
+- **仍可讀**：state、games、單張卡、badges、challenge 都 200；置頂可改（200）。
+- **挑戰**：PUT challenge 回 409 `character_archived`；該季未結算的選擇由推導產生 `archived` / `season_archived`。
+- **報告**：
+  - 草稿的 summary 回 409 `character_not_confirmed`。
+  - worker 還沒產生報告時回 202，帶 `Retry-After: 5`。
+- **新一季**：同一球員可以正常創角，與舊季無關。
+
+**6. 封季後修訂**（A2）
+
+舊季改判、作廢、讓進行中的比賽定稿、補登，每一步都比對：
+
+| 項目 | 結果 |
+|---|---|
+| 舊季角色的屬性 | 與 BL12 時我自己的屬性預期值逐欄一致 |
+| 報告版本 | v1 `season_closed` → v2、v3 `game_revised` → v4 `reconcile` → v5 `game_revised`，舊版本全部保留，`generated_at` 依序遞增 |
+| 新季角色 | 卡片、狀態、徽章、挑戰結果、版本的指紋**每一步都不變** |
+| v5 的安打合計 | 11，與核心表另算的值相同 |
+
+- **全季重跑**：清空 8 張衍生表後全季重跑，衍生資料與增量結果相同。封季紀錄與報告的舊版本都保留，但會多出一個新版本（細節 3）。
+- **觀察（記錄，不判為問題）**：封季時處於「等待前場」的選擇會被推導為 archived。封季後那場被擋住的比賽若定稿，這筆選擇會改判為 `achieved`。
+  - 這符合「不凍結」與推導的規則。
+  - 但設計說的「季末封存」並非最終狀態，BL14b 的文案要能處理。
+
+**7. 年度報告**（A1、A2、D1、P1）
+- **由結算程序產生**：網頁請求只讀，不計算。
+- **版本**：
+  - 再跑兩次 reconcile 不產生新版本。
+  - 兩個 session 同時產生，只多出 1 個版本，沒有錯誤。
+  - 但比賽只遞增版本號、內容沒有變時，仍會多一個版本（細節 2）。
+- **內容與核心表另算的值比對**（6 場打者，與 6 場打者兼 3 場投手）：
+  - 初始、季末、高點、差值都相同。
+  - 打擊 `pa`、`ab`、`h`、`so`、`bb_hp`、`sh`、`sf`，與投球 `outs`、`so`，都與核心表加總相同。
+  - 出賽數相同。
+  - 開關沒開的欄位一律是 null，`not_recorded` 18 項。
+  - `mvp_observable=false`。
+  - 打 18 打席、投 27 個出局的角色，兩邊都是 `insufficient_sample`，並附原創風格代碼，沒有任何分數。
+- **待結算工作的時序**：
+  - 有待辦工作時無法封季，所以不會產生過早的報告。
+  - 已定稿比賽的失敗工作，同時也會觸發 `unsettled_final_games` 而無法封季。
+  - 封季後的 reconcile 是整季重算，v1 的安打合計與核心表相同。
+
+**8. 模板比對**（T1–T3：我自己的程式 `rv_tm.py` 對照 `template_match`）
+- **百分位**：
+  - `[1,2,2,3]` 得 `[0, 0.5, 0.5, 1]`。
+  - 10 個樣本含同值時，用平均名次。
+  - 9 個樣本時全部為 None。
+- **門檻**：
+
+  | 項目 | 結果 |
+  |---|---|
+  | 打者 19 打席 | `insufficient_sample` |
+  | 打者 20 打席 | 可比對 |
+  | 投手 29 個出局 | `insufficient_sample` |
+  | 投手 30 個出局 | 可比對 |
+  | 同季樣本 9 名 | 不比對 |
+  | 只有 2 個共同維度 | 不比對 |
+  | 參照池 9 名 | 不比對 |
+
+- **成長占比**：負成長按 0；零成長時只用成績百分位。
+- **同分排序**：10 名統計完全相同的參照球員，守位重疊的優先，否則取識別碼最小的。
+- **零向量**：不比對，退回原創風格或只顯示球季事實；只加一點成長時判為 `unique`。
+- **擴池**：前 5% 的球員才會比到擴充池；一般球員忽略擴充池。
+- **隨機比對**：400 組（打者、投手各半），結果、參照球員、相似度與我的程式 **0 不一致**；把輸入順序打亂，結果完全相同（可重現）。
+- **保存**：`algorithm_version`、`ref_source`、`ref_data_season`、`sample_size` 都有保存。
+- **不洩漏其他玩家**：回應只有 `cohort_size`、相似度與兩個最接近的維度，沒有任何百分位或其他角色的值。本人的百分位不輸出，所以無法從回應反推別人的成績。
+- **不公開強弱排名**：只有相似度與最接近的兩個維度，沒有任何排序清單。
+
+**9. S01 與合規**（B1：12 名合成參照球員，12 個角色全部命中）
+- **讀取當下判斷姓名**：下架、過期、`allowed_uses` 不含 `personal_view`、停用、整列刪除，這五種情況下讀取當下都：
+  - 隱藏姓名（`name_visible=false`）。
+  - `outcome` 降級為 `original_style`。
+  - 隱藏相似度與最接近的維度。
+  - 保留風格代碼。
+  - 恢復授權後，姓名立刻再顯示。
+- **重產**：下架後重產，新版本換成另一名參照球員。
+- **定位說明代碼**：一律附上。
+- **沒有圖像、沒有能力宣稱**：沒有任何圖像欄位，也沒有能力等級的宣稱。
+- **沒有寫入參照池的途徑**：app 中沒有任何寫入 `life_ref_players` 的程式或端點。
+- **無授權或參照池為空時**：照樣產生個人報告與原創風格描述。
+
+**10. 玩家端點**
+- **`GET /characters`**：本人可讀，6 次查詢，不隨季數增加。
+- **summary**：其他玩家或 admin 讀 → 與 BL06 逐位元組相同的 404；8–9 次查詢（含認證），固定。
+- **共同**：三層開關、no-store；回應沒有 `ref_player_id`、`batch_id`、`roll_log` 等內部欄位，也沒有其他玩家的資料。
+
+**11. 效能**（P1，查詢次數含認證）
+
+| 情境 | 封季檢查 | 封季 | 封季後的 reconcile（含報告） | 封季後改判 1 場 |
+|---|---|---|---|---|
+| 30 角色 × 20 場，無參照池 | 8 次、62 毫秒 | 19 次、10 毫秒 | 118 次、169 毫秒 | 133 次 |
+| 30 角色 × 20 場，12 名參照球員 | 8 次 | 19 次 | 120 次、187 毫秒 | 135 次 |
+| 300 角色 × 3 場 | 8 次、64 毫秒 | 19 次、**11 毫秒** | **950 次**、247 毫秒 | 353 次 |
+
+- 封季本身很短，不會長時間持鎖擋住定稿。
+- 產生報告時不讀 `life_events`。
+- 但每個角色要做 3 次查詢（鎖、讀最新版、寫入），所以查詢次數隨角色數線性增加（細節 6）。
+- 未封季時，30 × 20 的單筆工作是 36、38 次查詢（BL13a 時為 35、37）。
+
+**12. 既有行為**：重跑 BL12、BL13a 的 14 項實驗，結果全部相同，包括：
+- 上限、648 種判定組合、規格案例、挑戰的九條規則。
+- 並發、授權攻擊、冪等、503。
+- 查詢次數（各多 0–1 次）。
+
+**13. README 與程式一致**：見重要 1、2 與細節 12。
+
+### 重要（必修，文件）
+1. **README §2 的回應結構與程式不符**。BL14b 若照 README 實作，會讀不到資料。
+
+   | 端點 | README 寫的 | 程式實際 |
+   |---|---|---|
+   | close-check | `confirmed_character_count` | `character_counts: {active, draft, archived}`，每項另有 `ids`（最多 50 筆） |
+   | close | 有 `reason`、`reconcile_job_id` | 沒有這兩個欄位 |
+   | `GET /characters` | `summary_updated_at` | `summary_generated_at`，另有 `is_current_season`、`is_confirmed` |
+   | summary 頂層 | `origin_code`、`lineage_code`、`season_closed_at` | 這三個欄位都沒有；另有 `algorithm_version`、`sample_size`、`retry_after_seconds` |
+   | `attributes` | `peak`、`delta` | `season_peaks`、`deltas` |
+   | 成長曲線 | `growth_curve` | `curve`，每點另有 `data_version` |
+   | `highlights` | `milestones`；`top_growth_games[].top_attribute` | `milestone_badges`；`top_attr` 與 `top_attr_delta` |
+   | `reality_stats` | `games_unknown` | `games_settled`、`pitching_appearances` |
+   | 投球 | `appearances` | 改在 `reality_stats.pitching_appearances`；投球另有 `hr`、`r`、`er` |
+   | 打擊 | 沒有 `cs` | 另有 `cs` |
+   | `style.tracks[]` | `sample_size` | `sample_actual`、`sample_unit`；另有 `ref_source`、`ref_data_season`、`similarity` |
+   | 202 回應 | — | 是完整的 `SeasonSummaryOut`（其餘欄位為 null），不是 README 的精簡物件 |
+
+   **建議**：README 改成以 `schemas_summaries.py`、`schemas_admin.py` 為準，並通知 sc-coder（BL14b）。
+2. **定位說明文字與規格不符**。
+   - README §3.4 給的中文是「模板比對是球風類型的趣味對照……不是與職業選手的實力評比」。
+   - 規格 §5.4 第 5 點是必須遵守的合規文字：「模板為系統依公開統計資料所做的風格比對，非該球員本人參與或授權，與其所屬球團無關。」
+   - README 的版本漏了「非本人參與或授權」「與球團無關」兩個要點。
+   - 前端依代碼對照文字，所以必須改成規格原文。
+
+### 細節（不阻擋）
+1. **已定稿改作廢、但還沒掃描時，封季檢查看不出來**（`can_close=true`）。
+   - `unsettled_final_games` 只檢查狀態為 `final` 的比賽，作廢或取消的比賽不比對來源。
+   - 封季後的 reconcile 會整季重算，報告仍正確，但「不靜默封季」在這一刻不成立。
+   - **建議**：對 `void`、`cancelled` 也比對 `life_game_sources`。
+2. **只遞增比賽版本、內容沒變，也會產生新報告版本**。
+   - 原因：報告內容的 `curve[].data_version` 納入雜湊。D1 實測兩版唯一的差異就是 `curve[0].data_version`。
+   - 玩家會看到「本報告因賽後紀錄修訂已更新」，但其實內容沒變。
+   - **建議**：把 `data_version` 排除在雜湊之外。
+3. **清空衍生表後全季重跑，會多一個報告版本**。
+   - 原因：徽章重建後 `awarded_at` 改變，而報告內容包含 `awarded_at`；觸發原因還被標成 `game_revised`。
+   - BL16 的復原演練會遇到這個問題。
+4. **BL13a 時期寫入的 `revision` JSON `null`，會讓 0021 降版失敗**（`cannot delete from scalar`，M2 實測）。
+   - `none_as_null` 只避免了新的 JSON `null` 資料。
+   - **建議**：0022 升級時把 `revision = 'null'::jsonb` 改為 SQL NULL；或在 0021 降版時加上 `jsonb_typeof(revision) = 'object'` 的條件。
+5. **0022 回退後，封存角色沒有對應的封季紀錄**。
+   - 結果：
+     - summary 回 409 `season_not_closed`。
+     - 該球員不能在同一季再創角（409 `character_locked`）。
+     - 封季檢查顯示 `can_close=true`。
+   - 必須重新封季才會再產生報告。
+   - 0022 的說明寫「最新一版可由重播再產」，但不重新封季做不到。
+6. **報告逐角色寫入**：每個角色 3 次查詢，300 個角色時 950 次；目前只要 247 毫秒。
+   - 另外，參照池有資料時，每筆封季後的工作都會載入全季所有同儕的卡片。
+   - BL16 壓測需要涵蓋這兩點（見獨立判斷 c）。
+7. **`template_refreshed` 這個觸發原因從未被寫入**：參照池變動不會觸發重產，只靠讀取當下的隱藏。README 列了這個代碼，但程式不會產生。
+8. **參照球員的百分位把不同資料季混在一起算**。規格寫的是「各自同季同角色樣本」；參照池有多個資料季時，結果會不同。
+9. **「獨特型」幾乎不會出現**。
+   - 原因：百分位向量都是非負數，餘弦相似度偏高。
+   - 數據：隨機 400 名資料完整的打者，相似度中位數 0.966、第 10 百分位 0.909，低於 0.80 的只有 2 名；B1 中 12 個角色全部命中。
+   - 這是規格公式本身的特性，不是實作錯誤，但產品端應該知道。
+10. **試辦預設開關下無法比對**。
+    - 打者只有 `contact_proxy` 一個維度；投手的四個維度中只有 `outs_per_app` 不需 `pitching_bf_control`，其餘三個在預設下都是缺值。
+    - 低於 3 個共同維度，所以即使匯入參照池，試辦聯盟也一律是原創風格。
+    - 打者至少要開 `batting_extra_base`、`batting_bb_separate`、`batting_steals` 其中兩項；投手要開 `pitching_bf_control`。
+11. **觀察**：封季時處於等待中的選擇，可能在封季後改判為 `achieved`（見 6）。
+12. **README 其他不一致**：
+
+    | 項目 | README | 程式 |
+    |---|---|---|
+    | 缺少或不合法的 `Idempotency-Key` | 400 | 422 |
+    | 鍵的長度上限 | 128 | 200 |
+    | `GET /characters` 未綁定 | 404 | 200 `{"items": []}` |
+    | 查詢次數 | summary 5 次 | 我量到 8–9 次，含認證 |
+
+### 獨立判斷
+
+**a. 給 BL14b 前端**
+
+先依「重要 1」修正型別。以下是缺的或要注意的欄位：
+1. **封季頁**：例外只有 `ids`，沒有比賽日期與對手。管理員無法知道是哪幾場未完成，必須另外查詢。
+   - 建議 close-check 的 `unfinished_games` 附上 `{game_id, game_date, home, away, status}`。這些是公開賽程，不是私人資料。
+   - 草稿只要計數即可，不要附姓名。
+2. **封季結果**：沒有 `reason`。若畫面要顯示「已於某日封季：原因」，需要另一個讀取端點，或在 close-check 的 `already_closed` 時一併回傳。
+3. **歷代角色頁**：欄位足夠。但 `is_current_season` 在封季後仍可能是 true（核心賽季還沒切換），前端應以 `season_closed` 判斷。
+4. **報告頁**：
+   - 沒有對手名稱：曲線與重要場次都只有 `game_id`、`game_date`。若要顯示「對 ○○ 那場」，要另外讀卡片，或由後端附上。
+   - 沒有版本歷史清單，只有最新版、`version` 與 `generated_at`，符合設計 §12.3「最新一版＋於某日更新＋版本數」。
+   - `outcome` 有 5 種值，文案都要準備；`insufficient_sample` 也要顯示原創風格描述。
+   - 定位說明必須用規格原文。
+
+**b. 上線與第一次封季前，Kris 必須知道的事**
+1. **0022 回退會永久遺失**：
+   - `life_season_closures`（封季時間、操作者、原因、例外清單）。
+   - 報告的所有歷史版本。
+   - `life_ref_players`。
+   - 回退後該季角色仍是 archived，且沒有封季紀錄（細節 5）。回退前必須備份這三張表；之後重新封季才能再產生報告。
+2. **封季不可取消**。封季後修訂會讓報告持續產生新版本；只改版本號、內容沒變也會產生（細節 2），玩家可能看到很多次「已更新」。
+3. **第一次封季前**：
+   - 確認 worker 有在跑。
+   - 處理過去日期、仍為 `scheduled` 的比賽：作廢或接受為例外。
+   - 作廢的比賽，要等掃描過一輪再封季（細節 1）。
+4. **試辦期一律是原創風格**：參照池是空的，而且預設開關下本來就無法比對（細節 10）。上線時請確認前端的定位說明使用規格原文（重要 2）。
+5. **環境**：在跑過 BL13a 程式的環境執行 0021 降版前，先執行 `UPDATE life_game_results SET revision = NULL WHERE revision = 'null'::jsonb`（細節 4）。
+
+**c. 給 BL16（歷史試算、壓測、復原演練）**
+
+壓測應涵蓋：
+1. **大量角色封季**：例如 300–1000 個角色，量測封季後 reconcile 的查詢次數與交易時間（目前線性：300 個角色 950 次）。
+2. **有參照池時的封季後修訂**：每筆工作都會載入同季同儕的卡片；用 300 個角色 × 40 場量測。
+3. **並發**：封季與定稿、重開、創角同時發生，且 worker 長時間執行（我的 10 秒壓力測試沒有死結，可以延長到數分鐘）。
+4. **新舊季並存**：新季比賽結算與舊季修訂同時進行，確認舊季修訂不影響新季。
+
+復原演練應涵蓋：
+5. **清空衍生表後全季重跑**：確認報告不會產生多餘的版本（細節 3）。
+6. **0022 回退與還原**：備份 → 降版 → 升級 → 匯回封季紀錄 → 確認報告與角色一致。另外加上 0021 降版遇到 JSON `null` 的情況（細節 4）。
+
+### 沒有驗證的部分
+- 沒有在 Render 或 Supabase 上量測。
+- `test_life_admin.py` 與 `test_life_bl13.py` 未納入 git，無法逐行比對修改前的版本，我是逐段閱讀判斷的。
+- 多個資料季的參照池只讀了程式碼（細節 8），沒有實跑。
+- 沒有連正式環境，也沒有讀 `backend/.env`。
+
+### 回退方法
+`alembic downgrade 20261219_0021`（**先備份**上述三張表），再還原 BL14a 的程式檔。回退後要注意細節 5：該季角色仍是 archived，但沒有封季紀錄。
+
+## BL14a — 審查 1 補充
+
+**結果：PASS。必修 0 項。**
+- 「BL14a — 審查 1」的兩項必修與細節 1、2、3、4、5、7、8、12 都已修好。原本發現問題的實驗我都重跑了，結果符合預期。
+- README §2 的欄位、型別與實際回應逐欄一致；既有欄位只有新增，沒有改名或改型別。
+- 新增欄位沒有洩漏私人資料。
+- 另外判斷的「續航（STA）依據」問題確實存在，我判定為細節，建議見下文。
+
+### 實跑指令與結果
+- **ruff check**：通過。
+- **後端全套**：**700 passed、0 failed**，263 秒。
+- **我的實驗**：重跑的與新寫的都在 `/private/tmp/claude-501/s/169030549867/scratchpad/bl14a/`。
+  - `test_rv14_d.py`、`test_rv14_a.py`、`test_rv14_m.py`、`test_rv14_b.py`、`test_rv14_c.py`、`test_rv14_p.py`：重跑原本的實驗。
+  - `test_rv14_t.py`、`test_rv14_t2.py`：改成依資料季分組後重跑。
+  - `test_rv14_t3.py`：新寫，涵蓋多資料季與 STA 依據。
+  - `test_rv14_e.py`：新寫，涵蓋細節 1 與新增欄位，並把實際回應存成 `live_responses.json`。
+  - 全部通過。
+- **環境**：
+  - 每次都用名稱唯一的 `statscenter_rv_bl14a_*` 暫存庫，pytest 一律設總時限；跑完殘留 0。
+  - `git diff --cached` 是空的。
+  - 審查期間，後端 life 程式與測試的修改時間沒有變動。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 在 19:32 又被改寫，時間落在我跑全套測試期間，與上次相同。依指示沒有還原。
+
+### 確認項目
+
+**(1) 每一項修正都正確**
+
+| 項目 | 重跑結果 |
+|---|---|
+| 必修 1：README §2 | 見 (2)，逐欄一致 |
+| 必修 2：定位說明 | README §3.4 已改為規格 §5.4 第 5 點原文，並標示「必須使用」 |
+| 細節 1：作廢或取消的比賽 | 見 (4) |
+| 細節 2：只遞增比賽版本 | D1 封季後只遞增 `data_version`，**沒有產生新版本**（原本會多出 v2）。真正的內容變動仍會產生新版本：兩個 session 同時同步，只多 1 版、0 錯誤。 |
+| 細節 3：清空衍生表後全季重跑 | A2 清空 8 張衍生表後全季重跑：衍生資料相同，報告版本前後都是 5 版，**沒有多出新版本**，封季紀錄保留。徽章的 `awarded_at` 一律是 null，日期改用 `game_date`。 |
+| 細節 4：JSON `null` | 0022 升級時，把 `revision = 'null'::jsonb` 改為 SQL NULL；0021 降版加上 `jsonb_typeof(revision) = 'object'` 的條件。M2 在有 1 筆 JSON `null` 的資料上降版 0022 → 0021 → 0020，**成功**（原本會出現 `cannot delete from scalar`）。 |
+| 細節 5：回退說明 | README §6 已改寫。回退後的行為與 M2 實測相同：角色仍是 archived、summary 回 409 `season_not_closed`、創角 409 `character_locked`、需重新封季。 |
+| 細節 7：`template_refreshed` | 程式、CHECK、README 都已移除，README §3.3 加註說明參照池變動不會觸發重產 |
+| 細節 8：參照球員百分位依資料季分組 | 我自己的比對程式也改成依資料季分組：隨機 400 組，參照球員分屬三個資料季，**0 不一致**。原本的 400 組與所有邊界案例也重跑，0 不一致，可重現。 |
+| 細節 12 | README 已更正為：422、上限 200、未綁定回 200 `{"items": []}`、查詢次數 |
+| 細節 6、9、10、11 | 已寫入 README §8 已知限制 |
+
+**(2) README §2 與程式及實際回應一致**
+- **方法**：把 README §2 的 7 個 JSON 範例展開成「路徑 → 型別」，與實際回應比對：
+  - 實際回應：E1 真實封季流程產生的 close-check（封季前與封季後）、close、`GET /characters`、summary 202、summary 200。
+  - 也對照 `schemas_admin.py`、`schemas_summaries.py`。
+- **結果**：
+  - 所有路徑與型別都一致。
+  - README 多出的 `mvp_games[]`、`challenge_badges[]` 子欄位，是因為我的資料剛好是空陣列；與 schema 對照一致。
+- **既有欄位只有新增，沒有改名或改型別**。審查 1 時程式已有的欄位名稱與型別全部不變。新增的欄位是：
+  - close-check 的 `closed_reason`、`unfinished_games`。
+  - 報告 `curve`、`top_growth_games`、`mvp_games`、`milestone_badges`、`challenge_badges` 的 `opponent`（字串或 null）。
+- **對前端的影響**：
+  - **`awarded_at`**：型別仍是 `str | null`，但現在一律是 null。前端若用它顯示「獲得時間」會是空的，必須改用 `game_date`。BL14b 的 `summaryFixtures.ts` 已經改成 null 並以比賽日顯示。
+    - 副作用：報告無法顯示「封季後補發」這類時間資訊。但徽章本來就屬於比賽，用比賽日符合設計 §12.3。
+  - **`template_refreshed`**：後端從未產生過這個值，所以前端對照表裡這一項只是用不到；移除不會讓任何現有資料無法顯示。
+    - 0022 的 CHECK 已排除這個值。0022 尚未上線，不存在舊資料。
+
+**(3) 新增欄位不洩漏**
+- **`unfinished_games`**：只有 `game_id`、`game_date`、主客隊名、`status`，全是公開賽程。草稿只出現在計數與 `ids`，沒有姓名。
+- **`closed_reason`**：只在管理端 close-check 出現。E1 把管理員輸入的原因字串，拿去比對玩家的 `/me`、`/characters`、summary、state 回應，**0 處出現**。
+- **`opponent`**：
+  - 只取自本人卡片 `stat_snapshot.opponent_team_id`，並只在 `appearance_status == "appeared"` 時填入（讀程式碼）；轉隊後各場也以當場快照為準。
+  - 實測：
+    - 甲（主隊）各場的 `opponent` 都是對手藍隊。
+    - 乙沒有出賽的那場，不出現在乙的曲線上。
+    - 報告中沒有 `opponent_team_id`，也沒有其他內部欄位。
+  - 「有卡片但未出賽、opponent 為 null」這個情況我沒有實跑（試辦開關下不會產生這類卡片），只讀了程式碼。
+
+**(4) 細節 1 的新檢查不誤擋、不漏擋**（E1）
+
+| 情境 | 結果 |
+|---|---|
+| 從未被追蹤的作廢比賽 | 不擋 |
+| 從未被追蹤的 scheduled 改為 cancelled | 不擋，也從例外中消失 |
+| 已追蹤的 final 改為 void、尚未掃描 | **擋**（`unsettled_final_games`） |
+| 掃描並結算後 | 不擋 |
+| 已作廢的比賽再被修改（`data_version` +1）、尚未掃描 | **擋**；掃描會建立 `game_changed` 工作，結算後不擋 |
+| 已追蹤的 final 改為 cancelled | 同 void，先擋、結算後不擋 |
+
+- **觀察**：已追蹤的 final 改為 postponed，不是擋住項目，而是列入 `unfinished_games` 例外，管理員必須逐項確認才能封季。
+  - 這不算靜默封季，所以可以接受。
+  - 但例外的說明文字最好提醒管理員「其中可能包含已結算過、之後改期的比賽」。
+
+**(5) Migration**（M1、M2 重跑）
+- **0017 → 0022 一起套用**：與 ORM 比對，life 表 0 差異；其餘差異是既有的核心表項目。
+- **其他檢查**：
+  - 只新增 life 物件，沒有移除任何物件。
+  - 3 張新表都開啟 RLS。
+  - `life_ref_players` 0 列、沒有 `league_id`。
+  - upgrade → downgrade → upgrade，schema 完全相同。
+- **有資料的往返**：卡片逐字相同；0022 的 3 張表資料遺失，與 README 說明相符。
+
+**(6) 查詢次數仍固定**（查詢次數含認證）
+
+| 情境 | 封季檢查 | 封季 | 封季後的 reconcile | 封季後修訂 |
+|---|---|---|---|---|
+| 30 角色 × 20 場，無參照池 | 8 次 | 19 次 | 119 次、183 毫秒 | 104 次 |
+| 30 角色 × 20 場，12 名參照球員 | 8 次 | 19 次 | 121 次 | 106 次 |
+| 300 角色 × 3 場 | 8 次 | 19 次、12 毫秒 | 951 次、271 毫秒 | 254 次 |
+
+- 端點查詢次數與審查 1 相同：`/characters` 6 次、summary 8–9 次、games 9 次、`/me` 19 次。
+- close-check 加上隊名 join 後仍是 8 次。
+
+**(7) 既有行為**
+- 封季並發 C1–C4 重跑全部相同。10 秒混合壓力測試：182 次切換、1399 次 worker 執行，**0 錯誤、0 死結**；封季成功 1 次，封季後新建角色 0 個。
+- B1（S01 的五種撤權情境、下架後重產）、B3（waiting_game、last_result）重跑全部相同。
+
+### 另判：純打者報告的 STA 依據
+- **確實如此**：
+  - `template_match.ATTR_EVIDENCE_STATS["STA"] = ("pitching.outs", "games_appeared")`。
+  - `derive_original_style` 只依 `not_recorded` 過濾依據欄位，沒有依角色是否有投球來過濾。
+  - 純打者的 `reality_stats.pitching.outs` 是 **0，不是 null**，因為投球出局數這個開關是開的，所以它不在 `not_recorded` 裡。
+  - E1 實際回應：純打者（`lineage_code=batter`、打者 track），成長最多的兩項是 CON、STA，`evidence_stats` 為 `["batting.h", "batting.ab", "pitching.outs", "games_appeared"]`。畫面會出現「投球局數 0 局」。
+- **為什麼不對**：
+  - 規格 §15.2 第 5 點要求「以成長最多的兩項產生描述……並列出」佐證的現實成績（例：CON、EYE 列出安打及保送）。列出的成績應該是這名球員該屬性**實際成長的來源**。
+  - 純打者的 STA 只來自：正式出賽每場 0.80、犧牲觸擊與高飛犧牲打、MVP（engine 第 1、12、13b 項）。完全沒有投球局數。
+  - 列出「投球局數 0 局」不但不是佐證，還會讓玩家以為報告有誤。
+- **同類問題**：
+  - ARM 的依據是 `pitching.so`、`batting.position_codes`。外野手因守備事件成長 ARM 時，也會出現「投球三振 0」。
+  - DEF 的依據是 `batting.e`（失誤數），失誤越多看起來越像在佐證守備成長，語意相反。
+- **建議**（不修）：
+  1. 依據改為依 track 的 `side` 分開對照：
+     - 打者 track：STA → `games_appeared`，以及有記錄時的 `batting.sh`、`batting.sf`。
+     - 投手 track：STA → `pitching.outs`、`pitching_appearances`。
+     - ARM 同理：打者 track 不列投球欄位。
+  2. 再加一條通用規則：本人該項為 0 或樣本為 0 的欄位不列為依據（例如沒有投球出賽就不列任何投球欄位）。
+  3. 若某屬性過濾後沒有任何依據，只顯示屬性描述、不列數字。這符合第 5 點「沒有可判定的風格則只顯示球季事實」的精神。
+  4. DEF 改用守備機會或刺殺、助殺（有記錄時），否則不列依據。
+  5. 補測試：純打者 STA 成長、外野手 ARM 成長、零投球場次。
+- **歸類**：細節，可在 BL14b 上線前或 BL16 前修。
+  - 不涉及合規或私人資料；資料本身正確，只有呈現有誤導。
+  - 前端若想先止血：打者 track 不顯示 `pitching.*` 依據，且 `pitching_appearances == 0` 時不顯示任何投球欄位。
+  - 修正後演算版本是否升為 `tm.v2`，由 sc-planner 決定。依據欄位只在呈現層使用，不影響比對結果與版本雜湊。
+
+### 細節（新，不阻擋）
+1. **已結算過、之後改為 postponed 的比賽**：只列入例外，不會擋住封季（見 (4)）。這不算靜默，但建議 close-check 的例外說明文字提醒管理員。
+2. **STA、ARM、DEF 的依據欄位會誤導**（見上文）。
+
+### 沒有驗證的部分
+- 「有卡片但未出賽、`opponent` 為 null」只讀了程式碼（見 (3)）。
+- 沒有連正式環境，也沒有讀 `backend/.env`；`frontend/` 只用 grep 確認 fixture 中的 `awarded_at`，沒有其他操作。
+
+
+## BL14b — 審查 1
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 4
+
+BL14b（管理頁封季流程、歷代角色與歷季回顧、年度球探報告與 §5.4 模板合規）及 BL13b 小修均符合規格、設計文件 §12 與修訂後的 BL14a 契約。所有靜態檢查、348 項前端測試、建置與獨立 360 px 真實全端走查（27/27）皆通過，未發現阻擋項目。
+
+### 審查範圍與隔離確認
+- **前端修改**：`frontend/src/App.tsx`（新增 `/life/seasons`、`/life/seasons/:characterId`、`/life/seasons/:characterId/games/:gameId`、`/life/seasons/:characterId/report`，皆包在 `RedirectSuperAdmin`）、`api/life.ts`、`api/lifeAdmin.ts`、`life/paths.ts`、`life/accountSwitch.test.tsx`、`life/testing/`、`pages/life/GrowthList.tsx`、`LifeCardPage.tsx`、`LifeGate.tsx`、`LifeHomePage.tsx`、`LifeSteps.tsx`、`LifeCollectionPage.tsx`、`LifeCreatePage.test.tsx`、`lifeCreate.css`、`admin/LifeAdminPage.tsx`、`admin/lifeAdmin.css`、BL13b 小修相關（`ChallengeParts.tsx`、`LifeChallengePage.tsx`、`challengeCodes.ts` 與測試）。
+- **前端新增**：`life/seasonCodes.ts`、`seasonCodes.test.ts`、`seasonQueries.ts`、`reportView.ts`、`viewScope.ts`、`life/admin/closeSeason.ts`、`life/testing/summaryFixtures.ts`、`pages/life/LifeReportPage.tsx`、`LifeSeasonPages.tsx`、`LifeSeasons.test.tsx`、`SeasonParts.tsx`、`pages/life/admin/SeasonCloseSection.tsx`、`SeasonCloseSection.test.tsx`、`handoff/bl14b/`、`handoff/bl13b/evidence-fix/`。
+- **未動範圍確認**：BL14b 未改動任何後端檔案、`frontend/public/sw.js`、`frontend/package.json`、`frontend/package-lock.json`、記錄員計分頁或部署設定。
+- **Git 狀態**：`git diff --cached` 維持空白（HEAD 為 `7bb3487`）；本輪未跑後端測試，未觸及 `fixtures/golden/*/scoreboard.png`。
+
+### 實跑指令與結果
+1. **前端靜態檢查**：
+   - `cd frontend && npx tsc -b && npx eslint .` → **通過**（`tsc rc=0`、`eslint rc=0`、0 errors、6 個既有檔案 warnings）。
+2. **前端測試與建置**：
+   - `cd frontend && npx vitest run && npm run build` → **35 檔、348 passed（348）**（7.30s），`vite build` **成功**（2.14s，`rc=0`）；含 `seasonCodes.test.ts`（11）、`LifeSeasons.test.tsx`（20）、`SeasonCloseSection.test.tsx`（7）、`accountSwitch.test.tsx`（4）、`LifeChallengePage.test.tsx`（18）、`LifeBadges.test.tsx`（16）、`LifeCreatePage.test.tsx`（18）、`LifeAdminPage.test.tsx`（21）。
+3. **全站中性字眼掃描**：
+   - `grep -rn "扣分\|不扣" frontend/src/` → 非測試程式碼 **0 筆**（僅存於 5 支測試檔的反向斷言）。
+4. **獨立 360 px 真實後端＋真實前端＋真實 worker＋真實 `/login` 走查**：
+   - 腳本：`rv_bl14b_e2e.py`（隔離暫存庫 `statscenter_rv_bl14b_e2e_20261219193938_92407`、無 `.env` 工作目錄、`STORAGE_BACKEND=local`、`LIFE_ENABLED=true`、`LIFE_PILOT_LEAGUE_IDS=1`、360×800 Chromium）：**27/27 項全過（`rc=0`）**，實證項目如下：
+     - 非管理員無法進入 `/admin/life`；重開中比賽（G3）時封季區塊顯示 `reopened_games` 與比賽 `#id`，封季按鈕 `aria-disabled="true"` 並說明原因。
+     - 排除重開並跑 worker 後，按「重新檢查」顯示無擋住項、列出未開打比賽（日期＋「審查黃昏隊（客）對 審查晨光隊（主）・未開賽（比賽 `#id`）」）與草稿角色（僅計數與 `#id`，無球員姓名）；確認對話框完整說明不可取消／封存影響，按 **Escape** 可關閉；再次確認成功封季並顯示時間、原因與封存數。
+     - 封季後、worker 執行前，玩家進報告頁看到 **202「年度球探報告產生中」**；跑完 worker 後看到第 1 版報告，核對數字與造數完全一致（出賽 3 場、打席 12、打數 9、安打 4），對手名「審查黃昏隊」正確，未記錄欄與 MVP 顯示「本聯盟未記錄」，無分享／匯出按鈕；封存角色挑戰頁唯讀、歷季賽後卡置頂仍可操作並顯示封存說明。
+     - 封季後重開改判舊季 G1（2 安 → 1 安）＋worker → 報告更新為 **第 2 版** 並顯示更新日期，安打 4 → 3。
+     - 建立新賽季（`2026 審查第二季`）並創角、完賽 1 場＋worker → 首頁切到新季，`/life/seasons` 倒序列出新季在前、舊季在後，新季報告回 409「年度球探報告在賽季封季後才會產生。」，舊季報告維持第 2 版不變。
+     - **S01 模板合規與撤權**：暫存庫寫入虛構參照球員「審查虛構模板・甲」（`allowed_uses=["personal_view"]`）與命中第 3 版（`similarity="0.9234"`）→ 畫面顯示「你這一季的模板是 審查虛構模板・甲」、逐字吻合規格 §5.4 第 5 點定位說明、顯示前兩個維度「擊球掌握、選球耐心」、不顯示相似度／`pool_tier`／任何 `<img>`；設 `taken_down_at = now()` 後，SPA 返回再進入與整頁重整皆立刻移除姓名與定位說明、降回原創風格。
+     - **帳號 B 隔離與換帳號無閃現**：A 看完報告登出、以純 SPA 導覽＋`MutationObserver` 換登 B → **0 次閃現**；B 的 `/life/seasons` 只看到自己的封存草稿、直接開 A 的報告網址顯示「找不到這個角色。」、API 呼叫 A 的 `summary` 與 `close-check` 皆回 **404** 且帶 `Cache-Control: private, no-store`。
+     - 全程所有 360 px 頁面確認 `scrollWidth <= 360`；結束已停機並 DROP 暫存庫（殘留 `[]`）。
+
+### 逐項驗收判定
+1. **封季流程**：通過。預設選目前賽季；擋住項與識別碼完整列出並停用封季按鈕；未完成比賽逐場列出日期、客對主隊名、狀態與比賽 `#id`，草稿僅計數與 `#id`（無姓名）；例外逐項以 `code:count` 勾選、原因必填；二次確認對話框說明不可取消／角色與草稿封存／不可再創角與選挑戰／賽後修訂出新版本與確認的例外；409 `close_check_stale`／`season_close_blocked` 直接以回應 `check` 重畫並清空勾選（絕不沿用舊勾選）；503 busy／網路中斷保留同鍵重試，4xx 與成功清鍵；422 與已封季狀態皆正確處理；非 admin 經 `RequireRole` 無法進入。
+2. **歷代角色與歷季回顧**：通過。收藏室與 `/life/seasons` 倒序列出本人歷代角色；各歷季頁面頂端皆以 `SeasonContextNote` 標示「賽季（年）・已封存」與封季日；歷季卡片／成長歷程／徽章路由正確隔離；挑戰唯讀（卡片隱藏「再試一次」、挑戰頁停用表單）；封存角色置頂仍可修改（設計 §12.1）；一律以 `season_closed` 判斷報告與封季；封季後未切換核心賽季與新季已創角時首頁與入口皆合理；非本人或無效 `characterId` 經 `LifeSeasonGate` 先比對本人清單，直接顯示「找不到這個角色。」且不對該 id 發請求。
+3. **年度球探報告頁**：通過。新人／季末／變化／本季高點表格、純 SVG 成長曲線（含 `role="img"` 摘要與 `<details>` 逐場表格替代，無新增套件）、重要事件含對手名與歷季卡片連結、現實成績逐欄「本聯盟未記錄」與 MVP 不可觀測處理、202 自動輪詢（`retry_after_seconds` 上限 12 次後改手動，離開頁清計時器）、409（未封季／封存草稿）、更新版次與日期、離線橫幅、樣本不足仍呈現個人紀錄無零分評比或排名，數字皆已實測核對無誤。
+4. **模板合規（規格 §5.4 逐條）與 S01 快取說明**：通過。
+   - 無任何圖片／隊徽／聯盟標誌；僅在 `outcome === "matched" && name_visible && display_name` 時顯示「你這一季的模板是 …」並必附規格 §5.4 第 5 點原文定位說明；無姓名時依 5 種 `outcome` 呈現原創風格或球季事實；只陳述兩個最接近維度，絕不顯示 `similarity`、`pool_tier`、能力等級或排名；二刀流分兩份（打者／投手）；無分享、匯出或付費綁定元素。
+   - **S01 快取殘留時間說明**：`main.tsx` 的 `QueryClient` 採 React Query 預設 `staleTime = 0`、`gcTime = 5 分鐘`，且 `useSeasonSummary` 設 `refetchOnWindowFocus: false`（`sw.js` 與 `Cache-Control: private, no-store` 皆不快取）。因此：
+     - **整頁重新整理（F5）或新分頁進入**：**0 秒殘留**，立即不顯示舊姓名。
+     - **同分頁離開再重新進入**：因 `staleTime = 0` 會立刻重抓，但在 5 分鐘 `gcTime` 內重抓回應抵達前的**數百毫秒**可能先顯示記憶體快取，收到回應後立刻替換；超過 5 分鐘完全不會閃現。
+     - **停留在原報告頁不導覽也不重整**：因關閉 `refetchOnWindowFocus`，會保留到使用者離開再進入或重整。
+5. **代碼對照**：通過。`seasonCodes.ts` 涵蓋 `handoff/bl14a/README.md` §3 全部值域並對未知代碼提供中性中文降級；`seasonCodes.test.ts`（11 passed）以表頭解析 README 表格並逐項比對後端 `schemas_admin.py`、`schemas_summaries.py`、`models.py`、`template_match.py`、`seasons.py` 與規格 §5.4 第 5 點原文，所有比對皆為集合完全相等斷言，任刪一代碼即失敗。
+6. **私人資料與快取**：通過。新查詢鍵（`["life","history"]`、`["life","summary",id]`、`["life","admin","seasons"]`、`["life","admin","close-check",id]`）皆位於 `["life"]` 底下並隨 `clearLifeData` 清除；`/api/v1/life/` 排除於 `sw.js`；真實瀏覽器純 SPA 換帳號實測 0 閃現。
+7. **BL13b 小修複查**：通過。
+   - 收藏室里程碑連結 `life-nowrap` 已實查 `360-fix1-milestone-list.png`（單行不斷字、圖示固定左欄不與文字分離）。
+   - 聯盟開啟自動判定後的過渡說明已確認（`LifeChallengePage.tsx:377,395-407` 與 `360-fix2-challenge-transition.png`），啟用過渡句時明確隱藏「不會自動授章」不矛盾。
+   - 全站非測試程式已無「扣分／不扣」字眼；BL07 創角頁 `LifeSteps.tsx:215` 改寫為「對應的成長來源會暫停，屬性不會因此下降」，對照規格 §3.1.2 與 `engine.py`（缺少聯盟欄位時僅該來源不計入、絕不觸發退化扣減），語意完全屬實。
+8. **360 px、無障礙與抽樣回歸**：通過。所有畫面 360 px 無水平捲動；鍵盤可操作且具 `:focus-visible` 外框；`ConfirmDialog`（Astryx `Dialog`）實測 Escape 可關閉且按鈕狀態正確；無新增動畫（遵循 `prefers-reduced-motion`）與套件；獨立走查抽樣驗證 BL07 創角入口、BL11b 賽後卡、BL13b 挑戰頁、BL15 管理頁皆正常。
+9. **前端檢查**：通過（tsc 0 錯、eslint 0 錯、vitest 348 passed、vite build 成功）。
+10. **獨立走查與 `handoff/bl14b/` 證據可信度檢視**：通過。
+    - `handoff/bl14b/run_e2e.sh` 隔離與防覆寫規則嚴謹（新建 `statscenter_bl14b_*`、無 `.env` 目錄、`STORAGE_BACKEND=local`、結束 DROP 並關服），79 項檢查與截圖可信。
+    - **`handoff/bl14b/e2e.py` 直接寫入資料庫的項目評估**：
+      1. `UPDATE life_characters SET activated_at = ...`（第 388 行）：將創角時間回推 60 天讓過去日期比賽計入成長，屬標準測試資料布置，不影響結論。
+      2. `INSERT INTO life_ref_players` 與 `UPDATE life_ref_players SET taken_down_at = now()`（第 596、624 行）：M1 刻意不開放 App 寫入參照池，直接寫入虛構資料與撤權屬必要且正確。
+      3. `INSERT INTO life_season_summaries`（第 606 行）：為避開在 E2E 建立 10 名同儕＋10 名參照球員＋20 PA，直接複製 v2 內容寫入一筆 `outcome="matched"` 的第 3 版報告。**不影響 BL14b 結論**：模板比對演算法已於 BL14a 後端審查完整驗證，此寫法仍完整經過真實後端 `GET /summary` 的讀取期授權驗證（`name_visible`、撤權降級）與前端真實渲染。
+
+### 必修項目
+無。
+
+### 細節（不阻擋）
+1. **前後端小同步：`pitching_appearances` 依據欄與前端防禦過濾**（`frontend/src/life/reportView.ts:54-58`）：後端 `template_match.py:87`（BL14a 補充後續修訂）已將打者／投手依據拆開並為投手 `STA` 新增 `"pitching_appearances"`；前端 `evidenceTexts()` 目前只特判 `"games_appeared"`，遇到 `"pitching_appearances"` 會靜默略過（不報錯、不露代碼，但投手 `STA` 依據會少顯示「投球出賽 N 場」）。建議補上 `pitching_appearances` 對照，並加一層防禦過濾（見獨立判斷 d）。
+2. **新一季未創角時 `/life` 缺直達「歷代角色」連結**（`frontend/src/pages/life/LifeGate.tsx:60-72`）：核心已切換到新季、但玩家尚未在新季創角（或草稿未完成）時，`/life` 只顯示「開始創角／繼續創角」按鈕，沒有次要連結前往 `/life/seasons`（直連網址可正常瀏覽）。建議補一個次要按鈕「看歷代角色」。
+3. **年度報告「現實成績」四壞／觸身呈現與賽後卡略有差異**（`frontend/src/life/reportView.ts:45-47`）：試辦預設下 `batting.bb`、`batting.hp` 列於 `not_recorded` 時，賽後卡（`CardParts.tsx`）只顯示合併的「四死球（保送＋觸身）」，而報告頁同時列出「四壞：本聯盟未記錄」「觸身：本聯盟未記錄」及「四死球（保送＋觸身）：0」。語意皆正確，但讓手機頁拉長，建議比照賽後卡統一。
+4. **CSS 重複宣告**（`frontend/src/pages/life/lifeCreate.css:344-353`）：`.life-nowrap` 宣告兩次，不影響顯示，可合併清理。
+
+### 獨立判斷
+
+**a. sc-coder 自行決定的呈現細節是否合理**
+- **曲線一次只畫一項屬性（原生 select＋預設選成長最多項）**：在 360 px 上非常合理，避免八條重疊折線完全不可讀，且搭配 `<details>` 逐場表格替代兼顧精確與無障礙。
+- **報告數值兩位小數**：與賽後卡、角色狀態的兩位小數字串一致，合理。
+- **封季區塊位置（位於「試算」之後、「結算工作」之前）**：就「擋住時往下看結算工作」有關聯性，但在 360 px 下「規則試算」表單很長（超過 30 個輸入欄），實測看 `360-3-close-ready.png` 需捲動非常長才能找到「封季」。建議日後在管理頁頂部加區塊錨點導覽，或將「封季」移到「規則試算」之前（因為封季是每個賽季必經的管理流程，試算屬選用工具）。
+- **歷代角色標示「目前這一頁」與封季首頁唯讀說明**：清楚直覺，合理。
+
+**b. 一位球員季末第一次打開年度報告，最可能看不懂或失望的三個地方；試辦期原創風格的價值評估**
+- **最可能看不懂或失望的三處**：
+  1. **「現實成績」整排「本聯盟未記錄」視覺占比過大**（見 `360-4-report-v1.png`）：試辦預設下打擊 17 欄中有 13 欄是「本聯盟未記錄」，幾乎占滿一整個手機螢幕高度，容易讓玩家覺得「怎麼這麼多沒記」。若把已記錄項目置頂、未記錄項目摺疊或收成一行說明，觀感會大幅提升。
+  2. **「樣本仍在累積（需要 20 打席）」與「本季已封季」的語氣落差**：季已經結束了卻寫「樣本仍在累積」，初次看會有點疑惑「不是封季了嗎還能累積嗎？」；改為「本季累積 12 個打席（達 20 個打席才會進行模板比對），這一季先以原創風格與球季紀錄呈現」會更貼合季末語境。
+  3. **成長曲線沒有內建互動數值提示且缺少八項總覽雷達圖**：手機觸控無法觸發 SVG `<title>` hover，必須另外展開表格才能看每場數字；且規格 §5.2 提到的「最終樣貌雷達圖」在報告頁改成了純文字表格（雖然首頁有雷達圖，但封季後進報告頁若能多一張新人 vs 季末對照視覺會更有年度儀式感）。
+- **試辦期一律是原創風格是否仍有價值**：**有價值。** 就算沒有真實球員模板姓名，報告仍提供了「新人 → 季末對照與高點」「成長曲線」「本季代表場次（里程碑／單場成長最高）直連賽後卡」「出賽與打擊累計」加上「成長最多的兩項原創風格」，對業餘棒壘球員來說已是完整的年度回顧卡片，不會感覺空洞。
+
+**c. 管理員第一次封季，最可能做錯或卡住的地方**
+1. **被過去殘留的 `scheduled`（未開賽）比賽卡住或不確定該不該勾例外**：許多聯盟會有雨天延賽或停賽但未改狀態的舊排程場次；管理頁雖已貼心列出日期、對戰與狀態，但未提供「前往該場比賽／賽程管理」的快速連結，管理員得記下日期或 `#id` 自己切去賽程頁處理。
+2. **在管理頁找不到「封季」區塊**：如判斷 a 所述，封季藏在長長的 15 個能力開關與 30+ 格規則試算表單下方，初次進 `/admin/life` 很容易以為沒有封季功能。
+3. **封季後立刻打開玩家報告卻看到 202「產生中」，若未設好排程 worker 會一直卡在產生中**：封季確認或完成橫幅可補一句「年度報告由背景結算程序產生，通常在下次排程執行後出現」，降低管理員誤以為封季失敗的焦慮。
+
+**d. 純打者續航成長時出現「投球局數 0 局」的呈現與前端處理建議**
+- **畫面實際觀感**：檢視 sc-coder 在後端修訂前截的 `360-4-report-v1.png`，上方「現實成績 → 投球」才寫著「這一季沒有投球出賽。」，緊接著下方「風格」就寫「對應的球季紀錄：安打 4、打數 9、**投球局數 0 局**、出賽 3 場」——非常突兀，明顯會讓純打者以為系統算錯。
+- **現況實測**：本輪獨立 E2E 在目前工作樹上實跑時，後端 `template_match.py:69-88`（`BATTER_EVIDENCE_STATS`／`PITCHER_EVIDENCE_STATS`）已拆開打者與投手依據，純打者實測已乾淨顯示「對應的球季紀錄：安打 4、打數 9、出賽 3 場」，不再出現「投球局數 0 局」。
+- **前端應不應該先擋掉**：**應該加一層輕量防禦過濾，並順便補上 `pitching_appearances` 對照**（見細節 1）。理由：後端改動只影響之後新產生的報告版本，若資料庫曾存有舊版報告或未來再有跨類欄位，前端在 `evidenceTexts()` 針對 `track.side === "batter"` 或 `stats.pitching_appearances === 0` 略過 `pitching.*`（僅數行程式、不碰任何計算或合規邏輯），就能徹底杜絕這類呈現誤導。
+
+### 未驗證事項
+- 未以真實螢幕閱讀器（VoiceOver／NVDA）實測朗讀順序。
+- 未連正式環境或 Supabase，未讀 `backend/.env`。
+- 本輪獨立 E2E 未另外造「二刀流（同季打者＋投手雙軌）」與「409 `close_check_stale` 並發」之真實全端情境（已由 `LifeSeasons.test.tsx`、`SeasonCloseSection.test.tsx` 與 `BL14a — 審查 1` 並發實測覆蓋）。
+
+### 回退方法
+純前端改動，無 migration 與套件變更：還原上述 BL14b 與 BL13b 小修修改的前端檔案、刪除新增的 BL14b 前端檔案、`handoff/bl14b/` 與 `handoff/bl13b/evidence-fix/` 即可完整回退，不影響既有功能與資料庫。
+
+
+## BL14b — 審查 1 補充
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 0
+
+sc-coder 依「BL14b — 審查 1」的 4 項細節與獨立判斷（a–d）完成的 7 項收尾全部正確、無退步，360 px 版面與鍵盤無障礙均實測通過。
+
+### 實跑指令與結果
+- **前端靜態檢查**：`cd frontend && npx tsc -b && npx eslint .` → **通過**（0 errors、6 個既有檔案 warnings）。
+- **前端測試與建置**：`cd frontend && npx vitest run && npm run build` → **35 檔、354 passed（354）**、`vite build` **成功**（`rc=0`）；含 `seasonCodes.test.ts`（12）、`LifeSeasons.test.tsx`（24）、`SeasonCloseSection.test.tsx`（8）、`LifeCardPage.test.tsx`（16）、`LifeBadges.test.tsx`（16）、`LifeAdminPage.test.tsx`（21）。
+- **獨立 360 px 真實後端＋前端＋worker 抽樣走查**：`rv_bl14b_supp_e2e.py`（隔離暫存庫 `statscenter_rv_bl14b_supp_20261219200507_3750`、無 `.env` 工作目錄、`STORAGE_BACKEND=local`、360×800 Chromium）→ **16/16 全過（`rc=0`，18s，未受 BL16 壓測影響逾時）**；結束已停機並 DROP 暫存庫（殘留 `[]`）。
+
+### 逐項確認
+1. **風格依據 18 個代碼對照與防禦過濾**：通過。`seasonCodes.ts` 的 `EVIDENCE_STATS` 補齊 18 個代碼（含 `pitching_appearances`）；`seasonCodes.test.ts:174-200` 同時比對 `handoff/bl14a/README.md` §3.5 與後端 `template_match.py` 的 `ALL_EVIDENCE_STAT_CODES`、`BATTER_EVIDENCE_STATS`、`PITCHER_EVIDENCE_STATS` 做完全相等斷言（且確認已移除的 `batting.e`、`batting.position_codes` 不在表內），任刪一個代碼即失敗；`reportView.ts:31-39` 依 `meta.side !== track.side` 及 `pitching_appearances <= 0` 防禦過濾，實測純打者顯示「安打 4、打數 9、出賽 3 場」、完全不出現「投球局數」。
+2. **新一季未創角／草稿時 `/life` 的「看歷代角色」入口**：通過。`LifeGate.tsx:72,87-92` 的 `PastCharactersLink` 掛在 `LifeBoundGate` 通過之後；實測有舊季的球員 A 在新季未創角時同時看到「開始創角」與「看歷代角色」（連向 `/life/seasons`），無舊季的球員 C 不顯示「看歷代角色」，未綁定帳號與 `super_admin` 皆發出 **0 次** `GET /api/v1/life/characters`。
+3. **共用 `StatGrid`（報告現實成績與賽後卡）**：通過。`cardCodes.ts` 的 `battingCells`／`pitchingCells` 與 `CardParts.tsx` 的 `StatGrid` 將有記錄欄位排在前、四死球依每張卡或報告各自的 `not_recorded` 合併、未記錄欄位收成一行「本聯盟未記錄：…」；實測報告頁與賽後卡皆正常顯示且 360 px 無水平捲動，`LifeCardPage.test.tsx`（16）與 `LifeBadges.test.tsx`（16）全過，BL11b（逐張判斷、作廢卡）與 BL13b（修訂成績差異）無退步。
+4. **樣本不足季末語氣**：通過。實測畫面為「本季累積 12 個打席，達 20 個打席才會進行模板比對；這一季以原創風格與球季紀錄呈現。」。
+5. **報告頁八項雙層雷達圖與首頁回歸**：通過。`RadarChart.tsx` 新增選填 `baseline` 參數（虛線新人時 `.life-radar-baseline`、實心季末 `.life-radar-shape`，共用刻度），`<desc>` 完整包含「季末：…」與「新人時：…」供螢幕閱讀器朗讀，下方附圖例；實測報告頁雙層顯示正確，首頁（新季完賽後）雷達圖 `.life-radar-baseline` 為 0、不受影響。
+6. **管理頁頁內連結列、背景排程說明與「前往計分頁」**：通過。
+   - 頁首 7 個頁內連結鍵盤 Focus＋Enter 跳轉至「封季」，實測 360 px 下頂端固定導覽列底部 `177.0 px`、標題頂部 `199.5 px`（`scroll-margin-top: 12.5rem` 生效，標題完全不被蓋住）；BL15 既有區塊順序與行為不變。
+   - 封季確認對話框與完成畫面（`data-testid="close-worker-note"`）皆顯示「年度報告由背景結算程序產生，通常在下次排程執行後出現。」。
+   - 「前往計分頁」連結只出現在受 `<RequireRole roles={["admin"]}>` 保護的 `/admin/life` 內，單行不斷行（`getClientRects().length === 1`），指向既有 `/games/:gameId/score-entry`（`RedirectSuperAdmin`＋`RequireDesktop`＋計分頁權限，與比賽列表給 admin 的入口一致）。
+7. **CSS 清理與 360 px**：通過。`lifeCreate.css` 的 `.life-nowrap` 已合併為單一宣告；所有抽樣頁面 360 px 皆 `360 <= 360` 無水平捲動、無破版。
+
+### 環境與限制確認
+- 只追加 `handoff/REVIEW.md`，未修改任何程式檔與 git 狀態；未碰觸 `statscenter_bl16_*` 資料庫與行程；未讀 `backend/.env`；本輪未跑後端測試、未觸及 `fixtures/golden/*/scoreboard.png`。
+
+## BL14a — 審查 1 補充 2
+
+**結果：PASS。必修 0 項。** 這次的修正與我在「BL14a — 審查 1 補充」的建議一致：
+- 依 track 分開對照依據欄位。
+- 未記錄的、本人沒有該類出賽的、數值為空或小於等於 0 的欄位，都不列為依據。
+- 過濾後沒有依據時，只顯示風格描述，不列數字。
+
+回應結構沒有改；比對結果（`outcome`、參照球員、相似度）沒有改變；README §3.5 與程式一致。
+
+另記 1 項細節（不阻擋）。
+
+### 範圍
+- 改動的檔案：`template_match.py`、`summaries.py`（傳入實際成績）、`tests/test_life_bl14.py`（新增 1 項）、`handoff/bl14a/README.md`（§3.5、`unfinished_games` 的延賽提醒）。
+- 依指示**沒有跑後端全套**（sc-coder2 正在同一台機器跑 BL16），也沒有碰 `statscenter_bl16_*` 資料庫與它的行程。
+
+### 實跑指令與結果
+- **官方測試**：`pytest tests/test_life_bl14.py tests/test_life_bl14_migration.py`，在獨立暫存庫跑，**15 passed**。
+- **ruff check**（`app/life`、`test_life_bl14.py`）：通過。
+- **我的實驗**（`/private/tmp/claude-501/s/169030549867/scratchpad/bl14a/`）：
+  - 新寫 `test_rv14_t6.py`：10 個依據情境。
+  - 重跑模板比對：`test_rv14_t.py`、`test_rv14_t2.py`、`test_rv14_t3.py`。
+  - 重跑實際流程：`test_rv14_e.py`、`test_rv14_b.py`。
+  - 全部通過。
+- **環境**：
+  - 暫存庫用 `statscenter_rv_bl14a_*` 前綴，跑完殘留 0。
+  - `git diff --cached` 是空的。
+  - 本輪 golden 圖片的雜湊與上一輪結束時相同，本輪沒有改寫。
+
+### 確認項目
+1. **各情境的依據正確**（T6 直接呼叫 `derive_original_style`；E1 為實際流程）
+
+   | 情境 | `evidence_stats` | 判斷 |
+   |---|---|---|
+   | 純打者 STA＋CON（出賽 12、犧牲觸擊 2、高飛犧牲打 0） | `games_appeared`、`batting.sh`、`batting.h`、`batting.ab` | 正確，不再有投球欄位，`sf=0` 不列 |
+   | 純打者 STA，犧牲觸擊未記錄 | `games_appeared` | 正確 |
+   | 外野手 ARM＋DEF | 空 | 正確：不再列投球三振或失誤，只顯示描述 |
+   | 打者 POW（全壘打 0、二壘安打 2、三壘安打與打點未記錄） | `batting.b2` | 正確 |
+   | 打者 SPD，盜壘 0 | 空 | 正確 |
+   | 實際投手 STA＋ARM | `pitching.outs`、`pitching_appearances`、`pitching.so` | 正確 |
+   | 投手 track，投球出賽 0 | 空 | 正確 |
+   | 打者 track，打席 0 | `games_appeared` | 可接受：出賽場次本來就是 STA 的來源 |
+   | E1 純打者的實際報告 | 修正前 `batting.h`、`batting.ab`、`pitching.outs`、`games_appeared`；修正後 `batting.h`、`batting.ab`、`games_appeared` | 「投球局數 0 局」已消失 |
+
+2. **回應結構沒有改**：
+   - E1 的 close-check（封季前與封季後）、close、`GET /characters`、summary 202、summary 200，與上一輪的實際回應比對，所有路徑都相同。
+   - summary 200 除了 `evidence_stats` 與時間欄位之外，內容完全相同。
+3. **比對結果沒有改變**：
+   - 我自己的比對程式：原本的 400 組、依資料季分組的 400 組、以及所有邊界案例，**0 不一致**。
+   - B1 的 12 個角色，參照球員與相似度和上一輪逐一相同（角色 id 不同，只是因為同一個庫先跑了 E1）。
+   - S01 撤權與下架後重產的結果也相同。
+   - 依據只在原創風格的備援路徑計算，`style_code` 的推導不變，不影響比對。
+4. **README §3.5 與程式一致**：
+   - 18 個代碼、適用的 track、對應的屬性，與 `BATTER_EVIDENCE_STATS`、`PITCHER_EVIDENCE_STATS` 逐列比對 **0 差異**；`ALL_EVIDENCE_STAT_CODES` 也正好是這 18 個。
+   - 新增 4 個代碼、移除 `batting.e`、`batting.position_codes`，都有標示，並提醒前端要新增 `pitching_appearances` 的對照。
+   - `unfinished_games` 的說明已加上「可能包含曾已結算、之後改期為延賽」的提醒。
+
+### 細節（新，不阻擋）
+1. **投手 CTL 的依據語意相反**：依據是 `pitching.bf`、`pitching.bb`、`pitching.h`。T6 中投手控球成長時，列出的是「被安打 9」。
+   - 四壞與被安打都是數字越大、控球越差，和上次 DEF 列失誤是同一類問題（我上次的建議漏了 CTL）。
+   - **建議**：CTL 只列 `pitching.bf`（面對打席，代表樣本量）；或之後改以比率（每打席四壞）呈現。在那之前不列四壞與被安打。
+
+### 其他觀察（不是問題）
+- 依據欄位納入報告雜湊。已有報告的環境，下一次同步會多一個版本。0022 尚未上線，正式環境沒有影響；開發或試辦庫若已有報告，會看到一次 `reconcile` 版本。
+- 舊的別名 `ATTR_EVIDENCE_STATS` 仍保留，指向打者對照，app 內已經沒有使用者。
+
+### 沒有驗證的部分
+- 沒有跑後端全套（依指示）。
+- 二刀流角色同時有兩個 track 的實際報告，只用純函式情境涵蓋，沒有實跑。
+
+## BL16 — 審查 1
+
+**結果：FAIL（報告與腳本需修正；不需改任何產品程式）。必修 3 項。**
+
+**做得好的部分**：
+- 隔離設計：修正後的 `_env.py` 與所有子行程都不會再碰到既有資料庫。
+- 4 項復原演練：我在自己的暫存庫重跑，都通過；另加嚴格比對，7 張無法重算的表與報告歷史也逐列還原。
+- 驗收矩陣：引用的 46 個測試全部存在，抽查的 6 項都確實在驗證該項。
+- 新增 4 項測試有效；後端全套 705 passed。
+
+**但這份交付的價值在於數字與結論是否可信，以下三處不成立**：
+1. **README §6.3 的回退與還原步驟照做會失敗**：
+   - 寫的指令有三處無法執行，即使修好前兩處，報告歷史仍會遺失、sequence 也沒有重設。
+   - 演練腳本用的是 Python 記憶體備份還原，並沒有驗證 README 寫給 Kris 的步驟。
+2. **「定稿 p95 增幅 ≤ 10%」這一項的量測方法無法支持任何結論**：
+   - 每組只有 20 個樣本，冷啟動的離群值會直接拉高 p95。
+   - 定稿時結算程序沒有在跑。
+   - 這一項應改為「未驗證」並用正確方法重測，而不是寫「低風險雜訊」。
+3. **報告有多處把較弱的量測寫成較強的結論**：
+   - 「100 並行」實際是 20 並行。
+   - 「API＋Worker 同時運作」其實是不同時間的峰值相加。
+   - 9 項不變量中，4 項由資料庫唯一鍵保證、不可能失敗，1 項根本沒有被觸發（我實際破壞產品檢查後仍全部 true）。
+   - §9.2 第 6、7 列對錯了規格情境。
+   - 日誌隱私只掃了每輪 4 行。
+
+### 範圍
+- **看過的檔案**：
+  - `handoff/bl16/` 全部：README、`_env.py`、`uvicorn_entry.py`、`synth_data.py`、`bench_abc.py`、`bench_scale_concurrency.py`、`recovery_drill.py`、`run_pytest.py`、四份 `results_*.json`。
+  - `backend/tests/test_life_bl16_acceptance.py`。
+- **對照**：設計 §7.4、§13；規格 §9.2、§17.1、§17.2、§18；TASKS 的 BL16 列；我在「BL14a — 審查 1」獨立判斷 c 列的項目。
+
+### 實跑指令與結果
+- **ruff**：
+  - `backend/app` 與 `tests` 通過。
+  - `handoff/bl16/` 有 5 個未使用的 import（`_env.py:19`、`bench_scale_concurrency.py:29、328`、`recovery_drill.py:13`×2）。屬細節。
+- **後端全套**：**705 passed、0 failed**，256 秒。在 `statscenter_rv_bl16_*` 暫存庫跑，pytest 設總時限。
+- **重跑復原演練**：
+  - 用 wrapper `/private/tmp/claude-501/s/169030549867/scratchpad/bl16/run_recovery.py`，只把暫存庫前綴改成 `statscenter_rv_bl16_`，並用 `--out` 寫到 scratch，沒有覆蓋 `handoff/bl16/results_recovery.json`。
+  - **4/4 通過**：d1 全季 1343 毫秒、單角色 102 毫秒；d2 60 張卡；d3 核心表不變、玩家視角一致；d4 通過。
+  - 我在 d3 另加：降版前與還原後，逐列比對 7 張無法重算的表與報告完整歷史（含 `generated_at` 與 `content`）。**全部相同**。
+- **照 README §6.3 指令實做**：`/private/tmp/claude-501/s/169030549867/scratchpad/bl16/readme_flow.sh`，在自己的暫存庫跑，結果見必修 1。
+- **並發不變量破壞測試**：`/private/tmp/claude-501/s/169030549867/scratchpad/bl16/run_conc_sabotage.py`，在自己的暫存庫跑 60 秒，結果見必修 3。
+- **既有資料庫**：只用設定 `default_transaction_read_only=on` 的 psql 與 `pg_dump --schema-only` 唯讀查詢。
+- **環境**：
+  - 我建的暫存庫結束時殘留 0。
+  - 四個既有資料庫的 alembic 版本與審查開始時相同。
+  - 我啟動的行程都已結束；`git diff --cached` 是空的。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 在我跑全套測試時被改寫。依指示沒有還原。
+
+### 驗收條件逐項
+
+**1. 沒有改產品程式：成立**
+- BL16 期間（19:54–20:17）：
+  - `backend/app`、migration、既有測試都沒有變動。
+  - `backend/tests` 只新增 `test_life_bl16_acceptance.py`（20:10）。
+- 之後：
+  - 20:25 的 `template_match.py`、`test_life_bl14.py` 是第 11 項的 CTL 小改。
+  - `frontend/src` 在 19:53–19:59 與 20:25 之後的變動，都是 sc-coder 的 BL14b 工作，不屬於 BL16。
+
+**2. 隔離與安全**
+
+(a) **事故的實際影響範圍**（全部唯讀查詢）：
+- `statscenter` 目前是 `20261219_0022`；16 張 life 表全部 0 列。
+- **核心表結構沒有改變**：`pg_dump --schema-only` 排除 `life_*` 與 `alembic_version` 後，與 `statscenter_c2`（0017）**逐行相同**（diff 0 行）。
+- **核心資料沒有被寫入**：以 `alembic_version` 那一列的交易 id 為界，查 15 張核心表（leagues、seasons、teams、players、season_rosters、games、game_innings、game_lineups、batting_lines、pitching_lines、users、league_memberships、positions、refresh_tokens、report_images），**0 列**是在事故交易或之後寫入的。
+- 筆數與 `statscenter_c2` 相同：leagues 2、seasons 2、teams 4、players 18、games 6、users 2。
+- 0018–0022 對核心表做了什麼（讀 migration）：
+  - 所有 `UPDATE` 都只作用在 `life_` 表；沒有 `ALTER` 任何核心表。
+  - 唯一的副作用：life 表的外鍵參照 `leagues`、`seasons`、`teams`、`players`、`games`、`users`，PostgreSQL 會在這些核心表上建立內部的參照檢查觸發器。
+  - 結果是刪除或修改這些核心列時，會多檢查 life 表（目前都是空的，沒有實際影響）。這些觸發器會隨降版一併移除。
+- 其他三個庫（`statscenter_c2`、`statscenter_rv_agy`、`statscenter_rv_claude`）仍是 0017、沒有 life 表，與 sc-planner 的確認相同。
+
+(b) **現在是否不可能再碰到暫存庫以外的資料庫：成立**
+
+| 路徑 | 讀連線字串的來源 | 結論 |
+|---|---|---|
+| alembic | `app/migrations/env.py` 會以 `get_settings().DATABASE_URL` **覆蓋** `make_alembic_config` 設的 url，所以 alembic 實際用的是 settings | 安全 |
+| 同行程的程式 | `_env.isolated_temp_db` 依序：建立暫存庫 → `chdir` 到沒有 `.env` 的暫存目錄 → 設 `DATABASE_URL` → `cache_clear` → 驗證 `get_settings().DATABASE_URL` 等於暫存庫 → 才升級；四支腳本在模組頂層都不 import `app`，第一次 import 一定在設定之後 | 安全 |
+| 子行程（uvicorn、`worker --once`、量測用 `python -c`、pytest） | `build_isolated_env` 明確傳入 `DATABASE_URL`，cwd 是沒有 `.env` 的暫存目錄 | 安全 |
+
+- **仍會退回預設值的地方**：`Settings.DATABASE_URL` 的預設值就是本機 `statscenter`（`config.py:10-12`）。任何在設定 `DATABASE_URL` 之前呼叫 `get_settings()` 或 import `app.db.session` 的程式都會連到它，事故就是這樣發生的。
+  - 現在的腳本都避開了這一點，但沒有防呆。
+  - **建議**（不修）：在 `_env.py` 開頭加一道檢查：若 `app.db.session` 已在 `sys.modules`，或 `DATABASE_URL` 不符暫存庫格式，就中止。
+- **殘留行為**（不影響安全）：
+  - `app.db.session` 的 `engine` 與 `worker.log_worker_cycle(summary, SessionLocal)` 會綁定在同一行程**第一個**暫存庫。
+  - 後續的暫存庫中，週期日誌會寫向已刪除的庫而失敗；`log_worker_cycle` 會吞掉例外，所以只是不寫日誌。
+
+(c) **清理：成立**
+- `created` 旗標只在本次 `CREATE DATABASE` 成功後設為 true。
+- `finally` 只對本次的名稱做 `pg_terminate_backend` 與 `DROP`。
+- 名稱用正則 `^statscenter_bl16_…` 驗證；同名已存在就中止。
+- 我的三次 wrapper 執行結束後殘留 0。
+- 被 SIGKILL 時會殘留，屬可接受。
+
+(d) **給 Kris：`statscenter` 怎麼處理**
+
+| 做法 | 好處 | 風險 |
+|---|---|---|
+| **維持 0022（建議）** | 與目前工作樹的程式一致；life 表全空，`LIFE_ENABLED` 預設 false，沒有任何行為差異 | 若切回已提交的 `main`（HEAD 只到 0019），在這個庫上跑 alembic 會出現 `Can't locate revision 20261219_0022`；網頁本身仍可運作 |
+| 降回 0017 | 回到事故前的狀態 | 要在主要開發庫執行 migration。降版路徑已在演練中驗證、不改核心表，但仍要先備份，並確認指令真的指向 `statscenter` |
+
+降回 0017 的步驟：
+1. `pg_dump -Fc postgresql://postgres:postgres@localhost:5432/statscenter > statscenter_before_downgrade.dump`。
+2. 進入 `backend/`，**明確設定** `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/statscenter`。
+3. 執行 `alembic downgrade 20261208_0017`。
+4. 確認 `alembic_version` 與核心筆數。
+
+### 3. 三組量測
+
+**設定**：三組確實不同。
+
+| 組 | 全域開關 | 角色與挑戰 | 結算程序 | 產圖 |
+|---|---|---|---|---|
+| A | `LIFE_ENABLED=false` | 沒有 | 不跑 | `generate_report_image_job` 換成 no-op |
+| B | 開啟並列入試辦名單 | 36 個角色與挑戰 | 有 | no-op |
+| C | 同 B | 同 B | 有 | 真實的 Chromium |
+
+- `report_image.generate_report_image_job` 在 `games.py:670` 是以模組屬性呼叫，替換確實生效。
+- A、B 的行程樹 RSS 等於行程本身；C 多約 495 MB，可佐證這一點。
+- 使用真實的 uvicorn 行程與真實的 `python -m app.life.worker --once` 子行程。
+
+**定稿延遲：方法有問題（必修 2）**
+- **樣本與 p95 的算法**：
+  - 每輪只有 20 次定稿，p95 用線性內插，算出來是「第 19 大的值 + 5% ×（最大值 − 第 19 大的值）」。
+  - 9 輪的最大值都是 45.7–47.6 毫秒，也就是第一次（冷）定稿；只暖機了 `/health`。
+  - 因此每輪的 p95 都固定含約 1.7 毫秒的冷啟動成分，3 輪取中位數也無法消除。
+  - 平均值 A 9.67–10.20、B 10.18–10.32，幾乎相同；p50 只差 3.5%。
+  - 原始樣本沒有保存，無法重算。
+- **「定稿路徑沒有野球人生程式」：大致成立**：
+  - 核心中只有 `app/models/__init__.py` 與 `app/main.py` 引用 `app.life`。
+  - `games.py` 沒有引用。
+  - 但每個請求都會經過 `LifeNoStoreMiddleware`（純 ASGI，只判斷路徑前綴）；A、B 是同一份程式，A 也有，所以它不是差異來源。
+- **為什麼量不到規格要的東西**：規格 §17.2 要比的是「啟用遊戲後」的完賽延遲。但腳本是先連續定稿 20 場，**之後**才跑結算程序，所以定稿期間沒有任何結算負載。B 與 A 的定稿路徑和負載完全相同，量到的只是雜訊。
+- **判斷**：
+  - 「+15.37%」與「低風險雜訊」都不成立；這一項應標為**未驗證**。
+  - **需要重測**（本機就能做）：
+    - 每組至少 200 次定稿，丟掉前 5 次暖機。
+    - A、B 交錯執行。
+    - B 在定稿期間讓結算程序以排程方式並行運作。
+    - 保存原始樣本，並附上信賴區間（例如 bootstrap）。
+
+**100 次回顧讀取：結論可信，但描述不正確**
+- 實際是 100 個請求、**20 並行**（`max_workers=20`），每個請求都新建一條 HTTP 連線。
+- 涵蓋 6 支端點：`/me`、列表、單張卡、徽章、挑戰、年度報告；年度報告是先封季並跑完結算後才讀取，回 200。
+- p95 117 毫秒，離 1 秒很遠，加到 100 並行也大概率達標。但規格寫的是「100 次並行」，報告要改成實際的 20 並行，或照規格重測。
+
+**記憶體**
+- `ps -axo pid=,ppid=,rss=` 每 50 毫秒取樣，並遞迴加總子行程樹，有包含子行程。
+- 但 RSS 加總會**重複計算**多個 Chromium 行程共用的記憶體，所以 632.80 MB 是偏高的上限。
+- 本機是 macOS，Render 是 Linux 上的 headless shell（`report_render.py` 只安裝 `--only-shell`）。所以「Linux 只會更緊」沒有根據，需要在 Render 實測。
+- **組 C 確實量到產圖行程**：
+  - `render_lock` 讓產圖一次只跑一個，且每張圖都重新啟動、關閉 Chromium。
+  - 樹狀峰值約為 API 本身 137 MB 加一個 Chromium。
+- **「API＋Worker 合計 256 MB」的標題「同時運作」不正確**：
+  - API 的峰值和 Worker 的峰值發生在不同時間（Worker 是在定稿完成之後才跑），兩者從未同時運作。
+  - 依設計 §7.4，Worker 是另一個排程服務、不在同一容器，相加本身就沒有意義。
+  - 應分別對照 400 MB：API 136、Worker 121，都達標。
+- **「API +14.4 MB 屬於野球人生」也不能這樣歸因**：A 的 API 沒有處理讀取與封季，B 有，工作量不同。
+
+### 4. 排程推算
+- **算法**：假設定稿時間在排程間隔 T 內均勻分布；p95 = 0.95T + W，其中 W 是本機清完 20 場積壓的時間 2.35 秒（含 Python 啟動）。這個公式本身是對的。
+- **缺少的假設**：
+  1. Render 排程工作每次執行都要冷啟動容器並 import 程式，可能需要數秒到數十秒，本機的 W 不包含這部分。
+  2. 連到 Supabase 的網路延遲（報告 §3.4 有提到，但沒有代入計算）。
+  3. 前一輪還沒結束時，下一輪會不會啟動。
+- **判斷**：
+  - 「每 2 分鐘」的理論 p95 是 116 秒，只剩 3.6 秒餘裕；W 只要超過 6 秒就不達標，在 Render 上很可能超過。
+  - 所以「若要以排程符合 95% ≤ 2 分鐘，排程間隔要每 1 分鐘」這個方向**成立**。
+  - 但「每 1 分鐘的 p95 是 59 秒」只是本機的下限，不是預測值。
+  - 這推翻了我在設計 §7.4 階段建議的「每 2 分鐘」：在規格的 2 分鐘目標下，2 分鐘間隔沒有餘裕，應改為每 1 分鐘，並在 Render 實測冷啟動時間（見獨立判斷 c）。
+
+### 5. 大型與並發
+- **封季 7–11 毫秒：合理**。查詢數固定 13 次（我在 BL14a 量到 300 個角色、含認證共 19 次、11–12 毫秒），封存是批次 `UPDATE`，本機一千列只要幾毫秒。
+- **封季後 reconcile**：300 個角色 967 次、1000 個角色 3109 次，與我在 BL14a 量到的每角色約 3 次一致。
+- **3 分鐘並發：有真的交錯，但驗證的範圍比報告宣稱的小**：
+  - 雙 worker 使用真實的 `run_worker_once`；0 死結、0 錯誤可信。
+  - 但其餘四個執行緒都是**腳本自己仿寫**的邏輯，不是產品端點：
+    - 定稿與重開：直接改 `games.status` 與 `data_version`，不經過定稿與重開的 API。
+    - 創角：自己組合鎖與 `check_can_create` 後直接 insert，`IntegrityError` 一律 `pass`。
+    - 選挑戰：自己用 `if ch.status != "active"` 判斷後直接 insert。「封季後被正確阻擋 1023 次」計的是**腳本自己的判斷**，不是產品的 PUT challenge。
+    - 封季：仿寫管理端的封季流程。
+- **9 項不變量**：
+  - 4 項不可能失敗：
+    - `zero_duplicate_cards`：`uq_life_game_results_character_game`。
+    - `zero_duplicate_challenge_results`：`uq_life_challenge_results_choice`。
+    - `zero_duplicate_active_badges`：部分唯一索引。
+    - `close_succeeded_exactly_once`：`uq_life_season_closures_league_season`（第二次封季會變成例外）。
+  - **`zero_characters_created_after_close` 沒有被觸發**：
+    - 8 名可創角的球員在封季前就全部建完；之後每次嘗試都是「已有角色」而回滾，`create_blocked_closed` 是 0。
+    - 原始結果與我的重跑都是 0。
+    - **我的破壞測試**：把 `app.life.access.check_can_create` 改成永遠放行（等於產品失去封季檢查），跑 60 秒並發後，**9 項不變量仍全部 true**。這項不變量無法抓到它宣稱要抓的錯誤。
+  - 真正有驗證力的 4 項：0 錯誤、0 死結、增量等於全季重跑（比對屬性、卡片、徽章、挑戰），以及重跑後報告版本數不變。
+  - 產品端點層級的保證（封季後創角 409 `season_closed`、PUT challenge 409）是由我在 BL14a C2、C4 的 API 實驗驗證的，不是這份壓測。
+- **新舊季並存**：讀程式與結果，舊季改判 3 輪、新季 30 張卡逐位不變。這與我在 BL14a A2 的結果一致，可信。
+
+### 6. 驗收矩陣
+- **README §5 引用的 46 個測試**：逐一確認函式都存在。
+- **抽查 6 項**：
+  - **C01**：`_together` 真的同時送出兩次請求，斷言只抽了兩組骰子、第三擲回 409 `reroll_used`、`roll_log` 只有 2 筆。有效。
+  - **G03**：124 行、24 個斷言，涵蓋缺賽 2 場不扣、未知場中斷計數、第 3 場起扣、回歸清零、§15.1 下限 51 的算例。有效。
+  - **D02**：BL12 scenario 3 先結算下午場、再補上午場與更早的舊場，斷言依實際順序重播的逐步數值。有效。
+  - **D03**：`test_d03_stale_job…` 驗證「提交前來源被改 → `discarded_stale`、不寫入、重新排程」；規格要求的「球員從名單消失」由 BL12 scenario 6（刪除 `BattingLine` 與 `GameLineup`）涵蓋。合起來有效。
+  - **P01**：既有的授權矩陣，加上新增的撤銷綁定測試（9 個端點都回 404 + no-store）。有效。新增測試沒有確認寫入真的沒有改到資料，屬細節。
+  - **O01**：`test_o01…` 以 ACCESS EXCLUSIVE 鎖住全部 10 張 life 表、讓戰報產圖拋例外、關閉開關，核心定稿與重開仍回 200，恢復後補算到 45.51；另一項測試涵蓋表不存在。有效。
+- **§9.2 對照表有錯（必修 3）**：
+  - README 第 6 列寫「同日雙重賽反序定稿」，第 7 列寫「季中轉隊」，這**不是**規格的第 6、7 列。
+  - 規格第 6 列是「未登入、戰報截圖失敗或結算服務重啟 → 定稿保留，恢復後補算一次」。實際由 O01 測試與 `test_restart_catchup_chronological_order_and_expired_lease_takeover` 涵蓋。
+  - 規格第 7 列是「同人跨聯盟或他人猜到卡片識別碼 → 不混算、不得讀寫」。實際由 `test_cross_league_same_account_sees_only_token_league`、`test_cross_league_worker_isolation` 與 P01 涵蓋。
+  - 測試其實存在，但對照表要改正。
+- **新增的 4 項測試**：
+  - 第 1 列：首次定稿回 `needs_confirmation`，`force` 後雙方卡片的 3 安與 8 安都原樣保留。
+  - 第 2 列：確認期間 `data_version` 變成 2，用舊版本定稿回 409，重讀後以新版本定稿成功。
+  - 第 3 列與 D01：投打各兩筆合併為 4 打數 2 安、6 個出局 3 次三振，只有一張卡，重送後沒有重複的 `(attr, source)` 有效事件。
+  - P01：如上。
+  - 都有效。細節：第 3 列沒有比對重送前後的屬性值；重送是新增 `character_replay` 工作，不是同一筆工作被重複領取。
+
+### 7. 復原演練
+- **重跑 4/4 通過**（見上）。
+- **核心表雜湊**：以 `SELECT * ORDER BY id` 轉成 JSON 再取 SHA-256，能有效偵測 10 張表的資料變化。
+  - 只涵蓋資料、不涵蓋結構，users、league_memberships 也不在範圍內。
+  - 建議另外比對 `pg_dump --schema-only`（排除 life 表），就像我在 2(a) 的做法。
+- **無法重算的資料是否真的還原**：腳本的 `player_view_snapshot` 只比對衍生結果。我另外逐列比對後確認，在**記憶體備份還原**的做法下全部還原，包括：
+  - 創角紀錄與配點（`life_characters`）、規則版本、聯盟設定、稽核、挑戰選擇、封季紀錄、參照池。
+  - 報告的全部版本與 `generated_at`。
+  - 卡片的置頂與已讀。
+- 但稽核只有 1 筆、報告只有 v1，涵蓋面偏薄。
+- **README 指令照做不可行（必修 1）**。我在自己的暫存庫照 §6.3 逐條做：
+  1. `pg_dump "$DATABASE_URL"` 失敗：app 的連線字串是 `postgresql+psycopg://…`，libpq 工具不認得，要先改成 `postgresql://…`。
+  2. 從 repo 根目錄執行 `alembic -c backend/alembic.ini downgrade …` 失敗，訊息是 `Path doesn't exist: app/migrations`：`script_location` 是相對於目前目錄，必須先 `cd backend`。
+  3. 前兩處修正後，`psql -v ON_ERROR_STOP=1 -f backup_life_irreplaceable.sql` 在 `life_season_summaries` 失敗：`batch_id` 外鍵指向已經不存在的 `life_batches`。
+     - 演練腳本是先在 Python 裡把 `batch_id` 設為 None，README 少了這一步。
+     - 失敗之後，dump 檔尾的 7 個 `setval` **都沒有執行**：`life_characters_id_seq` 小於現有最大 id，**之後創角會撞主鍵**。
+     - 報告歷史沒有還原，worker 會重產 v1，`generated_at` 是新的時間，舊版本永久遺失。
+  - 其餘表（設定、規則、角色、稽核、挑戰選擇、封季、參照池）、屬性與卡片偏好都還原相同。
+  - 另外：§6.1、§6.3 的置頂與已讀回寫只寫了註解「匯入暫存表後 UPDATE」，沒有可執行的指令。
+- **O01 的五種中斷確實有製造**（讀程式）：
+  - 全域開關關閉、移出試辦名單、聯盟開關關閉：用環境變數與 `cache_clear`、改設定列。
+  - 產圖崩潰：把 `render_html_to_png` 換成會拋例外的函式，真實的背景工作有執行。
+  - 但「停止結算程序」在中斷模式下每一步本來就不跑 worker，與其他四種沒有區別。
+  - 規格 O01 的「表不存在、表被鎖」不在演練中，只由 `test_o01…` 涵蓋。README 稱「五種」，與規格的五種不同。
+
+### 8. 告警與日誌
+- **告警盤點**：位置與 README 相符。
+  - `admin.py:349–355` 有 `scan_possibly_stopped`、`oldest_pending_over_threshold`、`jobs_needs_review`。
+  - `:1000–1004` 的週期日誌有 `oldest_pending…`、`version_mismatch`。
+  - `worker.py:211` 是 `execute_unique_conflict`；`settlement.py:166` 是 `cross_league_mismatch`。
+  - 「`duplicate_award`、`tenant_anomaly` 沒有專用代碼」「`version_mismatch` 不在 overview」都正確。
+- **日誌隱私檢查不足**：
+  - 做法是在 stdout 與 stderr 裡找 6 個關鍵字（合成球員、合成會員、`@synth.invalid`、`roll_log`、`initial_attributes`、`before_attrs`）。
+  - 但 uvicorn 以 `log_level=warning`、`access_log=False` 啟動。實際掃到的是 A 組每輪 **0 行**，B、C 組每輪 **4 行**（只有 `life_worker_cycle`）。
+  - 沒有觸發任何錯誤、`failed`、`needs_review` 或重試路徑；屬性數值與挑戰目標也不在關鍵字中。
+  - 「9/9 輪 0 外洩」只能說明正常週期日誌乾淨，不足以支持「日誌沒有私人內容」。
+  - **建議**：再搭配一次程式靜態盤點（所有 `logger.*` 呼叫的參數），並讓工作失敗、`needs_review`、503 等路徑在 INFO 等級下跑一輪。
+
+### 9. 報告的完整性與誠實度
+- **有寫清楚的**：真實歷史資料缺口、Render 與 Supabase、排程成本與冷啟動都列在 §9.3；§3.4 也有交代本機與正式環境的差異。
+- **該列而沒列，或分級不當**：
+  - 必修 2 的定稿增幅：應改為「未驗證」，而不是「比例超標（低風險雜訊）」。
+  - 必修 3 的多處用詞與統計。
+  - 必修 1 的回退步驟。
+  - 缺陷 #1（632 MB）列為「高」並歸給 T31 是對的，但數字應註明是 macOS 的 RSS 加總、偏高。
+  - 缺陷 #2 的 909 毫秒：是同一條 keep-alive 連線上前一個請求的背景產圖，延後了下一個請求的處理，不是定稿本身變慢。報告有說明機制，但表格裡的「+8238.96%」容易被誤讀成定稿慢了 80 倍。
+  - 合成試算的「四種出身平均成長 53.98–57.31、無單一出身遙遙領先」：每種出身只有 9 人、能力開關全開、成績是隨機生成，**不能作為平衡結論**。
+    - 每角色平均約 10 場就成長約 55 點。若外推到規格 §2.x 的 15–20 場，會超過預期的 +60–90，需要用真實資料校準。
+  - 36 個角色分 5 種流派，不可能「均勻分布」，屬用詞細節。
+
+### 10. ruff 與全套：見上。
+
+### 11. 投手 CTL 小改：已完成，複查通過
+- `PITCHER_EVIDENCE_STATS["CTL"] == ("pitching.bf",)`；投手 CTL 成長、面對打席未記錄時為空。
+- 比對結果：400 組隨機、依資料季分組的 400 組，**0 不一致**。
+- README §3.5 已改為 16 個代碼，並提醒前端同步移除；`test_life_bl14.py` 新增了斷言；全套 705 passed 已包含這項改動。
+
+### 必修（3 項，都是 `handoff/bl16/` 的報告或腳本，不需改產品程式）
+1. **改正 README §6.3（以及 §9.2 第 3 步）的回退與還原步驟，並以腳本實際照做一次**：
+   - 改用 libpq 格式的連線字串。
+   - 先 `cd backend` 再執行 alembic。
+   - 還原報告前，把 `batch_id` 設為 NULL（或在 dump 前另存一份把 `batch_id` 設為 NULL 的 summaries）。
+   - 還原後對所有 life 表執行 `setval`。
+   - 補上置頂與已讀回寫的可執行 SQL。
+   - 演練 3 要改為執行**這份文件中的指令**，而不是 Python 記憶體備份。
+2. **定稿增幅改標「未驗證」並重測**：每組至少 200 個樣本、排除暖機、A 與 B 交錯、B 在定稿期間有結算程序並行、保存原始樣本並附信賴區間。結論依新數字寫。
+3. **報告改正**：
+   - 「100 並行」改為 20 並行，或照規格重測 100 並行。
+   - 「同時運作」的合計改為分別對照。
+   - 不變量說明哪 4 項由資料庫唯一鍵保證；讓封季後創角真的被嘗試（保留未創角的球員），或改用產品端點。
+   - §9.2 第 6、7 列改為規格原文並對應正確的測試。
+   - 日誌隱私檢查補上錯誤路徑，或改寫結論的範圍。
+   - 合成試算不作平衡結論。
+
+### 細節（不阻擋）
+- `handoff/bl16/` 有 5 個 ruff 未使用的 import。
+- `_env.py` 建議加上 `app.db.session` 已被 import 時中止的防呆（見 2(b)）。
+- 同一行程中，後續暫存庫的週期日誌會寫向第一個已刪除的庫。
+- README §10 的 `run_pytest.py backend/tests` 是相對路徑，但子行程的 cwd 是暫存目錄，**照做會找不到測試**，應改用絕對路徑。
+- 1000 個角色時，第一次清空積壓要 3 輪（`max_jobs=1000`）。在每 1 分鐘的排程下約 3 分鐘才全部出現，大量創角初期會超過 2 分鐘目標。
+
+### 獨立判斷
+
+**a. 准入評審（規格 §18）**
+- **M1 小規模試辦的放行條件**是「§9.2 與 §17 的 M1 案例通過，完成權限及復原演練」。
+- **已具備**：
+  - §17.1 的 11 項與 §9.2 的 7 列都有有效的自動化測試（對照表要改正，但測試存在且通過，全套 705 passed）。
+  - 權限演練：P01、撤銷綁定、跨聯盟。
+  - 衍生資料重建、單角色事故、O01、migration 逐級降版：以腳本方式完成。
+- **缺少**：
+  1. §18 前一階段「影子試算」的放行條件是「至少一季獲准的歷史資料」，目前只有合成資料。依 §18 的順序，這一項應在試辦前完成，或由 Kris 明確決定豁免並記錄。
+  2. §17.2 的「啟用遊戲後定稿 p95 增加不逾 10%」尚未有效量測（必修 2）。
+  3. 「記錄整個容器記憶體峰值」：沒有任何 Linux 或 Render 的數字。
+  4. 給維運使用的回退文件不可行（必修 1）。
+- **上線前 Kris 必須做的事（依重要性）**：
+  1. 修好並實際照做一次回退與還原步驟（必修 1）。正式環境第一次需要回退時，不能是第一次執行。
+  2. 確認 Render Web 服務目前的記憶體曲線（見 b）。
+  3. 決定影子試算：用哪一季真實資料、何時做，或明確豁免。
+  4. 重測定稿增幅（必修 2）。
+  5. 建立每 1 分鐘的排程工作，並在 Render 量冷啟動時間與月費（見 c）。
+  6. 上線時保持 `LIFE_ENABLED=false`，部署後先只開一個試辦聯盟；migration 在非比賽時段執行，並設定 `lock_timeout`。
+  7. 處理本機 `statscenter` 的事故（建議維持 0022，見 2(d)）。
+
+**b. 組 C 的 632 MB 與 T31**
+- **風險現在就已經存在**：
+  - T31 已在正式環境運作：定稿後在 API 行程內，以背景工作啟動 Chromium 產圖。`render_lock` 讓它一次只跑一個，每張圖都重新啟動、關閉 Chromium。
+  - 所以這個峰值與野球人生無關，**正式環境今天就會在每次定稿後出現**。
+- **632 MB 不能直接拿來推斷正式環境**：
+  - 它是 macOS RSS 加總（共用記憶體會重複計算）。
+  - Linux headless shell 的實際占用通常較低。
+  - 如果 Render 512 MB 真的會被打爆，正式環境應該已經出現 OOM 重啟。
+  - 建議 Kris **先看 Render 儀表板上 Web 服務的記憶體曲線與重啟紀錄**，這是唯一可信的依據。
+- **野球人生上線會不會更糟**：
+  - Worker 依設計是另一個排程服務、不在 API 容器內，不增加 API 的記憶體。
+  - API 本身多出的只有 life 路由與模組（本機 A 到 B 約 +14 MB，但兩組工作量不同，實際更少）。
+  - 野球人生的讀取不會觸發 Chromium。
+  - 所以只會小幅增加，不會改變風險等級。
+  - **前提**：Worker **不可以**放進 Web 容器內執行（例如在同一容器用 `--once` 迴圈），否則會再多約 120 MB。
+- **建議**：
+  - 先看 Render 的實際曲線。若峰值已接近 512 MB，在野球人生上線前就處理 T31：升級容器，或把產圖移到獨立的服務或排程工作。
+  - 若遠低於 512 MB，可照原計畫上線，並把「Web 服務記憶體峰值」列入試辦觀察。
+
+**c. 結算程序的排程間隔與成本**
+- **間隔**：以排程符合「95% 在 2 分鐘內」，建議**每 1 分鐘**。2 分鐘的理論餘裕只有約 4 秒，Render 容器冷啟動加上 Supabase 延遲很可能超過。
+- **上線前在 Render 量三件事**：
+  1. 單次 `--once` 從觸發到結束的實際時間（含冷啟動）。
+  2. 上一輪還沒結束時，平台會不會重疊執行。重疊在程式上是安全的（我在 BL14a 的雙 worker 並發與這次的壓測都沒有問題），但成本會增加。
+  3. 每月費用。依每月約 43,200 次執行乘以單次計費時間估算。
+- 若冷啟動加上處理時間經常超過約 50 秒、或成本不合理，替代方案是改用常駐 worker（不帶 `--once`，每 20–30 秒一輪）。但這會推翻 Kris 在 2026-12-19 的決定，需要 Kris 重新決定。
+- **非比賽日**：每次執行幾乎都沒有工作。可評估只在比賽日或比賽時段啟用每 1 分鐘的排程、其他時間每 10 分鐘，但這會讓補登與改判變慢，需要 Kris 取捨。
+
+### 沒有驗證的部分
+- 沒有自己重跑 `bench_abc.py`、`bench_scale_concurrency.py` 全程（量測時間長，且本機負載會影響數字）；只讀程式碼、分析原始結果，並以 60 秒的破壞測試驗證不變量。
+- 100 並行讀取沒有重測。
+- 新舊季並存只讀了結果與程式碼。
+- 沒有連正式環境，也沒有讀 `backend/.env`。
+- 對既有資料庫只做唯讀查詢。
+
+## BL16 — 審查 2
+
+**結果：FAIL。必修 2 項，都是 `handoff/bl16/` 的文件或腳本小改，各約幾行，不需改產品程式。**
+
+依這次的標準，必修只限「會讓 Kris 照做出錯」的問題：
+1. 照 README 的前置條件執行回退或重建時，最後一步會成功結束（rc=0），實際上什麼都沒做。
+2. 100 並行缺陷的根因與修法 (b) 寫錯了：照建議限制執行緒，問題**不會消失**。
+
+其餘都已如實改正，數字與結論現在可信：
+- 回退腳本：照驗收時的環境實跑，逐列完全還原。
+- 定稿增幅：統計方法合理，「無法判定」恰當。
+- 不變量：分成兩類，並加上破壞自我驗證，有效。
+- §9.2 對照、記憶體、日誌盤點、合成試算：都已改正。
+
+### 實跑指令與結果
+- **ruff**：`backend/app`、`tests`、`handoff/bl16` 全部通過（上次 `handoff/bl16` 的 5 個未使用 import 已清除）。
+- **後端全套**：**705 passed、0 failed**，249 秒。在 `statscenter_rv_bl16_*` 暫存庫跑，pytest 設總時限。
+- **產品程式**：20:25（CTL 小改）之後 `backend/app`、`backend/tests` 都沒有變動；`frontend/src` 的 3 個檔案是 sc-coder 的工作。
+- **我的實驗**（腳本都在 `/private/tmp/claude-501/s/169030549867/scratchpad/bl16/`）：
+
+  | 實驗 | 腳本 | 結果 |
+  |---|---|---|
+  | 回退腳本，兩種環境 | `rb_flow.sh` | 見必修 1 |
+  | 復原演練重跑 | `run_recovery.py`，只把前綴改成 `statscenter_rv_bl16_`，結果寫到 scratch | 4/4 通過 |
+  | 100 並行重現 | `rv_conc_reads.py`，用我自己的 uvicorn 啟動器 `rv_uv.py`（可覆寫連線池或限制執行緒；只在 scratch，不改產品） | 見 (3) |
+
+- **環境**：
+  - 我建的暫存庫結束時殘留 0。
+  - 有一個 `--threads 15` 的 uvicorn 因死鎖無法正常結束，我已 SIGKILL，它的庫也已刪除；目前沒有我啟動的行程。
+  - 四個既有庫的版本不變，只做唯讀查詢；`git diff --cached` 是空的。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 在我跑全套測試時又被改寫。依指示沒有還原。
+
+### 複審項目
+
+**(1) 必修 1：回退與還原**
+- **腳本與 README 一致**：§6.3 的展開指令與 `rollback_0022_to_0017.sh` 逐字對應。上次的六點都改了：
+  - 連線字串轉成 libpq 格式；alembic 先 `cd backend`。
+  - 報告歷史以 `batch_id=NULL` 的 CSV 備份。
+  - 7 張表都 `setval`。
+  - 偏好改用可執行的 SQL 回寫。
+  - 演練 3 改為實際執行這支腳本。
+- **重跑演練**：4/4 通過。我另外逐列比對：
+  - 7 張無法重算的表（稽核 2 筆）都相同。
+  - 報告完整歷史 13 筆（含 v2 與原始 `generated_at`、`content`）都相同。
+- **自己照腳本做（以 `LIFE_ENABLED=true` 加試辦名單，與演練相同）**：在我的暫存庫逐步執行 `backup` → 5 次 `downgrade-step` → `upgrade-head` → `restore` → `replay-and-restore-prefs`。
+  - 每一步 rc=0。
+  - 卡片 72 張重建，置頂與已讀回寫。
+  - 7 張表、報告、屬性、徽章、偏好、sequence **全部相同**。
+- **但照 README 寫的前置條件做，會出錯（必修 1）**：
+  - §6.3 第一行寫「前置：停用 Worker 排程、**設 `LIFE_ENABLED=false`**」，§9.2 的第 1 步止血也是關閉開關。
+  - 但最後一步 `replay-and-restore-prefs` 會執行 `worker --once`，而全域開關關閉時 worker 什麼都不做（設計 §7.4）。
+  - 我以 `LIFE_ENABLED=false` 照做：
+    - 每一步都是 **rc=0**，最後一步輸出 `UPDATE 0`。
+    - 結果卡片 0 張、置頂 0 筆，屬性、徽章、偏好都與降版前不同。
+  - 腳本沒有任何警告。之後重新開啟開關，worker 會重建卡片，但**置頂與已讀不會回來**；只有保留了 `card_prefs.csv` 並手動重跑這一步，才救得回來。
+  - 演練之所以通過，是因為 `recovery_drill.py` 給腳本的環境是 `life_enabled=True` 與試辦名單（`recovery_drill.py:629–633`），與 README 寫給 Kris 的前置條件相反。
+  - §6.1 與 §9.2 第 2 步（清空衍生表後跑 `worker --once`）也有同樣問題：先照第 1 步止血關閉開關，第 2 步就不會有作用。
+- **Kris 照做需要的前提，README 沒有寫清楚**（細節，與必修 1 一併補即可）：
+  - 執行地點：腳本預設使用 `backend/.venv/bin/alembic` 與 `python`，應在本機 repo 執行並連到正式庫；Render 的容器裡沒有 `.venv`。
+  - 本機要有 `pg_dump`、`psql`，且主版本**不可低於** Supabase 伺服器的版本，否則 `pg_dump` 會拒絕執行。
+  - 連 Supabase 要用直連或 session pooler；transaction pooler（6543 埠）不適合 `pg_dump`。
+  - 需要有 DDL 權限的帳號。
+
+**(2) 必修 2：定稿增幅**
+- **方法合理**：
+  - A、B 各 3 個區塊，每區塊 70 個有效樣本，總計 210 + 210。
+  - 每區塊排除前 5 次暖機；順序 AB / BA 交錯。
+  - 原始樣本存在 `results_finalize_ab.json`。
+  - Bootstrap 5000 次，算 p95 增幅的 95% 信賴區間。
+- **B 的結算程序**：每區塊在定稿前 0.15 秒啟動一次真實的 `worker --once`。我量到 import 約 0.33 秒，區塊約 0.75 秒，所以約一半的時間與結算程序的資料庫工作重疊，負載偏輕。但正式環境是每 1 分鐘跑一次，這樣的負載不算低估太多。
+- **配對結果很一致**：交錯的 3 對區塊 p50 增幅分別是 +7.6%、+7.8%、+7.9%。p95 分別是 +9.6%、+6.9%、+5.5%。
+- **判斷**：
+  - 點估計 +6.76%，CI [+2.79%, +13.85%] 跨過 10%，標「無法判定」恰當，README §1、§3.1、§8 #3、清單第 5 項都如實呈現。
+  - 補充一點：各區塊整體有往上漂移（A 7.9 → 9.2 → 9.8 毫秒），bootstrap 把漂移也當成雜訊混在一起。若改用配對差估計，區間會更窄，但結論不變。
+  - 配對結果一致，說明本機確實有約 7–8% 的實際增加（結算程序與定稿共用 CPU 與資料庫），**不是雜訊**。到 Render 與 Supabase 上要重點觀察資料庫端的競爭。
+
+**(3) 100 並行全部逾時：獨立確認，結論如下**
+
+我在自己的暫存庫實測：
+- 單一 uvicorn，產品預設連線池 5 + 10，`report_image` 改為 no-op。
+- 讀取 `GET /api/v1/games/{id}`（核心端點）與 `/life/me`、卡片列表。
+
+| 情境 | 結果 |
+|---|---|
+| **野球人生關閉**，核心端點，30、45、60、80 並行 | 全部 200，p95 54–125 毫秒 |
+| **野球人生關閉**，核心端點，100 並行 | 34 成功、**65 個 45 秒逾時**、1 個 500；伺服器記錄 `QueuePool limit of size 5 overflow 10 reached … timeout 30` |
+| 野球人生開啟，`/life/me`、卡片列表，100 並行 | 同樣死鎖（逾時 81、86 個） |
+| 核心，100 並行，連線池改為 **50 + 10** | **全部 200，p95 167 毫秒** |
+| 核心，100 並行，預設連線池，限制 AnyIO 執行緒為 **15** 或 **10** | **仍然死鎖**（逾時 98、95 個），伺服器關不掉，需要 SIGKILL |
+
+- **可重現**：是。
+- **是既有核心問題，不是野球人生造成**：關閉野球人生時，核心端點就會發生；野球人生只是增加了讀取的端點與流量。
+- **根因只說對一半**：
+  - 「連線池太小、出現連線池飢餓而死鎖」正確：加大連線池就消失。
+  - 但 README 說「並行 ≥ 40 就會發生」不對：45、60、80 都正常，100 才死鎖。門檻與請求同時到達的程度有關，不是固定的 40。
+  - 更準確的機制：
+    - 一個請求在驗證身分時就取走一條連線，並持有到 `get_db` 收尾才歸還。
+    - 期間這個請求要多次排隊等執行緒。
+    - 若同時有超過 15 個請求「持有連線、正在等執行緒」，而所有執行緒又都卡在等連線，就互相卡死，直到 30 秒連線池逾時。
+  - 所以**限制執行緒數不能解決**：持有連線的請求數，不受執行緒數限制。我的實測也證實了這一點。README §8 #1 的修法 (b)「限制 AnyIO 執行緒池」與上線清單第 1 項「確保最大執行緒數不超過連線池」**照做會修不好（必修 2）**。`--limit-concurrency` 我沒有實測。
+- **正式環境的風險**：
+  - 部署設定（`render.yaml`、`Dockerfile`）是單一 uvicorn、沒有 worker 參數，連線池用預設值，與本機相同，所以正式環境**現在就有這個缺陷**。
+  - 正式環境連到 Supabase 的每次查詢延遲較高，每個請求持有連線的時間更長，同樣流量下更容易觸發。
+  - 但要有接近 100 個請求同時在處理中，才會穩定觸發，單一小聯盟的正常流量很難達到。可能的觸發情境：
+    - 戰報連結在群組被大量同時打開。
+    - 前端一頁同時發出多支請求，又剛好很多人同時開頁。
+    - 爬蟲。
+  - 一旦觸發，**全站所有端點**會卡住約 30 秒，之後回 500，再自行恢復。
+  - Supabase 的連線上限依方案而定（小方案的直連上限通常只有幾十條），我沒有連正式環境，**目前方案與 `DATABASE_URL` 用的是直連或 pooler 需要 Kris 確認**。
+- **建議**：
+  1. 連線池改成可用環境變數設定，例如 `pool_size=10`、`max_overflow=30`，讓上限不低於 AnyIO 預設的 40 條執行緒。總數要配合 Supabase 的連線上限，並扣掉 worker 與其他用途。這是目前唯一經實測有效的方向。
+  2. `pool_timeout` 縮短（例如 10 秒），縮短全站卡住的時間。
+  3. 評估 uvicorn `--limit-concurrency`，讓超量請求快速回 503，而不是一起卡住。這個需要實測。
+  4. 修完後用 `bench_finalize_ab_and_reads100.py --skip-ab` 重測 100 並行。
+- **是否必須在試辦前處理**：
+  - 試辦規模（單一聯盟、幾十名玩家）觸發機率低，而且這是既有核心問題，不屬於 BL16、也不必阻擋野球人生試辦。
+  - 但它影響全站，修改只是一個設定加一次壓測，**建議在試辦前處理**，由 Kris 決定。
+- **規格 §17.2 的「100 次並行回顧讀取」**：README §1、§3.2、§8 #1 都**如實標為未達標**。
+
+**(4) 必修 3 其餘各點**
+- **記憶體**：已改為分別對照 400 MB，並寫明 macOS RSS 加總偏高、不能直接推斷 Linux。
+- **不變量**：
+  - 已分成「資料庫保證」4 項與「主動驗證」6 項。
+  - 封季後會改用另一批從未創角的球員反覆嘗試，產品的 `check_can_create` 實際擋下 72103 次。
+  - **破壞自我驗證有效**：同一流程只拿掉這個檢查的呼叫，20 秒內抓到 8 個封季後新建的角色，兩項不變量都轉為 false。這與我上次的破壞測試方向相同，現在能抓到了。
+  - 細節：被擋下後 `continue` 會略過 sleep，形成高頻迴圈，所以次數很大。
+- **§4.3 已寫明驗證範圍**：定稿、重開與選挑戰是資料庫層的模擬；端點的 409 由 BL13、BL14 的測試涵蓋。
+- **§9.2 第 6、7 列**：已改為規格原文。
+- **日誌**：
+  - `audit_log_privacy.py` 靜態盤點 life 模組 15 處 logger 呼叫，沒有可疑參數。
+  - 動態觸發了 `needs_review`、等鎖逾時、401、403、404、422、503 等路徑，總共只產生 4 行日誌，這也說明錯誤路徑本身幾乎不寫日誌。
+  - 範圍只限 life 模組，README 已寫明。
+- **合成試算**：已改為不作平衡結論。
+
+**(5) 細節與 `_env.py` 的新防呆**
+- **import 時的檢查**：若外部的 `DATABASE_URL` 不是本機的 `statscenter_bl16_*`，或 `app.db.session` 已被載入且指向非暫存庫，就中止。有效。
+- **重新綁定 engine 不會連到別的庫**：
+  - 只在 `isolated_temp_db` 內、確認 `get_settings()` 等於本次暫存庫之後，才以**本次的 `db_url`** 建立新 engine，並 `SessionLocal.configure(bind=…)`。
+  - 結束時會 `dispose`。
+  - 曾以 `from app.db.session import engine` 取得舊 engine 的模組，仍會指向上一個（已刪除的）暫存庫，只會連線失敗，不會連到既有資料庫。
+  - `worker.py` 引用的是同一個 `SessionLocal` 物件，會跟著重新綁定。
+- **其他細節**：
+  - ruff：已清。
+  - README 路徑：已改為絕對路徑。
+  - 1000 個角色初期積壓：已寫入 §3.3、§4.1。
+  - 我上次的獨立判斷 a、b、c：已整合進 README。
+
+**(6) 報告整體**
+- 除了必修 1、2 兩處，數字與結論現在對得上量測：
+  - 「無法判定」「未達標」「本機下限」「macOS RSS 偏高」「模擬交易」都如實標示。
+  - 准入評審沒有把影子試算（§18「至少一季獲准的歷史資料」）寫成已滿足。
+- **上線前清單**：還要補兩點：
+  1. 回退與重建時，結算程序那一步必須在開啟開關的狀態下執行（必修 1）。
+  2. 回退的工具與版本前提（見 (1)）。
+
+**(7) ruff、全套**：見上。
+
+### 必修（2 項）
+1. **回退與重建的開關狀態**：
+   - README §6.1、§6.3、§9.2，以及 `rollback_0022_to_0017.sh replay-and-restore-prefs`，都要寫明並保證：重播的那一步要以 `LIFE_ENABLED=true`、`LIFE_PILOT_LEAGUE_IDS` 包含該聯盟執行。例如只對這個指令臨時設定這兩個值；聯盟開關可維持關閉，讓玩家仍看不到。
+   - 腳本要在 worker 沒有處理任何工作、卡片數為 0，或 `UPDATE` 筆數少於 `card_prefs.csv` 的列數時，**以非 0 結束並提示**，不可靜默成功。
+   - 演練 3 要改用 README 寫的前置條件執行。
+2. **100 並行缺陷的根因與修法**：
+   - README §3.2、§8 #1、上線清單第 1 項要改正：
+     - 不是「並行 ≥ 40 必定發生」。
+     - 「限制執行緒數不超過連線池」實測無效，要刪掉或標為無效。
+     - 已驗證有效的方向是調高連線池（加上 `pool_timeout`）。`--limit-concurrency` 註明待測。
+   - 並註明這個問題在野球人生關閉時同樣會發生（我的實測），屬既有核心問題。
+
+### 細節（不阻擋）
+- 回退的前提：執行地點、本機 `pg_dump` 與 `psql` 的版本、Supabase 的連線方式、帳號權限，要寫進 README（見 (1)）。
+- B 組結算程序與定稿只重疊約一半；p95 可補一個配對差的估計。
+- 創角迴圈被擋下後沒有 sleep。
+- 日誌盤點只涵蓋 life 模組；核心例外處理器的日誌不在範圍內。
+
+### 給 Kris 的判斷摘要（連線池缺陷）
+- 這是**既有的全站問題**：關閉野球人生、只打核心端點，就能穩定重現。正式環境的部署設定與本機相同。
+- 觸發需要約 100 個請求同時在處理中。一旦觸發，全站卡住約 30 秒後自行恢復。
+- 已驗證的修法是加大連線池；限制執行緒數無效。
+- 建議在試辦前花少量時間處理：調整連線池設定並配合 Supabase 的連線上限，再重測。
+
+### 沒有驗證的部分
+- `--limit-concurrency` 沒有實測。
+- Supabase 目前的方案與連線方式，沒有連正式環境，無法確認。
+- 沒有重跑 A/B 定稿量測與 3 分鐘並發的全程；只分析了原始樣本與程式。
+
+## BL16 — 審查 3
+
+**結果：PASS。沒有必修。** 審查 2 的兩項必修都已改正，我照 README 實跑過，也和我的實測數據對照過。剩下的都是細節，不影響結論，Kris 照做也不會出錯。
+
+### 實跑指令與結果
+- **ruff**：`backend/app`、`backend/tests`、`handoff/bl16` 全部通過。
+- **產品程式**：以修改時間確認，`backend/app` 與 `backend/tests` 在 20:25 之後沒有任何檔案變動（0 個）。依指示，這次**沒有重跑後端全套**；審查 2 的結果是 705 passed。
+- **我的實驗**：都在我自建的 `statscenter_rv_bl16_*` 暫存庫進行，從 repo 根目錄執行 README 的指令。腳本在 `/private/tmp/claude-501/s/169030549867/scratchpad/bl16/`：
+  - `rb3_flow.sh`：兩種止血情境（A、B）
+  - `run_recovery.py`：重跑演練，前綴改為 `statscenter_rv_bl16_`，結果寫到 scratch
+  - `rv_conc_reads.py`：連線池 10+30 的驗證
+- **環境**：
+  - 我建的暫存庫結束時殘留 0，也沒有我啟動的行程。
+  - 四個既有庫只做唯讀查詢，版本不變（statscenter=0022，其餘三個=0017）。
+  - `git diff --cached` 是空的。
+- **golden 圖片**：這一輪沒有跑會改寫 golden 的測試。`fixtures/golden` 目前沒有未提交的變更；審查 2 時被改寫的兩張圖，已經由別人還原，不是我。
+
+### (1) 照 README 的前置條件完整回退與還原
+- **情境 A：用總開關止血**
+  - 步驟：Web 與腳本環境都設 `LIFE_ENABLED=false`、`LIFE_PILOT_LEAGUE_IDS=""` → `backup` → 5 次 `downgrade-step` → `upgrade-head` → `restore`，每一步 rc=0。
+  - 最後一步依 §6.3，**只對這個指令**臨時帶 `LIFE_ENABLED=true LIFE_PILOT_LEAGUE_IDS=<id>`。
+  - 結果：rc=0，`jobs_processed=19, cards=72, prefs_restored=1/1`。
+  - 與備份前的快照比對，以下**全部相同**：7 張不可重算表、報告完整歷史、屬性、徽章、置頂與已讀、sequence。
+- **情境 B：先關閉聯盟開關才備份**（§9.2 第 1 步提供的另一種止血方式）
+  - 帶了開關仍以 **rc=4** 擋下，提示「暫時開啟目標聯盟、重播完再關回」。
+  - 我照提示用 SQL 把 `life_league_settings.enabled` 設為 true，重播成功（rc=0）；再關回 false。
+  - 最終結果與快照全部相同，聯盟開關也回到關閉。
+- **反向防呆（我上次失敗的情境）**
+
+  | 情境 | 結果 |
+  |---|---|
+  | 不帶開關 | **rc=3**，訊息清楚寫出正確的指令格式 |
+  | 試辦名單漏列目標聯盟 | 情境 A：**rc=5**；情境 B（資料庫沒有任何聯盟開啟）：rc=4 |
+
+  兩者都不再靜默成功。
+- **防呆不會誤擋正常流程**：兩個情境的正確流程都通過。演練重跑也 4/4 通過：
+  - 演練 3 已改用總開關關閉的前置條件（`precondition_env_life_enabled=false`）。
+  - 反向測試得到 rc=3、rc=5。
+  - 7 張表與 13 筆報告歷史逐列相同。
+- **聯盟開關要不要開：sc-coder2 對，我在審查 2 的建議錯了**
+  - 結算程序的 `eligible_league_ids`（`settlement.py:171`）要求總開關、試辦名單、**聯盟開關**三層都通過。我上次說「聯盟開關可維持關閉」並不正確。
+  - **玩家在這段期間看不到東西**：
+    - 整個 `/life` 路由由 Web 程序自己的 `LIFE_ENABLED` 把關（`require_life_enabled` 回 404）。
+    - 核心程式除了 `main.py` 與 `models/__init__.py`，沒有讀取 life 的資料（`games.py`、`refresh_tokens.py` 只是 docstring 裡出現 "lifecycle" 這個字）。
+    - 所以只要線上 Web 維持 `LIFE_ENABLED=false`，暫時開啟資料庫裡的聯盟開關，玩家和管理員都看不到任何內容。
+  - **文件的指示安全可行**：§6.3 前提第 5 點與腳本的 rc=4 訊息，都要求「Web 維持關閉的前提下才暫時開啟、重播完關回」，順序正確。
+
+### (2) README 與腳本一致
+- **一致**：
+  - §6.3 的指令與 `rollback_0022_to_0017.sh` 逐字對應，包括第 4 步只對單一指令帶開關的寫法。
+  - 腳本開頭的執行前提、§6.3 前提 1–5、§9.1 第 3 項、§9.2 第 2、3 步，彼此一致。
+  - 我在審查 2 列出的回退前提都已寫入：在本機 repo 執行、本機 `pg_dump` 與 `psql` 的主版本不低於伺服器、Supabase 用直連或 session pooler、帳號有 DDL 權限。
+
+### (3) 必修 2 的文字與我的實測一致
+§1.1、§1.2、§3.2、§8 #1、§9.1 第 1 項都已改寫：
+- 不再說「≥ 40 必定發生」：寫明 45、60、80 並行正常，接近 100 才觸發。
+- 死鎖機制：「驗證身分時取得連線、持有到收尾」，與我的分析相同。
+- 「限制執行緒數無效」：引用我實測的 98、95 個逾時。
+- 野球人生關閉時核心端點同樣死鎖：引用我的 65 逾時加 1 個 500。
+- 加大連線池（50+10）有效。
+- `--limit-concurrency` 標為未實測。
+
+**補測**：README 建議的設定是 `pool_size=10, max_overflow=30`（上限 40），而我在審查 2 只驗證過 60。這次補測 10+30：
+
+| 端點 | 並行數 | 結果 |
+|---|---|---|
+| 核心 | 100（兩輪） | 都是全部 200，p95 175、164 毫秒 |
+| 核心 | 150 | 全部 200，p95 240 毫秒 |
+| `/life/me` | 100 | 全部 200，p95 546 毫秒 |
+
+所以 README 建議的數值在本機有效。
+
+### (4) 細節
+- **配對差估計**：§3.1 已補上。3 對區塊的 p50 平均 +7.82%（CI [+6.50%, +9.23%]），p95 平均 +7.29%（CI [-1.06%, +21.64%]），並寫明重疊約一半。「無法判定」維持不變，合理。
+- **創角迴圈 sleep**：擋下後已加 `time.sleep(0.15)`。
+- **日誌盤點範圍**：§7 已聲明只涵蓋 `backend/app/life/`，核心例外處理器、uvicorn 堆疊、慢查詢都不在範圍內。
+- **回退前提**：見 (2)。
+
+### 細節（不阻擋，供下輪順手補）
+- **重播成功後重跑會被誤擋**：同一個 `replay-and-restore-prefs` 在成功後再跑一次，會以 rc=5 結束，訊息說「請檢查試辦名單或聯盟開關」，這會誤導（實測兩個情境都是如此）。
+  - 資料本身已正確，所以不算照做出錯。
+  - 但若第一次因為積壓超過 1000 筆（`max_jobs`）而以 rc=8 結束、Kris 再跑一次，這一輪會處理剩下的工作，不受影響。只有「全部都已處理完卻又重跑」才會看到這個誤導的訊息。建議在訊息中補一句「若已成功執行過，可忽略」。
+- **沒有附上暫時開關聯盟的 SQL**：§6.3 前提 5 和 rc=4 訊息要求暫時開啟聯盟開關，但沒有附上可照做的語句。因為 Web 關閉時管理介面是 404，只能用 SQL。建議補：
+  - `UPDATE life_league_settings SET enabled=true WHERE league_id=<id>;`
+  - 重播完再改回 false。
+  - 並註明直接用 SQL 修改不會留下 `life_audit` 紀錄。
+- **§6.1 的手動流程沒有回寫筆數檢查**：只有一行查卡片數的 SELECT，置頂與已讀的 UPDATE 也沒有和 csv 的列數比對，也不像腳本會在失敗時中止。若要同樣嚴謹，可以改用腳本，或加一行列數比對。
+- **pool_timeout 寫成「已驗證」**：§3.2 與 §8 #1 把「縮短 `pool_timeout`」和加大連線池並列在「已驗證有效修法」，但我只驗證了連線池大小，`pool_timeout` 沒有實測。它的作用是縮短卡住的時間，不是避免死鎖。另外，10+30 是本機數據；正式環境連 Supabase 時每個請求持有連線較久，修完仍須在預備環境重測（§9.1 第 1 項已寫）。
+- **並發結果檔是舊版**：`results_scale_concurrency.json` 的時間是 21:00，早於 21:25 創角迴圈加 sleep 的修改，所以「擋下 72103 次」是舊版腳本的結果。加了 sleep 只會讓次數變少，不影響任何不變量的結論。
+
+### 結論
+- 回退腳本照 README 的前置條件在兩種止血情境下都能完整還原；沒有帶開關或名單漏列時，都會以非 0 結束並給出正確提示。
+- 聯盟開關的處理以 sc-coder2 的版本為準。
+- 100 並行的根因、修法與「既有核心問題」的定位，都與我的實測一致。
+- **BL16 審查通過（PASS）。**
+
+
+## BL14b — 審查 1 補充 2
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 0
+
+前端已正確同步後端 `evidence_stats` 白名單（18 → 16，移除 `pitching.bb` 與 `pitching.h`），舊報告安全略過與對照測試皆有效，無多餘檔案改動。
+
+### 實跑指令與結果
+- `cd frontend && npx tsc -b && npx eslint .` → **通過**（`tsc rc=0`、`eslint rc=0`、0 errors、6 個既有檔 warnings）。
+- `cd frontend && npx vitest run && npm run build` → **35 檔、354 passed（354）**（6.99s）、`vite build` **成功**（2.07s，`rc=0`）。
+
+### 逐項確認
+1. **對照表與契約／後端完全相等**：`frontend/src/life/seasonCodes.ts:45-62` 的 `EVIDENCE_STATS` 正好 16 個代碼（打者 12、投手 4：`pitching_appearances`、`pitching.outs`、`pitching.bf`、`pitching.so`），與 `handoff/bl14a/README.md` §3.5 及 `backend/app/life/template_match.py:69-108` 的 `ALL_EVIDENCE_STAT_CODES`、`BATTER_EVIDENCE_STATS`、`PITCHER_EVIDENCE_STATS`（`CTL` 僅 `pitching.bf`）逐項一致。
+2. **對照測試有效**：`frontend/src/life/seasonCodes.test.ts:174-202` 同時對 README §3.5 表格與後端 `template_match.py` 三個白名單常數做完全相等與 `side` 比對，並明確斷言 `batting.e`、`batting.position_codes`、`pitching.bb`、`pitching.h` 不在表內；任增刪一代碼皆會失敗。
+3. **舊報告安全略過與投手依據顯示合理**：`reportView.ts:31-39` 對不在 `EVIDENCE_STATS` 的代碼直接回空陣列略過；`LifeSeasons.test.tsx:397-426` 已針對舊報告同時帶 `pitching.bb`、`pitching.h`（且聯盟有記錄、值非 0）驗證畫面僅顯示「對應的球季紀錄：投球局數 10 又 1/3 局、投球出賽 5 場、奪三振 12」，不顯示四壞／被安打、不露出 `pitching.` 原始代碼、不出錯；`LifeSeasons.test.tsx:346-367` 也同步將夾具改用 `pitching.bf`（未記錄時僅列奪三振）。
+4. **改動範圍乾淨**：確認近期改動僅為 `frontend/src/life/seasonCodes.ts`、`seasonCodes.test.ts`、`frontend/src/pages/life/LifeSeasons.test.tsx`、`handoff/bl14b/README.md` 與 `handoff/bl14b/frontend-checks.log`，無其他前端檔案被動到。
+5. **硬性限制**：僅追加 `handoff/REVIEW.md`，未啟動後端、未動程式碼與 git 狀態。

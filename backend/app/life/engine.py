@@ -811,6 +811,7 @@ def simulate_character_season(
     records: Sequence[PlayerGameAggregate],
     *,
     params: R1Params = DEFAULT_R1_PARAMS,
+    params_by_game: Mapping[int, R1Params] | None = None,
     season_start_date: date | None = None,
     season_end_date: date | None = None,
     enable_trend_trial: bool = False,
@@ -821,7 +822,9 @@ def simulate_character_season(
         character: 不可變角色快照（流派、初始八項屬性、創角確認時間與聯盟時區）。
         records: BL08 輸出的單一球員每場聚合結果序列；函式內部仍會以 `(sort_key, game_id)`
             做決定性排序以確保相同輸入必得逐位元相同輸出。
-        params: R1 數值參數，預設為 `DEFAULT_R1_PARAMS`。
+        params: 預設 R1 數值參數，預設為 `DEFAULT_R1_PARAMS`。
+        params_by_game: 選填，BL12 逐場規則集參數對照（game_id -> R1Params）；缺鍵時退回 `params`。
+            跨場狀態（目前值、本季高點、一致性觀察窗、連續缺賽）照常延續，每場倍率與門檻依該場版本判定。
         season_start_date: 選填，開季凍結賽季起始日（僅素人出身且 `season_thirds` 可觀測時生效）。
         season_end_date: 選填，開季凍結賽季結束日。
         enable_trend_trial: 是否執行 §15.1 趨勢試算（只輸出候選，絕不改動任何屬性數值）。
@@ -850,15 +853,26 @@ def simulate_character_season(
     game_results: list[GameGrowthResult] = []
 
     for rec in ordered_records:
+        game_params = (
+            params_by_game.get(rec.game_id, params)
+            if params_by_game is not None
+            else params
+        )
+        game_cap = (
+            game_params.cap_two_way
+            if character.lineage is LineageCode.TWO_WAY
+            else game_params.cap_standard
+        )
+
         rookie_phase: RookiePhase | None = None
-        rookie_weight = params.neutral_weight
+        rookie_weight = game_params.neutral_weight
         if character.lineage is LineageCode.ROOKIE:
             rookie_phase, rookie_weight = _rookie_phase_and_weight(
                 game_date=rec.game_date,
                 season_thirds_observable=rec.observability.season_thirds,
                 season_start_date=season_start_date,
                 season_end_date=season_end_date,
-                params=params,
+                params=game_params,
             )
 
         # 1. 創角生效前（含無可信開賽時間時的創角當天）不計成長，仍輸出明細供卡片顯示
@@ -869,8 +883,8 @@ def simulate_character_season(
                     game_code=rec.game_code,
                     game_date=rec.game_date,
                     data_version=rec.data_version,
-                    ruleset_code=params.ruleset_code,
-                    params_version=params.params_version,
+                    ruleset_code=game_params.ruleset_code,
+                    params_version=game_params.params_version,
                     counts_for_growth=False,
                     skip_growth_reason=GrowthSkipReason.BEFORE_ACTIVATION,
                     appearance_status=rec.appearance_status,
@@ -882,8 +896,8 @@ def simulate_character_season(
                         current=current,
                         peaks=peaks,
                         initial=initial,
-                        cap=cap,
-                        params=params,
+                        cap=game_cap,
+                        params=game_params,
                     ),
                     trend_candidates=(),
                 )
@@ -899,8 +913,8 @@ def simulate_character_season(
                     game_code=rec.game_code,
                     game_date=rec.game_date,
                     data_version=rec.data_version,
-                    ruleset_code=params.ruleset_code,
-                    params_version=params.params_version,
+                    ruleset_code=game_params.ruleset_code,
+                    params_version=game_params.params_version,
                     counts_for_growth=False,
                     skip_growth_reason=GrowthSkipReason.APPEARANCE_UNKNOWN,
                     appearance_status=rec.appearance_status,
@@ -912,8 +926,8 @@ def simulate_character_season(
                         current=current,
                         peaks=peaks,
                         initial=initial,
-                        cap=cap,
-                        params=params,
+                        cap=game_cap,
+                        params=game_params,
                     ),
                     trend_candidates=(),
                 )
@@ -939,8 +953,8 @@ def simulate_character_season(
                         game_code=rec.game_code,
                         game_date=rec.game_date,
                         data_version=rec.data_version,
-                        ruleset_code=params.ruleset_code,
-                        params_version=params.params_version,
+                        ruleset_code=game_params.ruleset_code,
+                        params_version=game_params.params_version,
                         counts_for_growth=False,
                         skip_growth_reason=GrowthSkipReason.ABSENCE_CAPABILITY_DISABLED,
                         appearance_status=rec.appearance_status,
@@ -952,8 +966,8 @@ def simulate_character_season(
                             current=current,
                             peaks=peaks,
                             initial=initial,
-                            cap=cap,
-                            params=params,
+                            cap=game_cap,
+                            params=game_params,
                             skipped_events_by_attr=skipped_abs,
                         ),
                         trend_candidates=(),
@@ -962,15 +976,15 @@ def simulate_character_season(
                 continue
 
             consecutive_absences += 1
-            if consecutive_absences < params.absence_decay_start_streak:
+            if consecutive_absences < game_params.absence_decay_start_streak:
                 game_results.append(
                     GameGrowthResult(
                         game_id=rec.game_id,
                         game_code=rec.game_code,
                         game_date=rec.game_date,
                         data_version=rec.data_version,
-                        ruleset_code=params.ruleset_code,
-                        params_version=params.params_version,
+                        ruleset_code=game_params.ruleset_code,
+                        params_version=game_params.params_version,
                         counts_for_growth=False,
                         skip_growth_reason=GrowthSkipReason.ABSENCE_BELOW_THRESHOLD,
                         appearance_status=rec.appearance_status,
@@ -982,8 +996,8 @@ def simulate_character_season(
                             current=current,
                             peaks=peaks,
                             initial=initial,
-                            cap=cap,
-                            params=params,
+                            cap=game_cap,
+                            params=game_params,
                         ),
                         trend_candidates=(),
                     )
@@ -996,11 +1010,11 @@ def simulate_character_season(
             for attr in ALL_ATTRIBUTES:
                 pre_val = pre_frozen[attr]
                 peak = peaks[attr]
-                floor_val = max(initial[attr], _q2(peak * params.floor_peak_ratio))
+                floor_val = max(initial[attr], _q2(peak * game_params.floor_peak_ratio))
                 penalty = (
-                    params.absence_decay_sta
+                    game_params.absence_decay_sta
                     if attr is AttributeCode.STA
-                    else params.absence_decay_other
+                    else game_params.absence_decay_other
                 )
                 unrounded_delta = -penalty
                 raw_after = pre_val + unrounded_delta
@@ -1022,14 +1036,14 @@ def simulate_character_season(
                         consistency_hit=False,
                         consistency_window_size=0,
                         consistency_window_hits=0,
-                        consistency_threshold=_consistency_threshold(pre_val, params),
-                        consistency_mult=params.neutral_weight,
-                        lineage_weight=params.neutral_weight,
-                        item_mult=params.item_mult_default,
-                        diminishing_mult=params.neutral_weight,
+                        consistency_threshold=_consistency_threshold(pre_val, game_params),
+                        consistency_mult=game_params.neutral_weight,
+                        lineage_weight=game_params.neutral_weight,
+                        item_mult=game_params.item_mult_default,
+                        diminishing_mult=game_params.neutral_weight,
                         unrounded_delta=unrounded_delta,
                         actual_delta=actual_delta,
-                        cap_value=cap,
+                        cap_value=game_cap,
                         was_capped=False,
                         floor_value=floor_val,
                         was_floored=was_floored,
@@ -1043,8 +1057,8 @@ def simulate_character_season(
                     game_code=rec.game_code,
                     game_date=rec.game_date,
                     data_version=rec.data_version,
-                    ruleset_code=params.ruleset_code,
-                    params_version=params.params_version,
+                    ruleset_code=game_params.ruleset_code,
+                    params_version=game_params.params_version,
                     counts_for_growth=True,
                     skip_growth_reason=None,
                     appearance_status=rec.appearance_status,
@@ -1062,7 +1076,7 @@ def simulate_character_season(
         consecutive_absences = 0
         pre_frozen = dict(current)
         events_by_attr, skipped_by_attr, observable_by_attr, specific_hit = (
-            _evaluate_appeared_events(rec, params)
+            _evaluate_appeared_events(rec, game_params)
         )
 
         attr_details = []
@@ -1071,44 +1085,46 @@ def simulate_character_season(
         for attr in ALL_ATTRIBUTES:
             pre_val = pre_frozen[attr]
             peak = peaks[attr]
-            floor_val = max(initial[attr], _q2(peak * params.floor_peak_ratio))
+            floor_val = max(initial[attr], _q2(peak * game_params.floor_peak_ratio))
             is_obs = observable_by_attr[attr]
             is_hit = specific_hit[attr]
 
             # 只有該屬性本場具觀測機會時才進入近五場一致性觀察窗（§15.1）
             if is_obs:
                 obs_history[attr].append(is_hit)
-                recent_window = obs_history[attr][-params.consistency_window_size :]
+                recent_window = obs_history[attr][-game_params.consistency_window_size :]
                 win_size = len(recent_window)
                 win_hits = sum(1 for h in recent_window if h)
             else:
-                recent_window = obs_history[attr][-params.consistency_window_size :]
+                recent_window = obs_history[attr][-game_params.consistency_window_size :]
                 win_size = len(recent_window)
                 win_hits = sum(1 for h in recent_window if h)
 
-            threshold = _consistency_threshold(pre_val, params)
+            threshold = _consistency_threshold(pre_val, game_params)
             c_mult = _compute_consistency_mult(
                 observable=is_obs,
                 window_size=win_size,
                 window_hits=win_hits,
                 threshold=threshold,
-                params=params,
+                params=game_params,
             )
             l_weight = _lineage_weight(
                 lineage=character.lineage,
                 attr=attr,
                 rookie_weight=rookie_weight,
-                params=params,
+                params=game_params,
             )
-            i_mult = params.item_mult_default
-            d_mult = _diminishing_mult(pre_val, params)
+            i_mult = game_params.item_mult_default
+            d_mult = _diminishing_mult(pre_val, game_params)
 
             ev_list = tuple(events_by_attr[attr])
             base_gain = sum((e.base_value for e in ev_list), Decimal("0"))
             unrounded_delta = base_gain * c_mult * l_weight * i_mult * d_mult
             raw_after = pre_val + unrounded_delta
-            was_capped = raw_after > cap
-            capped_after = min(raw_after, cap)
+            # BL13a（BL12 審查重要 1）：上限只擋增加，絕不砍掉玩家已取得的成長
+            effective_cap = max(game_cap, pre_val)
+            was_capped = raw_after > effective_cap
+            capped_after = min(raw_after, effective_cap)
             post_val = _q2(capped_after)
             actual_delta = post_val - pre_val
             new_peak = max(peak, post_val)
@@ -1136,7 +1152,7 @@ def simulate_character_season(
                     diminishing_mult=d_mult,
                     unrounded_delta=unrounded_delta,
                     actual_delta=actual_delta,
-                    cap_value=cap,
+                    cap_value=game_cap,
                     was_capped=was_capped,
                     floor_value=floor_val,
                     was_floored=False,
@@ -1147,31 +1163,36 @@ def simulate_character_season(
             # §15.1 趨勢試算（不重疊前 10 場 vs 近 5 場，前期 >= 40%、降幅 >= 30pp，每 5 場最多一次；不改屬性值）
             if enable_trend_trial and is_obs:
                 hist = obs_history[attr]
-                needed = params.trend_prior_window + params.trend_recent_window
+                needed = game_params.trend_prior_window + game_params.trend_recent_window
                 cur_idx = len(hist) - 1
                 last_idx = last_trend_trigger_idx[attr]
-                cooldown_ok = last_idx is None or (cur_idx - last_idx) >= params.trend_cooldown_games
+                cooldown_ok = (
+                    last_idx is None or (cur_idx - last_idx) >= game_params.trend_cooldown_games
+                )
                 if len(hist) >= needed and cooldown_ok:
-                    recent_slice = hist[-params.trend_recent_window :]
-                    prior_slice = hist[-needed : -params.trend_recent_window]
+                    recent_slice = hist[-game_params.trend_recent_window :]
+                    prior_slice = hist[-needed : -game_params.trend_recent_window]
                     prior_rate = Decimal(sum(1 for x in prior_slice if x)) / Decimal(
-                        params.trend_prior_window
+                        game_params.trend_prior_window
                     )
                     recent_rate = Decimal(sum(1 for x in recent_slice if x)) / Decimal(
-                        params.trend_recent_window
+                        game_params.trend_recent_window
                     )
                     drop = prior_rate - recent_rate
-                    if prior_rate >= params.trend_min_prior_rate and drop >= params.trend_min_drop:
+                    if (
+                        prior_rate >= game_params.trend_min_prior_rate
+                        and drop >= game_params.trend_min_drop
+                    ):
                         last_trend_trigger_idx[attr] = cur_idx
                         trend_candidates.append(
                             TrendCandidate(
                                 attribute=attr,
-                                prior_window_size=params.trend_prior_window,
-                                recent_window_size=params.trend_recent_window,
+                                prior_window_size=game_params.trend_prior_window,
+                                recent_window_size=game_params.trend_recent_window,
                                 prior_hit_rate=prior_rate,
                                 recent_hit_rate=recent_rate,
                                 drop_ratio=drop,
-                                simulated_delta=params.trend_simulated_delta,
+                                simulated_delta=game_params.trend_simulated_delta,
                                 trial_only=True,
                             )
                         )
@@ -1182,8 +1203,8 @@ def simulate_character_season(
                 game_code=rec.game_code,
                 game_date=rec.game_date,
                 data_version=rec.data_version,
-                ruleset_code=params.ruleset_code,
-                params_version=params.params_version,
+                ruleset_code=game_params.ruleset_code,
+                params_version=game_params.params_version,
                 counts_for_growth=True,
                 skip_growth_reason=None,
                 appearance_status=rec.appearance_status,

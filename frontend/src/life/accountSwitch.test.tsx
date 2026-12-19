@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider, useAuth } from "@/auth/AuthContext";
 import { LifeHomePage } from "@/pages/life/LifeHomePage";
+import { LifeReportPage } from "@/pages/life/LifeReportPage";
 
 import { LifeNavItem } from "./LifeNavItem";
 import { specExampleCard } from "./testing/cardFixtures";
-import { FakeLifeServer } from "./testing/fakeLifeServer";
+import { FakeLifeServer, milestone } from "./testing/fakeLifeServer";
+import { historyItem, readySummary } from "./testing/summaryFixtures";
 
 // BL11b 驗收 9：A 帳號看完換 B 帳號，畫面不會閃過 A 的卡片。
 // BL07 審查細節 3：登出後同分頁改登 super_admin，不會發出 GET /life/me。
@@ -39,8 +41,9 @@ const keep = (api: AuthApi) => {
 const lifeMeCalls: string[] = [];
 let nextLoginToken = "tok-b";
 
-function setup() {
+function setup(configure?: (servers: Record<string, FakeLifeServer>) => void, initialPath = "/life") {
   const servers: Record<string, FakeLifeServer> = { "tok-a": accountServer("甲方對手隊"), "tok-b": accountServer("乙方對手隊") };
+  configure?.(servers);
   const fetchImpl = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
     const token = new Headers(init.headers).get("Authorization")?.replace("Bearer ", "") ?? "";
@@ -68,12 +71,13 @@ function setup() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <Capture onAuth={keep} />
-        <MemoryRouter initialEntries={["/life"]}>
+        <MemoryRouter initialEntries={[initialPath]}>
           <nav>
             <LifeNavItem />
           </nav>
           <Routes>
             <Route path="/life" element={<LifeHomePage />} />
+            <Route path="/life/seasons/:characterId/report" element={<LifeReportPage />} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -95,7 +99,7 @@ describe("換帳號不留下上一個帳號的野球人生資料", () => {
   it("A 看完換 B：畫面從頭到尾不會閃過 A 的卡片", async () => {
     nextLoginToken = "tok-b";
     setup();
-    expect(await screen.findByText(/甲方對手隊/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/甲方對手隊/)).length).toBeGreaterThan(0);
 
     const seenA: string[] = [];
     const observer = new MutationObserver(() => {
@@ -109,7 +113,66 @@ describe("換帳號不留下上一個帳號的野球人生資料", () => {
     await act(async () => {
       await captured.api!.login("b@life.test", "pw");
     });
-    expect(await screen.findByText(/乙方對手隊/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/乙方對手隊/)).length).toBeGreaterThan(0);
+    observer.disconnect();
+    expect(seenA).toEqual([]);
+  });
+
+  it("BL13b：A 的進行中挑戰、里程碑進度不會在換成 B 後閃現", async () => {
+    nextLoginToken = "tok-b";
+    setup((servers) => {
+      servers["tok-a"].challenge.current = {
+        choice_id: 1, target_code: "strikeout", status: "personal_goal_only", reason_code: "unreliable_game_time",
+        selected_at: "2026-04-05T08:00:00Z", effective_after: "2026-04-05T08:00:00Z", game_id: null,
+      };
+      servers["tok-a"].nextMilestone = milestone("season_hits_20", { current: 17, remaining: 3 });
+      servers["tok-b"].nextMilestone = milestone("season_games_10", { current: 4, remaining: 6 });
+    });
+    expect(await screen.findByText("拿下三振")).toBeInTheDocument();
+    expect(await screen.findByText(/還差 3 支安打/)).toBeInTheDocument();
+
+    const seenA: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("拿下三振") || text.includes("還差 3 支安打")) seenA.push(text);
+    });
+    await act(async () => {
+      await captured.api!.logout();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await act(async () => {
+      await captured.api!.login("b@life.test", "pw");
+    });
+    expect(await screen.findByText(/還差 6 場出賽/)).toBeInTheDocument();
+    expect(screen.getByTestId("active-challenge")).toHaveTextContent("目前沒有選目標");
+    observer.disconnect();
+    expect(seenA).toEqual([]);
+  });
+
+  it("BL14b：A 的歷代角色與年度報告不會在換成 B 後閃現（角色 id 相同）", async () => {
+    nextLoginToken = "tok-b";
+    setup((servers) => {
+      for (const [token, season] of [["tok-a", "甲方賽季"], ["tok-b", "乙方賽季"]] as const) {
+        servers[token].seed({ status: "archived" });
+        servers[token].history = [historyItem({ character_id: 12, season_name: season })];
+        servers[token].summaries.set(12, { kind: "ready", body: readySummary(12, { season_name: season }) });
+      }
+    }, "/life/seasons/12/report");
+    expect(await screen.findByRole("heading", { name: "年度球探報告：甲方賽季" })).toBeInTheDocument();
+
+    const seenA: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("甲方賽季")) seenA.push(text);
+    });
+    await act(async () => {
+      await captured.api!.logout();
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await act(async () => {
+      await captured.api!.login("b@life.test", "pw");
+    });
+    expect(await screen.findByRole("heading", { name: "年度球探報告：乙方賽季" })).toBeInTheDocument();
     observer.disconnect();
     expect(seenA).toEqual([]);
   });
@@ -117,7 +180,7 @@ describe("換帳號不留下上一個帳號的野球人生資料", () => {
   it("登出後同分頁改登 super_admin：不發出 GET /life/me（審查細節 3）", async () => {
     nextLoginToken = "tok-s";
     setup();
-    expect(await screen.findByText(/甲方對手隊/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/甲方對手隊/)).length).toBeGreaterThan(0);
     expect(lifeMeCalls).toContain("tok-a");
     await act(async () => {
       await captured.api!.logout();

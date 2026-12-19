@@ -257,6 +257,9 @@ def _cleanup_committed_league(db_engine, league_id: int) -> None:
             {"l": league_id},
         )
         for tbl in (
+            "life_badges",
+            "life_challenge_results",
+            "life_challenge_choices",
             "life_events",
             "life_game_results",
             "life_character_state",
@@ -392,7 +395,7 @@ def test_end_to_end_finalize_worker_to_card_spec_example_and_revision(db_session
     assert body["counts_for_growth"] is True
     assert body["skip_growth_reason"] is None
     assert body["ruleset"] == "R1"
-    assert body["badges"] == []
+    assert body["badges"] == ["season_first_hit"]
     assert body["challenge"] is None
     assert body["stats"]["batting"]["h"] == 2
     assert body["stats"]["batting"]["sh"] == 1

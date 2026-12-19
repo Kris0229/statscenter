@@ -239,15 +239,20 @@ describe("單張賽後卡", () => {
     expect(screen.getByText(/不會改變任何屬性數值/)).toBeInTheDocument();
   });
 
-  it("本聯盟未記錄：個人成績顯示「本聯盟未記錄」而不是 0；被跳過的事件也標示", async () => {
+  it("本聯盟未記錄：有記錄的欄位在前，未記錄的收成一行列出欄位名稱（不是 0）；被跳過的事件也標示", async () => {
     server = activeServer();
     server.putCard(specExampleCard());
     vi.stubGlobal("fetch", server.fetch);
     renderCard(24);
     const batting = await screen.findByRole("region", { name: "打擊" });
-    expect(within(batting).getByText("失誤").nextSibling).toHaveTextContent("本聯盟未記錄");
-    expect(within(batting).getByText("全壘打").nextSibling).toHaveTextContent("本聯盟未記錄");
+    const notRecorded = within(batting).getByTestId("stat-not-recorded");
+    expect(notRecorded).toHaveTextContent(/^本聯盟未記錄：/);
+    expect(notRecorded).toHaveTextContent(/失誤/);
+    expect(notRecorded).toHaveTextContent(/全壘打/);
+    expect(batting.querySelector('[data-stat="batting.e"]')).toBeNull();
     expect(within(batting).getByText("打數").nextSibling).toHaveTextContent("3");
+    // 有記錄的格子不會出現「本聯盟未記錄」
+    for (const dd of batting.querySelectorAll("[data-stat] dd")) expect(dd).not.toHaveTextContent("本聯盟未記錄");
     expect(screen.getByText("守備位置").nextSibling).toHaveTextContent("本聯盟未記錄");
     const def = screen.getByText("守備（DEF）").closest("li")!;
     fireEvent.click(within(def).getByRole("button", { name: /查看來源/ }));
@@ -263,10 +268,10 @@ describe("單張賽後卡", () => {
     expect(within(batting).getByText("四死球（保送＋觸身）").nextSibling).toHaveTextContent("1");
     expect(within(batting).queryByText("四壞")).not.toBeInTheDocument();
     expect(within(batting).queryByText("觸身")).not.toBeInTheDocument();
-    expect(within(batting).getByText("得分").nextSibling).toHaveTextContent("本聯盟未記錄");
+    expect(within(batting).getByTestId("stat-not-recorded")).toHaveTextContent("得分");
     const pitching = screen.getByRole("region", { name: "投球" });
-    expect(within(pitching).getByText("被安打").nextSibling).toHaveTextContent("本聯盟未記錄");
-    expect(within(pitching).getByText("被安打").nextSibling).not.toHaveTextContent(/^0$/);
+    expect(within(pitching).getByTestId("stat-not-recorded")).toHaveTextContent("被安打");
+    expect(pitching.querySelector('[data-stat="pitching.h"]')).toBeNull();
     expect(within(pitching).getByText("三振").nextSibling).toHaveTextContent("3");
   });
 
@@ -290,7 +295,8 @@ describe("單張賽後卡", () => {
 
     renderCard(61);
     const batting2 = await screen.findByRole("region", { name: "打擊" });
-    expect(within(batting2).getByText("四死球（保送＋觸身）").nextSibling).toHaveTextContent("本聯盟未記錄");
+    expect(within(batting2).getByTestId("stat-not-recorded")).toHaveTextContent("四死球（保送＋觸身）");
+    expect(batting2.querySelector('[data-stat="batting.bb_hp"]')).toBeNull();
   });
 
   it("投打兼任合併在一張卡；狀態調整期用圖示＋文字", async () => {

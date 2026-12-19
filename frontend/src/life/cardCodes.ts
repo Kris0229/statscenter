@@ -127,6 +127,45 @@ export const PITCHING_FIELDS: [string, string][] = [
 /** 保送、觸身沒有分開記錄時改顯示的合計欄（值用後端的 batting.bb_hp，前端不加總）。 */
 export const BB_HP_LABEL = "四死球（保送＋觸身）";
 
+export const NOT_RECORDED_TEXT = "本聯盟未記錄";
+
+/** 一格成績：key 是 not_recorded 用的完整鍵（batting.h）；missing 時 value 是「本聯盟未記錄」。 */
+export interface StatCell {
+  key: string;
+  label: string;
+  value: string;
+  missing: boolean;
+}
+
+function statCell(
+  group: Record<string, unknown>,
+  side: "batting" | "pitching",
+  field: string,
+  label: string,
+  missing: Set<string>,
+): StatCell {
+  const key = `${side}.${field}`;
+  const v = group[field];
+  if (missing.has(key) || typeof v !== "number") return { key, label, value: NOT_RECORDED_TEXT, missing: true };
+  return { key, label, value: key === "pitching.outs" ? inningsText(v) : String(v), missing: false };
+}
+
+/** 打擊各格（賽後卡與年度報告共用）。保送與觸身沒有分開記錄時（試辦預設），兩格改成一格合計，值直接用後端的 bb_hp。 */
+export function battingCells(batting: Record<string, unknown>, notRecorded: string[]): StatCell[] {
+  const missing = new Set(notRecorded);
+  const combineBbHp = missing.has("batting.bb") || missing.has("batting.hp");
+  return BATTING_FIELDS.flatMap(([field, label]) => {
+    if (combineBbHp && field === "hp") return [];
+    if (combineBbHp && field === "bb") return [statCell(batting, "batting", "bb_hp", BB_HP_LABEL, missing)];
+    return [statCell(batting, "batting", field, label, missing)];
+  });
+}
+
+export function pitchingCells(pitching: Record<string, unknown>, notRecorded: string[]): StatCell[] {
+  const missing = new Set(notRecorded);
+  return PITCHING_FIELDS.map(([field, label]) => statCell(pitching, "pitching", field, label, missing));
+}
+
 /** stats.not_recorded 可能出現的全部欄位鍵。 */
 export const STAT_FIELD_KEYS: string[] = [
   ...BATTING_FIELDS.map(([k]) => `batting.${k}`),

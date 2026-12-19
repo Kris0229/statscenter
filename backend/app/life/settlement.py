@@ -27,6 +27,14 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.life.aggregation import PlayerGameAggregate, aggregate_season_games
 from app.life.capabilities import LeagueCapabilities
+from app.life.challenge_engine import (
+    BLOCKING_UNFINALIZED_GAME_STATUSES,
+    ChallengeChoiceInput,
+    ChallengeDerivedResult,
+    ChallengeTarget,
+    UnfinalizedTeamGame,
+    evaluate_challenges,
+)
 from app.life.engine import (
     AttributeGameDetail,
     CharacterSeasonSimulation,
@@ -34,8 +42,13 @@ from app.life.engine import (
     GameGrowthResult,
     simulate_character_season,
 )
+from app.life.milestones import BadgeAwardSpec, evaluate_milestones
 from app.life.models import (
+    EVENT_ATTR_CODES,
+    LifeBadge,
     LifeBatch,
+    LifeChallengeChoice,
+    LifeChallengeResult,
     LifeCharacter,
     LifeCharacterState,
     LifeEvent,
@@ -44,9 +57,11 @@ from app.life.models import (
     LifeJob,
     LifeLeagueSettings,
     LifeRuleset,
+    LifeSeasonClosure,
+    LifeSeasonSummary,
 )
 from app.life.r1_params import R1Params
-from app.life.rulesets import current_r1_ruleset
+from app.life.rulesets import current_r1_ruleset, list_ruleset_versions, resolve_game_ruleset
 from app.models.game import Game, GameLineup, PitchingLine
 from app.models.roster import SeasonRoster
 from app.models.tenancy import League
@@ -54,6 +69,18 @@ from app.models.tenancy import League
 RETRY_BACKOFF_MINUTES: tuple[int, ...] = (1, 5, 30)
 _ERROR_CODE_RE = re.compile(r"[^a-z0-9_]+")
 _QUANT_2DP = Decimal("0.01")
+
+
+def _settleable_character_clause() -> Any:
+    """設計 §12.2：結算同時處理 active 角色與已確認封存（archived 且 activated_at 非空）角色。"""
+    return or_(
+        LifeCharacter.status == "active",
+        and_(LifeCharacter.status == "archived", LifeCharacter.activated_at.is_not(None)),
+    )
+
+
+def _is_settleable_character(char: LifeCharacter) -> bool:
+    return char.status == "active" or (char.status == "archived" and char.activated_at is not None)
 
 
 class TransientSettlementError(Exception):
@@ -239,6 +266,26 @@ def scan_pending_work(
         if tracked_gids:
             game_filter.append(Game.id.in_(sorted(tracked_gids)))
 
+        # 若聯盟內有處於 waiting_previous 的挑戰，連同作廢／取消／延賽場次一併追蹤以即時解除阻塞
+        waiting_season_ids = set(
+            db.execute(
+                select(LifeCharacter.season_id)
+                .join(LifeChallengeResult, LifeChallengeResult.character_id == LifeCharacter.id)
+                .where(
+                    LifeChallengeResult.league_id == league_id,
+                    LifeChallengeResult.status == "waiting_previous",
+                )
+                .distinct()
+            ).scalars().all()
+        )
+        if waiting_season_ids:
+            game_filter.append(
+                and_(
+                    Game.season_id.in_(sorted(waiting_season_ids)),
+                    Game.status.in_(("void", "cancelled", "postponed")),
+                )
+            )
+
         games = db.execute(
             select(Game)
             .where(Game.league_id == league_id, or_(*game_filter))
@@ -298,7 +345,7 @@ def scan_pending_work(
                     existing_job.next_run_at = min(existing_job.next_run_at, ts)
                     existing_job.updated_at = ts
 
-        # (b) 角色版本／剛確認創角掃描：character_replay
+        # (b) 角色版本／剛確認創角掃描：character_replay（含封存確認角色，§12.2）
         char_rows = db.execute(
             select(LifeCharacter, LifeCharacterState)
             .outerjoin(
@@ -310,7 +357,7 @@ def scan_pending_work(
             )
             .where(
                 LifeCharacter.league_id == league_id,
-                LifeCharacter.status == "active",
+                _settleable_character_clause(),
             )
             .order_by(LifeCharacter.id.asc())
         ).all()
@@ -408,6 +455,56 @@ def scan_pending_work(
                     if inserted_id is not None:
                         rec_enq += 1
 
+        # (d) 已封季賽季補漏：若已封季但仍有確認角色缺少年度球探報告，排入 reconcile
+        closed_missing_seasons = db.execute(
+            select(LifeSeasonClosure.season_id)
+            .join(
+                LifeCharacter,
+                and_(
+                    LifeCharacter.league_id == LifeSeasonClosure.league_id,
+                    LifeCharacter.season_id == LifeSeasonClosure.season_id,
+                    LifeCharacter.activated_at.is_not(None),
+                ),
+            )
+            .outerjoin(
+                LifeSeasonSummary,
+                and_(
+                    LifeSeasonSummary.league_id == LifeCharacter.league_id,
+                    LifeSeasonSummary.character_id == LifeCharacter.id,
+                ),
+            )
+            .where(
+                LifeSeasonClosure.league_id == league_id,
+                LifeSeasonSummary.id.is_(None),
+            )
+            .distinct()
+        ).scalars().all()
+        for c_sid in closed_missing_seasons:
+            inserted_id = db.execute(
+                pg_insert(LifeJob)
+                .values(
+                    league_id=league_id,
+                    season_id=int(c_sid),
+                    event_type="reconcile",
+                    data_version=0,
+                    source_fingerprint=f"season_close_backfill:{league_id}:{int(c_sid)}",
+                    state="pending",
+                    attempts=0,
+                    next_run_at=ts,
+                    created_at=ts,
+                    updated_at=ts,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["league_id", "season_id"],
+                    index_where=text(
+                        "event_type = 'reconcile' AND state IN ('pending', 'running')"
+                    ),
+                )
+                .returning(LifeJob.id)
+            ).scalar_one_or_none()
+            if inserted_id is not None:
+                rec_enq += 1
+
     db.flush()
     return ScanSummary(
         eligible_leagues=tuple(leagues),
@@ -504,35 +601,52 @@ def _aggregate_season_batched(
     *,
     league_id: int,
     season_id: int,
-    capabilities: LeagueCapabilities,
+    default_capabilities: LeagueCapabilities,
+    ruleset_versions: Sequence[LifeRuleset],
+    league_timezone: str,
     target_player_ids: Collection[int],
     batch_games: int,
-) -> dict[int, list[PlayerGameAggregate]]:
-    """以完整比賽日分批呼叫 BL08 聚合層，並於逐批篩出目標球員後即釋放整批結果。"""
+) -> tuple[dict[int, list[PlayerGameAggregate]], dict[int, LifeRuleset]]:
+    """以完整比賽日分批呼叫 BL08 聚合層，並逐場帶入該場歸屬規則集的能力開關（BL12 §9.1）。"""
     target_set = set(target_player_ids)
     records_by_player: dict[int, list[PlayerGameAggregate]] = {pid: [] for pid in target_set}
+    ruleset_by_gid: dict[int, LifeRuleset] = {}
     if not target_set:
-        return records_by_player
+        return records_by_player, ruleset_by_gid
 
-    final_pairs = [
-        (int(row.id), row.game_date)
-        for row in db.execute(
-            select(Game.id, Game.game_date)
-            .where(
-                Game.league_id == league_id,
-                Game.season_id == season_id,
-                Game.status == "final",
-            )
-            .order_by(Game.game_date.asc(), Game.id.asc())
-        ).all()
-    ]
+    final_rows = db.execute(
+        select(Game.id, Game.game_date, Game.start_time)
+        .where(
+            Game.league_id == league_id,
+            Game.season_id == season_id,
+            Game.status == "final",
+        )
+        .order_by(Game.game_date.asc(), Game.id.asc())
+    ).all()
+
+    final_pairs: list[tuple[int, date]] = []
+    caps_override_by_gid: dict[int, dict[str, str]] = {}
+    for row in final_rows:
+        gid = int(row.id)
+        final_pairs.append((gid, row.game_date))
+        rs = resolve_game_ruleset(
+            game_date=row.game_date,
+            start_time=row.start_time,
+            versions=ruleset_versions,
+            league_timezone=league_timezone,
+        )
+        ruleset_by_gid[gid] = rs
+        caps_override_by_gid[gid] = dict(rs.capabilities)
+
     for batch_gids in _partition_games_by_complete_date(final_pairs, max_batch_games=batch_games):
+        batch_overrides = {gid: caps_override_by_gid[gid] for gid in batch_gids}
         batch_result = aggregate_season_games(
             db,
             league_id=league_id,
             season_id=season_id,
-            capabilities=capabilities,
+            capabilities=default_capabilities,
             game_ids=batch_gids,
+            game_capability_overrides=batch_overrides,
         )
         for rec in batch_result.records:
             if rec.player_id in target_set:
@@ -540,7 +654,7 @@ def _aggregate_season_batched(
         # 明確釋放該批物件參照
         del batch_result
 
-    return records_by_player
+    return records_by_player, ruleset_by_gid
 
 
 def _build_stat_snapshot(rec: PlayerGameAggregate) -> dict[str, Any]:
@@ -592,6 +706,66 @@ def _build_stat_snapshot(rec: PlayerGameAggregate) -> dict[str, Any]:
             "er": rec.pitching.er,
         },
     }
+
+
+def _strip_revision_meta(detail: dict[str, Any]) -> dict[str, Any]:
+    """向後相容輔助函式：BL13a 起修訂中繼資料已搬至 life_game_results.revision 獨立欄位。"""
+    if "_revision" not in detail and "_revision_anchor" not in detail:
+        return detail
+    return {k: v for k, v in detail.items() if k not in ("_revision", "_revision_anchor")}
+
+
+def _extract_revision_anchor(card: LifeGameResult | None) -> dict[str, Any] | None:
+    """取得該張卡片上一次已定稿（ready）的屬性與成績基準，跨 revising／cancelled 保留供修訂差額比對。"""
+    if card is None:
+        return None
+    if card.state == "ready" and isinstance(card.after_attrs, dict) and card.after_attrs:
+        return {
+            "data_version": int(card.data_version),
+            "before_attrs": {
+                k: f"{Decimal(str(v)):.2f}"
+                for k, v in (card.before_attrs or {}).items()
+                if k in EVENT_ATTR_CODES
+            },
+            "after_attrs": {
+                k: f"{Decimal(str(v)):.2f}"
+                for k, v in card.after_attrs.items()
+                if k in EVENT_ATTR_CODES
+            },
+            "ruleset_id": card.ruleset_id,
+            "stat_snapshot": (
+                dict(card.stat_snapshot) if isinstance(card.stat_snapshot, dict) else None
+            ),
+        }
+    if isinstance(card.revision, dict) and isinstance(card.revision.get("_anchor"), dict):
+        return dict(card.revision["_anchor"])
+    if isinstance(card.detail, dict) and isinstance(card.detail.get("_revision_anchor"), dict):
+        return dict(card.detail["_revision_anchor"])
+    return None
+
+
+def _extract_existing_revision_public(card: LifeGameResult | None) -> dict[str, Any] | None:
+    """讀取既有卡片的公開修訂欄位（排除內部 _anchor），供保留前次修訂紀錄。"""
+    if card is None:
+        return None
+    raw = card.revision if isinstance(card.revision, dict) else None
+    if raw is None and isinstance(card.detail, dict) and isinstance(card.detail.get("_revision"), dict):
+        raw = card.detail["_revision"]
+    if not isinstance(raw, dict) or "revised_at" not in raw:
+        return None
+    return {k: v for k, v in raw.items() if k != "_anchor"}
+
+
+def _compute_attr_diffs(
+    prev_after: dict[str, str],
+    new_after: dict[str, str],
+) -> dict[str, str]:
+    diffs: dict[str, str] = {}
+    for code in EVENT_ATTR_CODES:
+        prev_d = Decimal(str(prev_after.get(code, "0.00")))
+        new_d = Decimal(str(new_after.get(code, "0.00")))
+        diffs[code] = f"{(new_d - prev_d):.2f}"
+    return diffs
 
 
 def _compute_result_hash(
@@ -727,17 +901,22 @@ def _affected_characters_for_game(
         LifeGameResult.league_id == league_id,
         LifeGameResult.game_id == game.id,
     )
+    waiting_cids = select(LifeChallengeResult.character_id).where(
+        LifeChallengeResult.league_id == league_id,
+        LifeChallengeResult.status == "waiting_previous",
+    )
 
     chars = db.execute(
         select(LifeCharacter)
         .where(
             LifeCharacter.league_id == league_id,
             LifeCharacter.season_id == game.season_id,
-            LifeCharacter.status == "active",
+            _settleable_character_clause(),
             or_(
                 LifeCharacter.player_id.in_(lineup_pids),
                 LifeCharacter.player_id.in_(pitch_pids),
                 LifeCharacter.id.in_(card_cids),
+                LifeCharacter.id.in_(waiting_cids),
             ),
         )
         .order_by(LifeCharacter.id.asc())
@@ -749,6 +928,8 @@ def _affected_characters_for_game(
 class _CardUpdatePlan:
     game_id: int
     data_version: int
+    ruleset_id: int
+    params_version: str
     state: str
     counts_for_growth: bool
     skip_growth_reason: str | None
@@ -756,27 +937,44 @@ class _CardUpdatePlan:
     before_attrs: dict[str, str]
     after_attrs: dict[str, str]
     detail: dict[str, Any]
+    revision: dict[str, Any] | None
     result_hash: str
     event_specs: list[tuple[int, str, str, Decimal]]
     existing_card_id: int | None
 
 
 @dataclass
+class _ChallengeResultUpdatePlan:
+    derived: ChallengeDerivedResult
+    existing_result_id: int | None
+
+
+@dataclass
 class _CharacterReplayPlan:
     character: LifeCharacter
-    ruleset_id: int
-    params_version: str
+    batch_ruleset_id: int
     start_char_version: int
     start_latest_batch_id: int | None
+    start_latest_choice_id: int | None
     existing_state_exists: bool
     existing_state_changed: bool
     current_attributes: dict[str, str]
     season_peaks: dict[str, str]
     card_plans: list[_CardUpdatePlan]
+    badge_ids_to_supersede: list[int]
+    badges_to_insert: list[BadgeAwardSpec]
+    challenge_result_plans: list[_ChallengeResultUpdatePlan]
 
     @property
     def has_any_change(self) -> bool:
-        return bool(self.card_plans) or (not self.existing_state_exists) or self.existing_state_changed
+        return (
+            bool(self.card_plans)
+            or bool(self.badge_ids_to_supersede)
+            or bool(self.badges_to_insert)
+            or bool(self.challenge_result_plans)
+            or (not self.existing_state_exists)
+            or self.existing_state_changed
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -890,8 +1088,29 @@ def _execute_job_inner(
     settings_row = db.get(LifeLeagueSettings, league_id)
     league_tz = settings_row.timezone if settings_row is not None else "Asia/Taipei"
 
-    # 確保聯盟預設 R1 規則集已存在且含完整 R1 參數（驗收條件 #12）
-    default_ruleset: LifeRuleset = current_r1_ruleset(db, league_id, now=ts)
+    # 確保聯盟至少已有第 1 版 R1 規則集，並載入全部版本供逐場歸屬（BL12 §9.1）
+    all_rulesets: list[LifeRuleset] = list_ruleset_versions(db, league_id)
+    effective_candidates = [rs for rs in all_rulesets if rs.effective_at <= ts]
+    if effective_candidates:
+        latest_ruleset = effective_candidates[-1]
+    elif all_rulesets:
+        # 已有版本但生效時間皆晚於 ts（例如預先排程的第 1 版）：依 §9.1 仍取第 1 版
+        latest_ruleset = all_rulesets[0]
+    else:
+        latest_ruleset = current_r1_ruleset(db, league_id, now=ts)
+        all_rulesets = [latest_ruleset]
+    params_by_rs_id: dict[int, R1Params] = {
+        rs.id: R1Params.from_json_dict(rs.params) for rs in all_rulesets
+    }
+    caps_by_rs_id: dict[int, LeagueCapabilities] = {
+        rs.id: LeagueCapabilities.from_mapping(rs.capabilities) for rs in all_rulesets
+    }
+    latest_params = params_by_rs_id.get(
+        latest_ruleset.id, R1Params.from_json_dict(latest_ruleset.params)
+    )
+    latest_caps = caps_by_rs_id.get(
+        latest_ruleset.id, LeagueCapabilities.from_mapping(latest_ruleset.capabilities)
+    )
 
     # 1. 解析目標賽季與受影響角色
     target_game: Game | None = None
@@ -914,7 +1133,7 @@ def _execute_job_inner(
         char = db.get(LifeCharacter, job.character_id)
         if char is None or char.league_id != league_id:
             raise DataIncompleteError("character_not_found")
-        if char.status == "active":
+        if _is_settleable_character(char):
             season_id = char.season_id
             characters = [char]
         else:
@@ -930,7 +1149,7 @@ def _execute_job_inner(
                 .where(
                     LifeCharacter.league_id == league_id,
                     LifeCharacter.season_id == season_id,
-                    LifeCharacter.status == "active",
+                    _settleable_character_clause(),
                 )
                 .order_by(LifeCharacter.id.asc())
             ).scalars().all()
@@ -938,7 +1157,17 @@ def _execute_job_inner(
     else:
         raise DataIncompleteError("unknown_event_type")
 
-    # 2. 預載快照、既有狀態、既有卡片、最新批次與分批聚合資料（全為批次查詢）
+    # 2. 預載封季紀錄、快照、既有狀態、既有卡片、最新批次與分批聚合資料（全為批次查詢）
+    season_closure: LifeSeasonClosure | None = (
+        db.execute(
+            select(LifeSeasonClosure).where(
+                LifeSeasonClosure.league_id == league_id,
+                LifeSeasonClosure.season_id == season_id,
+            )
+        ).scalar_one_or_none()
+        if season_id is not None
+        else None
+    )
     char_ids = [c.id for c in characters]
     plans: list[_CharacterReplayPlan] = []
 
@@ -957,43 +1186,6 @@ def _execute_job_inner(
                 )
             ).scalars().all()
         }
-        # 依驗收條件 #12：重播已有批次的角色沿用該批次綁定的 ruleset，新角色採用目前生效 R1 規則集
-        active_batch_ids = [st.active_batch_id for st in existing_states.values()]
-        batch_ruleset_id_by_bid: dict[int, int] = {}
-        if active_batch_ids:
-            for bid, rsid in db.execute(
-                select(LifeBatch.id, LifeBatch.ruleset_id).where(
-                    LifeBatch.league_id == league_id,
-                    LifeBatch.id.in_(active_batch_ids),
-                )
-            ).all():
-                batch_ruleset_id_by_bid[int(bid)] = int(rsid)
-
-        bound_ruleset_ids = {default_ruleset.id} | set(batch_ruleset_id_by_bid.values())
-        rulesets_by_id: dict[int, LifeRuleset] = {default_ruleset.id: default_ruleset}
-        extra_rs_ids = sorted(bound_ruleset_ids - {default_ruleset.id})
-        if extra_rs_ids:
-            for rs_obj in db.execute(
-                select(LifeRuleset).where(
-                    LifeRuleset.league_id == league_id,
-                    LifeRuleset.id.in_(extra_rs_ids),
-                )
-            ).scalars().all():
-                rulesets_by_id[rs_obj.id] = rs_obj
-
-        ruleset_by_cid: dict[int, LifeRuleset] = {}
-        for c in characters:
-            ex_st = existing_states.get(c.id)
-            bound_rs_id = (
-                batch_ruleset_id_by_bid.get(ex_st.active_batch_id)
-                if ex_st is not None
-                else None
-            )
-            ruleset_by_cid[c.id] = (
-                rulesets_by_id[bound_rs_id]
-                if bound_rs_id is not None and bound_rs_id in rulesets_by_id
-                else default_ruleset
-            )
 
         existing_cards_by_cid: dict[int, dict[int, LifeGameResult]] = defaultdict(dict)
         for card in db.execute(
@@ -1017,24 +1209,91 @@ def _execute_job_inner(
             if bid is not None
         }
 
-        # 以完整比賽日分批聚合整季，依各規則集能力開關分組共用聚合結果
-        chars_by_ruleset_id: dict[int, list[LifeCharacter]] = defaultdict(list)
-        for c in characters:
-            chars_by_ruleset_id[ruleset_by_cid[c.id].id].append(c)
-
-        records_by_pid: dict[int, list[PlayerGameAggregate]] = {}
-        for rs_id, rs_chars in chars_by_ruleset_id.items():
-            rs_obj = rulesets_by_id[rs_id]
-            rs_caps = LeagueCapabilities.from_mapping(rs_obj.capabilities)
-            part = _aggregate_season_batched(
-                db,
-                league_id=league_id,
-                season_id=season_id,
-                capabilities=rs_caps,
-                target_player_ids=[c.player_id for c in rs_chars],
-                batch_games=max_batch,
+        # BL13a 預載：有效徽章、挑戰選擇歷程；僅於存在選擇時才預載既有挑戰結果與未定稿比賽（維持低查詢次數）
+        existing_badges_by_cid: dict[int, dict[tuple[str, str], LifeBadge]] = defaultdict(dict)
+        for b_row in db.execute(
+            select(LifeBadge).where(
+                LifeBadge.league_id == league_id,
+                LifeBadge.character_id.in_(char_ids),
+                LifeBadge.superseded_at.is_(None),
             )
-            records_by_pid.update(part)
+        ).scalars().all():
+            existing_badges_by_cid[b_row.character_id][(b_row.badge_code, b_row.scope_key)] = b_row
+
+        choices_by_cid: dict[int, list[ChallengeChoiceInput]] = defaultdict(list)
+        latest_choice_by_cid: dict[int, int] = {}
+        any_choices = False
+        for ch_row in db.execute(
+            select(LifeChallengeChoice)
+            .where(
+                LifeChallengeChoice.league_id == league_id,
+                LifeChallengeChoice.character_id.in_(char_ids),
+            )
+            .order_by(LifeChallengeChoice.selected_at.asc(), LifeChallengeChoice.id.asc())
+        ).scalars().all():
+            any_choices = True
+            choices_by_cid[ch_row.character_id].append(
+                ChallengeChoiceInput(
+                    choice_id=ch_row.id,
+                    target_code=(
+                        ChallengeTarget(ch_row.target_code)
+                        if ch_row.target_code is not None
+                        else None
+                    ),
+                    selected_at=ch_row.selected_at,
+                )
+            )
+            prev_max = latest_choice_by_cid.get(ch_row.character_id)
+            if prev_max is None or ch_row.id > prev_max:
+                latest_choice_by_cid[ch_row.character_id] = ch_row.id
+
+        existing_ch_results_by_cid: dict[int, dict[int, LifeChallengeResult]] = defaultdict(dict)
+        unfinalized_team_games: list[UnfinalizedTeamGame] = []
+        if any_choices:
+            for cr_row in db.execute(
+                select(LifeChallengeResult).where(
+                    LifeChallengeResult.league_id == league_id,
+                    LifeChallengeResult.character_id.in_(char_ids),
+                )
+            ).scalars().all():
+                existing_ch_results_by_cid[cr_row.character_id][cr_row.choice_id] = cr_row
+
+            for ug in db.execute(
+                select(
+                    Game.id,
+                    Game.game_date,
+                    Game.start_time,
+                    Game.home_team_id,
+                    Game.away_team_id,
+                    Game.status,
+                ).where(
+                    Game.league_id == league_id,
+                    Game.season_id == season_id,
+                    Game.status.in_(tuple(sorted(BLOCKING_UNFINALIZED_GAME_STATUSES))),
+                )
+            ).all():
+                unfinalized_team_games.append(
+                    UnfinalizedTeamGame(
+                        game_id=int(ug.id),
+                        game_date=ug.game_date,
+                        start_time=ug.start_time,
+                        home_team_id=int(ug.home_team_id),
+                        away_team_id=int(ug.away_team_id),
+                        status=str(ug.status),
+                    )
+                )
+
+        # 以完整比賽日分批聚合整季，所有角色共用同份逐場規則集歸屬與聚合結果（BL12 §9.1）
+        records_by_pid, ruleset_by_gid = _aggregate_season_batched(
+            db,
+            league_id=league_id,
+            season_id=season_id,
+            default_capabilities=latest_caps,
+            ruleset_versions=all_rulesets,
+            league_timezone=league_tz,
+            target_player_ids=[c.player_id for c in characters],
+            batch_games=max_batch,
+        )
 
         # 載入所有需要寫卡的比賽物件（用於同聯盟／同賽季檢查）
         needed_gids: set[int] = set()
@@ -1052,18 +1311,21 @@ def _execute_job_inner(
             ).scalars().all():
                 games_by_id[g_obj.id] = g_obj
 
-        # 3. 逐角色純記憶體重播整季並計算雜湊差異
+        # 3. 逐角色純記憶體重播整季（逐場套用該場規則集版本）並計算雜湊差異
         for char in characters:
-            char_ruleset = ruleset_by_cid[char.id]
-            char_params = R1Params.from_json_dict(char_ruleset.params)
             snap = snapshots_by_cid[char.id]
             player_recs = records_by_pid.get(char.player_id, [])
             rec_by_gid = {r.game_id: r for r in player_recs}
+            params_by_game = {
+                rec.game_id: params_by_rs_id[ruleset_by_gid[rec.game_id].id]
+                for rec in player_recs
+            }
 
             sim: CharacterSeasonSimulation = simulate_character_season(
                 snap,
                 player_recs,
-                params=char_params,
+                params=latest_params,
+                params_by_game=params_by_game,
             )
 
             cur_attrs_dict = {k.value: str(v) for k, v in sim.final_attributes}
@@ -1079,6 +1341,8 @@ def _execute_job_inner(
                     raise DataIncompleteError("game_not_found")
                 assert_same_league_and_season(league_id=league_id, character=char, game=g_obj)
 
+                g_ruleset = ruleset_by_gid[g_res.game_id]
+                g_params = params_by_rs_id[g_ruleset.id]
                 rec = rec_by_gid[g_res.game_id]
                 stat_snap = _build_stat_snapshot(rec)
                 before_attrs = {a.attribute.value: str(a.pre_value) for a in g_res.attributes}
@@ -1096,16 +1360,51 @@ def _execute_job_inner(
                     before_attrs=before_attrs,
                     after_attrs=after_attrs,
                     detail=detail_json,
-                    ruleset_id=char_ruleset.id,
+                    ruleset_id=g_ruleset.id,
                 )
                 ex = existing_cards.get(g_res.game_id)
-                if ex is not None and ex.result_hash == r_hash:
+                if ex is not None and ex.result_hash == r_hash and ex.ruleset_id == g_ruleset.id:
                     continue
+
+                # 記錄修訂前後差額與上一版成績快照於獨立欄位 revision（BL12 審查細節 4、SPEC §3.6）
+                rev_payload: dict[str, Any] | None = None
+                if ex is not None:
+                    anchor = _extract_revision_anchor(ex)
+                    prev_pub = _extract_existing_revision_public(ex)
+                    if anchor is not None and anchor.get("after_attrs"):
+                        prev_after = dict(anchor["after_attrs"])
+                        diffs = _compute_attr_diffs(prev_after, after_attrs)
+                        prev_dv = int(anchor.get("data_version", ex.data_version))
+                        prev_rs_id = anchor.get("ruleset_id")
+                        has_diff = any(Decimal(v) != Decimal("0.00") for v in diffs.values())
+                        rs_changed = prev_rs_id is not None and int(prev_rs_id) != g_ruleset.id
+                        if g_res.data_version != prev_dv:
+                            rev_reason = "game_revised"
+                        elif rs_changed:
+                            rev_reason = "ruleset_changed"
+                        else:
+                            rev_reason = "upstream_replayed"
+                        if has_diff or g_res.data_version != prev_dv or rs_changed:
+                            rev_payload = {
+                                "revised_at": ts.isoformat(),
+                                "reason": rev_reason,
+                                "previous_data_version": prev_dv,
+                                "previous_after_attrs": prev_after,
+                                "after_diffs": diffs,
+                                "previous_stat_snapshot": anchor.get("stat_snapshot"),
+                                "previous_ruleset_id": prev_rs_id,
+                            }
+                        elif prev_pub is not None:
+                            rev_payload = prev_pub
+                    elif prev_pub is not None:
+                        rev_payload = prev_pub
 
                 card_plans.append(
                     _CardUpdatePlan(
                         game_id=g_res.game_id,
                         data_version=g_res.data_version,
+                        ruleset_id=g_ruleset.id,
+                        params_version=g_params.params_version,
                         state="ready",
                         counts_for_growth=g_res.counts_for_growth,
                         skip_growth_reason=skip_reason,
@@ -1113,6 +1412,7 @@ def _execute_job_inner(
                         before_attrs=before_attrs,
                         after_attrs=after_attrs,
                         detail=detail_json,
+                        revision=rev_payload,
                         result_hash=r_hash,
                         event_specs=_build_event_specs_for_game(g_res),
                         existing_card_id=(ex.id if ex is not None else None),
@@ -1128,6 +1428,14 @@ def _execute_job_inner(
                     continue
                 assert_same_league_and_season(league_id=league_id, character=char, game=g_obj)
 
+                g_ruleset = resolve_game_ruleset(
+                    game_date=g_obj.game_date,
+                    start_time=g_obj.start_time,
+                    versions=all_rulesets,
+                    league_timezone=league_tz,
+                )
+                g_params = params_by_rs_id[g_ruleset.id]
+
                 if g_obj.status == "void":
                     new_state = "cancelled"
                     skip_reason = "game_void"
@@ -1138,11 +1446,22 @@ def _execute_job_inner(
                     new_state = "cancelled"
                     skip_reason = "removed_from_game"
 
-                empty_detail = {
+                anchor = _extract_revision_anchor(ex_card)
+                prev_pub = _extract_existing_revision_public(ex_card)
+                if new_state == "revising":
+                    # SPEC §3.6：重開後標記修訂中，保留上次結算快照供參照（不因後續新場次浮動）
+                    card_before = dict(ex_card.before_attrs or {})
+                    card_after = dict(ex_card.after_attrs or {})
+                else:
+                    # 已取消／移出名單不計屬性；固定為空字典，避免後續新場次造成雜湊空轉
+                    card_before = {}
+                    card_after = {}
+
+                empty_detail: dict[str, Any] = {
                     "game_id": g_obj.id,
                     "game_status": g_obj.status,
-                    "ruleset_code": char_params.ruleset_code,
-                    "params_version": char_params.params_version,
+                    "ruleset_code": g_params.ruleset_code,
+                    "params_version": g_params.params_version,
                     "counts_for_growth": False,
                     "skip_growth_reason": skip_reason,
                 }
@@ -1152,28 +1471,123 @@ def _execute_job_inner(
                     counts_for_growth=False,
                     skip_growth_reason=skip_reason,
                     stat_snapshot=ex_card.stat_snapshot,
-                    before_attrs=cur_attrs_dict,
-                    after_attrs=cur_attrs_dict,
+                    before_attrs=card_before,
+                    after_attrs=card_after,
                     detail=empty_detail,
-                    ruleset_id=char_ruleset.id,
+                    ruleset_id=g_ruleset.id,
                 )
-                if ex_card.result_hash == r_hash:
+                if ex_card.result_hash == r_hash and ex_card.ruleset_id == g_ruleset.id:
                     continue
+
+                non_ready_rev: dict[str, Any] | None = None
+                if new_state == "cancelled" and anchor is not None and anchor.get("after_attrs"):
+                    prev_after = dict(anchor["after_attrs"])
+                    prev_before = dict(anchor.get("before_attrs") or prev_after)
+                    non_ready_rev = {
+                        "revised_at": ts.isoformat(),
+                        "reason": skip_reason,
+                        "previous_data_version": int(anchor.get("data_version", ex_card.data_version)),
+                        "previous_after_attrs": prev_after,
+                        "after_diffs": _compute_attr_diffs(prev_after, prev_before),
+                        "previous_stat_snapshot": anchor.get("stat_snapshot"),
+                        "previous_ruleset_id": anchor.get("ruleset_id"),
+                    }
+                elif new_state == "revising" and (
+                    ex_card.state == "cancelled"
+                    or (prev_pub is not None and prev_pub.get("reason") in ("game_void", "removed_from_game"))
+                ):
+                    # BL12 審查細節 3：作廢或移出後又重開，修訂原因更新為 game_reopened，不可停在舊的作廢理由
+                    base_rev = dict(prev_pub or {})
+                    if anchor is not None and anchor.get("after_attrs") and "previous_after_attrs" not in base_rev:
+                        prev_after = dict(anchor["after_attrs"])
+                        prev_before = dict(anchor.get("before_attrs") or prev_after)
+                        base_rev["previous_data_version"] = int(anchor.get("data_version", ex_card.data_version))
+                        base_rev["previous_after_attrs"] = prev_after
+                        base_rev["after_diffs"] = _compute_attr_diffs(prev_after, prev_before)
+                        base_rev["previous_stat_snapshot"] = anchor.get("stat_snapshot")
+                        base_rev["previous_ruleset_id"] = anchor.get("ruleset_id")
+                    if "previous_after_attrs" in base_rev:
+                        base_rev["revised_at"] = ts.isoformat()
+                        base_rev["reason"] = "game_reopened"
+                        non_ready_rev = base_rev
+                elif prev_pub is not None:
+                    non_ready_rev = dict(prev_pub)
+
+                if anchor is not None:
+                    if non_ready_rev is None:
+                        non_ready_rev = {"_anchor": anchor}
+                    else:
+                        non_ready_rev["_anchor"] = anchor
 
                 card_plans.append(
                     _CardUpdatePlan(
                         game_id=old_gid,
                         data_version=g_obj.data_version,
+                        ruleset_id=g_ruleset.id,
+                        params_version=g_params.params_version,
                         state=new_state,
                         counts_for_growth=False,
                         skip_growth_reason=skip_reason,
                         stat_snapshot=ex_card.stat_snapshot,
-                        before_attrs=cur_attrs_dict,
-                        after_attrs=cur_attrs_dict,
+                        before_attrs=card_before,
+                        after_attrs=card_after,
                         detail=empty_detail,
+                        revision=non_ready_rev,
                         result_hash=r_hash,
                         event_specs=[],
                         existing_card_id=ex_card.id,
+                    )
+                )
+
+            # BL13a：純函式推導季里程碑與下一場挑戰（絕不影響八項屬性）
+            caps_by_gid_char = {
+                rec.game_id: caps_by_rs_id[ruleset_by_gid[rec.game_id].id]
+                for rec in player_recs
+            }
+            ms_eval = evaluate_milestones(
+                season_id=season_id,
+                records=player_recs,
+                caps_by_game=caps_by_gid_char,
+                current_caps=latest_caps,
+            )
+            ch_eval = evaluate_challenges(
+                character=snap,
+                choices=choices_by_cid.get(char.id, ()),
+                final_records=player_recs,
+                caps_by_game=caps_by_gid_char,
+                current_caps=latest_caps,
+                unfinalized_team_games=unfinalized_team_games,
+                season_closed_at=(season_closure.closed_at if season_closure is not None else None),
+            )
+
+            desired_badges: dict[tuple[str, str], BadgeAwardSpec] = {
+                (b.badge_code, b.scope_key): b for b in (*ms_eval.badges, *ch_eval.badges)
+            }
+            ex_badges = existing_badges_by_cid.get(char.id, {})
+            badge_ids_to_supersede: list[int] = []
+            superseded_keys: set[tuple[str, str]] = set()
+            for key, ex_b in ex_badges.items():
+                want = desired_badges.get(key)
+                if want is None or (ex_b.game_id, ex_b.data_version) != (want.game_id, want.data_version):
+                    badge_ids_to_supersede.append(ex_b.id)
+                    superseded_keys.add(key)
+
+            badges_to_insert: list[BadgeAwardSpec] = [
+                b
+                for key, b in desired_badges.items()
+                if key not in ex_badges or key in superseded_keys
+            ]
+
+            ex_ch_results = existing_ch_results_by_cid.get(char.id, {})
+            ch_result_plans: list[_ChallengeResultUpdatePlan] = []
+            for dr in ch_eval.results:
+                ex_cr = ex_ch_results.get(dr.choice_id)
+                if ex_cr is not None and ex_cr.result_hash == dr.result_hash:
+                    continue
+                ch_result_plans.append(
+                    _ChallengeResultUpdatePlan(
+                        derived=dr,
+                        existing_result_id=(ex_cr.id if ex_cr is not None else None),
                     )
                 )
 
@@ -1187,15 +1601,18 @@ def _execute_job_inner(
             plans.append(
                 _CharacterReplayPlan(
                     character=char,
-                    ruleset_id=char_ruleset.id,
-                    params_version=char_params.params_version,
+                    batch_ruleset_id=latest_ruleset.id,
                     start_char_version=char.version,
                     start_latest_batch_id=latest_batch_by_cid.get(char.id),
+                    start_latest_choice_id=latest_choice_by_cid.get(char.id),
                     existing_state_exists=(ex_st is not None),
                     existing_state_changed=state_changed,
                     current_attributes=cur_attrs_dict,
                     season_peaks=peaks_dict,
                     card_plans=card_plans,
+                    badge_ids_to_supersede=badge_ids_to_supersede,
+                    badges_to_insert=badges_to_insert,
+                    challenge_result_plans=ch_result_plans,
                 )
             )
 
@@ -1236,17 +1653,30 @@ def _execute_job_inner(
                 is_stale = True
 
     if not is_stale and changed_plans:
+        changed_plan_cids = [p.character.id for p in changed_plans]
         latest_now_by_cid = {
             int(cid): int(bid)
             for cid, bid in db.execute(
                 select(LifeBatch.character_id, func.max(LifeBatch.id))
                 .where(
                     LifeBatch.league_id == league_id,
-                    LifeBatch.character_id.in_([p.character.id for p in changed_plans]),
+                    LifeBatch.character_id.in_(changed_plan_cids),
                 )
                 .group_by(LifeBatch.character_id)
             ).all()
             if bid is not None
+        }
+        latest_choice_now_by_cid = {
+            int(cid): int(chid)
+            for cid, chid in db.execute(
+                select(LifeChallengeChoice.character_id, func.max(LifeChallengeChoice.id))
+                .where(
+                    LifeChallengeChoice.league_id == league_id,
+                    LifeChallengeChoice.character_id.in_(changed_plan_cids),
+                )
+                .group_by(LifeChallengeChoice.character_id)
+            ).all()
+            if chid is not None
         }
         for plan in changed_plans:
             fresh_char = locked_chars.get(plan.character.id)
@@ -1254,6 +1684,7 @@ def _execute_job_inner(
                 fresh_char is None
                 or fresh_char.version != plan.start_char_version
                 or latest_now_by_cid.get(plan.character.id) != plan.start_latest_batch_id
+                or latest_choice_now_by_cid.get(plan.character.id) != plan.start_latest_choice_id
             ):
                 is_stale = True
                 break
@@ -1266,7 +1697,7 @@ def _execute_job_inner(
                     league_id=league_id,
                     character_id=plan.character.id,
                     job_id=job.id,
-                    ruleset_id=plan.ruleset_id,
+                    ruleset_id=plan.batch_ruleset_id,
                     character_version=plan.start_char_version,
                     state="discarded",
                     created_at=ts,
@@ -1310,7 +1741,7 @@ def _execute_job_inner(
                 league_id=league_id,
                 character_id=char.id,
                 job_id=job.id,
-                ruleset_id=plan.ruleset_id,
+                ruleset_id=plan.batch_ruleset_id,
                 character_version=char.version,
                 state="active",
                 created_at=ts,
@@ -1339,15 +1770,35 @@ def _execute_job_inner(
                 .values(superseded_at=ts)
             )
 
-        # 6d. 收集全部新事件、新增卡片、既有卡片更新與角色狀態更新
+        # 6c-2. 單支批次 UPDATE 將被撤銷或移動的舊有效徽章標上 superseded_at（須早於 6d 插入新徽章以滿足部分唯一索引）
+        all_badge_ids_to_supersede = [
+            bid
+            for plan in changed_plans
+            for bid in plan.badge_ids_to_supersede
+        ]
+        if all_badge_ids_to_supersede:
+            db.execute(
+                update(LifeBadge)
+                .where(
+                    LifeBadge.league_id == league_id,
+                    LifeBadge.id.in_(all_badge_ids_to_supersede),
+                    LifeBadge.superseded_at.is_(None),
+                )
+                .values(superseded_at=ts)
+            )
+
+        # 6d. 收集全部新事件、新增卡片、既有卡片更新、徽章、挑戰結果與角色狀態更新
         event_rows_to_insert: list[dict[str, Any]] = []
         new_card_rows_to_insert: list[dict[str, Any]] = []
+        new_badge_rows_to_insert: list[dict[str, Any]] = []
+        new_ch_result_rows_to_insert: list[dict[str, Any]] = []
         new_state_rows_to_insert: list[dict[str, Any]] = []
 
         for plan in changed_plans:
             char = locked_chars[plan.character.id]
             new_batch = new_batch_by_cid[char.id]
             existing_cards = existing_cards_by_cid[char.id]
+            ex_ch_results = existing_ch_results_by_cid.get(char.id, {})
 
             for cp in plan.card_plans:
                 for seq, attr_code, src_code, delta in cp.event_specs:
@@ -1362,7 +1813,7 @@ def _execute_job_inner(
                             "attr_code": attr_code,
                             "source_code": src_code,
                             "delta": delta,
-                            "params_version": plan.params_version,
+                            "params_version": cp.params_version,
                             "superseded_at": None,
                             "created_at": ts,
                         }
@@ -1378,8 +1829,10 @@ def _execute_job_inner(
                     ex_card_row.before_attrs = cp.before_attrs
                     ex_card_row.after_attrs = cp.after_attrs
                     ex_card_row.detail = cp.detail
+                    ex_card_row.revision = cp.revision
                     ex_card_row.result_hash = cp.result_hash
                     ex_card_row.batch_id = new_batch.id
+                    ex_card_row.ruleset_id = cp.ruleset_id
                     ex_card_row.updated_at = ts
                 else:
                     new_card_rows_to_insert.append(
@@ -1395,8 +1848,10 @@ def _execute_job_inner(
                             "before_attrs": cp.before_attrs,
                             "after_attrs": cp.after_attrs,
                             "detail": cp.detail,
+                            "revision": cp.revision,
                             "result_hash": cp.result_hash,
                             "batch_id": new_batch.id,
+                            "ruleset_id": cp.ruleset_id,
                             "pinned": False,
                             "seen_at": None,
                             "created_at": ts,
@@ -1404,6 +1859,59 @@ def _execute_job_inner(
                         }
                     )
                 cards_written += 1
+
+            ex_badges = existing_badges_by_cid.get(char.id, {})
+            for b_spec in plan.badges_to_insert:
+                prev_b = ex_badges.get((b_spec.badge_code, b_spec.scope_key))
+                awarded_at = (
+                    prev_b.awarded_at
+                    if (prev_b is not None and prev_b.game_id == b_spec.game_id)
+                    else ts
+                )
+                new_badge_rows_to_insert.append(
+                    {
+                        "league_id": league_id,
+                        "character_id": char.id,
+                        "badge_code": b_spec.badge_code,
+                        "scope_key": b_spec.scope_key,
+                        "game_id": b_spec.game_id,
+                        "data_version": b_spec.data_version,
+                        "batch_id": new_batch.id,
+                        "awarded_at": awarded_at,
+                        "superseded_at": None,
+                        "created_at": ts,
+                    }
+                )
+
+            for cr_plan in plan.challenge_result_plans:
+                dr = cr_plan.derived
+                if cr_plan.existing_result_id is not None:
+                    ex_cr_row = ex_ch_results[dr.choice_id]
+                    ex_cr_row.status = dr.status.value
+                    ex_cr_row.game_id = dr.game_id
+                    ex_cr_row.waiting_game_id = dr.waiting_game_id
+                    ex_cr_row.waiting_opponent_team_id = dr.waiting_opponent_team_id
+                    ex_cr_row.reason_code = dr.reason_code
+                    ex_cr_row.batch_id = new_batch.id
+                    ex_cr_row.result_hash = dr.result_hash
+                    ex_cr_row.updated_at = ts
+                else:
+                    new_ch_result_rows_to_insert.append(
+                        {
+                            "league_id": league_id,
+                            "character_id": char.id,
+                            "choice_id": dr.choice_id,
+                            "status": dr.status.value,
+                            "game_id": dr.game_id,
+                            "waiting_game_id": dr.waiting_game_id,
+                            "waiting_opponent_team_id": dr.waiting_opponent_team_id,
+                            "reason_code": dr.reason_code,
+                            "batch_id": new_batch.id,
+                            "result_hash": dr.result_hash,
+                            "created_at": ts,
+                            "updated_at": ts,
+                        }
+                    )
 
             cstate = existing_states.get(char.id)
             if cstate is None:
@@ -1431,8 +1939,36 @@ def _execute_job_inner(
             events_written = len(event_rows_to_insert)
         if new_card_rows_to_insert:
             db.execute(insert(LifeGameResult), new_card_rows_to_insert)
+        if new_badge_rows_to_insert:
+            db.execute(insert(LifeBadge), new_badge_rows_to_insert)
+        if new_ch_result_rows_to_insert:
+            db.execute(insert(LifeChallengeResult), new_ch_result_rows_to_insert)
         if new_state_rows_to_insert:
             db.execute(insert(LifeCharacterState), new_state_rows_to_insert)
+
+    # BL14a：已封季賽季於重播完成後同步年度球探報告（內容雜湊有變才產生新版本）
+    if season_closure is not None and characters and season_id is not None:
+        from app.life.summaries import sync_season_summaries_for_characters
+
+        trigger_map = {
+            "game_changed": "game_revised",
+            "character_replay": "character_replayed",
+            "reconcile": "reconcile",
+        }
+        batch_id_by_cid = (
+            {cid: nb.id for cid, nb in new_batch_by_cid.items()}
+            if changed_plans
+            else {}
+        )
+        sync_season_summaries_for_characters(
+            db,
+            league_id=league_id,
+            season_id=season_id,
+            characters=characters,
+            trigger_reason=trigger_map.get(job.event_type, "reconcile"),
+            batch_id_by_cid=batch_id_by_cid,
+            now=ts,
+        )
 
     # 更新 life_game_sources（記錄已處理到的來源指紋）
     if target_game is not None and start_game_fp is not None:

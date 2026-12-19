@@ -1,17 +1,20 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { Archive, BellDot, CircleAlert, WifiOff } from "lucide-react";
+import { Archive, BellDot, CircleAlert, FileText, History, WifiOff } from "lucide-react";
 
 import type { LifeCharacter, LifeMeBound } from "@/api/life";
 import { PageHeader } from "@/components/PageHeader";
+import { RouterLink } from "@/components/RouterLink";
 import { lineageInfo, originInfo, topTwo } from "@/life/catalog";
 import { useCharacterState } from "@/life/cardQueries";
 import { lifeErrorMessage } from "@/life/errors";
+import { LIFE_SEASONS_PATH, lifeSeasonReportPath } from "@/life/paths";
 import { useLifeMe } from "@/life/useLifeMe";
 import { useOnline } from "@/life/useOnline";
 
 import { AttributeTable } from "./AttributeTable";
+import { ActiveChallengeSummary, LifeLinks, NextMilestone } from "./ChallengeParts";
 import { ScoutReport } from "./ConfirmAndReport";
 import { CardSummaryItem, GrowthList } from "./GrowthList";
 import { LifeGate } from "./LifeGate";
@@ -65,12 +68,39 @@ function LifeHome({ me, character }: { me: LifeMeBound; character: LifeCharacter
             <Row label="流派" value={lineage ? `${lineage.name}（${lineage.imagery}）` : "—"} />
           </dl>
           {character.status === "archived" && (
-            <p className="flex items-center gap-2">
-              <Archive aria-hidden className="size-4 shrink-0" />
-              <Text>本季角色已封存，不再產生新的成長。</Text>
-            </p>
+            <div className="grid gap-2" data-testid="season-archived">
+              <p className="flex items-center gap-2">
+                <Archive aria-hidden className="size-4 shrink-0" />
+                <Text>本季已封季，角色已封存。賽後卡、徽章與置頂都還在，挑戰只能查看。</Text>
+              </p>
+              <span className="flex flex-wrap gap-x-4 gap-y-1">
+                <RouterLink href={lifeSeasonReportPath(character.id)} className="life-inline-link">
+                  <FileText aria-hidden className="size-4 shrink-0" />
+                  看本季的年度球探報告
+                </RouterLink>
+                <RouterLink href={LIFE_SEASONS_PATH} className="life-inline-link">
+                  <History aria-hidden className="size-4 shrink-0" />
+                  歷代角色
+                </RouterLink>
+              </span>
+            </div>
           )}
         </div>
+      </Card>
+
+      <Card padding={4}>
+        <section className="grid gap-3" aria-label="下一場目標與里程碑">
+          {character.status === "archived" ? (
+            <div className="grid gap-1">
+              <span className="font-bold">下一場目標</span>
+              <Text type="supporting">本季已封季，不能再選挑戰；以前的挑戰結果可以在挑戰頁查看。</Text>
+            </div>
+          ) : (
+            <ActiveChallengeSummary me={me} />
+          )}
+          {character.status === "active" && <NextMilestone me={me} characterId={character.id} />}
+          <LifeLinks />
+        </section>
       </Card>
 
       <div role="status" aria-live="polite">

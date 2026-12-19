@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.life.creation import OriginCode
 from app.life.r1_params import LineageCode
 from app.life.schemas_cards import CardSummaryOut
+from app.life.schemas_challenges import MeChallengeSummaryOut, MilestoneProgressOut
+from app.life.schemas_admin import ChangeOut
 
 # 規格 §13.1：無綁定時的引導文字。
 UNBOUND_MESSAGE = "尚未連結球員，請聯絡聯盟管理員"
@@ -94,6 +96,8 @@ class MeBoundOut(BaseModel):
     capabilities: dict[str, str]
     latest_card: CardSummaryOut | None = None  # BL11a 接上
     unread_count: int = 0  # BL11a 接上
+    active_challenge: MeChallengeSummaryOut | None = None  # BL13a 接上
+    next_milestone: MilestoneProgressOut | None = None  # BL13a 接上
 
 
 class LeagueSettingsIn(BaseModel):
@@ -118,6 +122,13 @@ class LeagueSettingsOut(BaseModel):
     pilot_allowed: bool  # 是否在試辦名單 LIFE_PILOT_LEAGUE_IDS 內；不在時 enabled 也視同關閉
     updated_at: datetime | None
     updated_by: int | None
+
+
+class LeagueSettingsPutOut(LeagueSettingsOut):
+    """PUT 的回應：既有欄位不變，另加「已儲存但尚未生效」（設計 §10.5）。"""
+
+    settings_pending: bool  # 目前的能力設定與生效中的規則版本不同
+    pending_changes: list[ChangeOut]  # 與生效版本不同的能力開關（key 為 capabilities.<名稱>）
 
 
 # --- 創角（BL06，設計 §6.3） ------------------------------------------------------

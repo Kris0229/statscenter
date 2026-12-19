@@ -163,3 +163,50 @@ export function revisingCard(card: CardDetail, retryAfter = 10): CardDetail {
     ...card, state: "revising", attributes: [], skip_growth_reason: "game_reopened", retry_after_seconds: retryAfter,
   };
 }
+
+/** BL13b：改判成 1 安後的卡片，帶上修訂說明（上一版 CON 45.51 → 目前 44.47，差額 -1.04；安打 2 → 1）。 */
+export function revisedSpecCard(previous: CardDetail, revisedAt = "2026-04-06T02:15:00Z"): CardDetail {
+  const card = rejudgedSpecCard(previous);
+  const prevAfter = Object.fromEntries(previous.attributes.map((a) => [a.code, a.after]));
+  const diffs = Object.fromEntries(previous.attributes.map((a) => [a.code, a.code === "CON" ? "-1.04" : "0.00"]));
+  card.ruleset_version = 1;
+  card.revised = true;
+  card.revised_at = revisedAt;
+  card.revision = {
+    revised_at: revisedAt,
+    reason: "game_revised",
+    previous_data_version: previous.data_version,
+    previous_after_attrs: prevAfter,
+    after_diffs: diffs,
+    previous_stats: previous.stats ? structuredClone(previous.stats) : null,
+  };
+  return card;
+}
+
+/** BL13b：作廢的卡片帶上修訂說明：上一版的成長全部移除（差額是負的）。 */
+export function voidedCard(previous: CardDetail, revisedAt = "2026-04-07T01:00:00Z"): CardDetail {
+  const card = cancelledCard(previous.game_id, previous.game_date);
+  card.stats = null;
+  card.pinned = previous.pinned;
+  card.revised = true;
+  card.revised_at = revisedAt;
+  card.revision = {
+    revised_at: revisedAt,
+    reason: "game_void",
+    previous_data_version: previous.data_version,
+    previous_after_attrs: Object.fromEntries(previous.attributes.map((a) => [a.code, a.after])),
+    after_diffs: Object.fromEntries(previous.attributes.map((a) => [a.code, `-${a.delta}`])),
+    previous_stats: previous.stats ? structuredClone(previous.stats) : null,
+  };
+  return card;
+}
+
+/** 第 n 場的普通打擊卡（h 支安打）。 */
+export function battingCard(gameId: number, date: string, hits: number, overrides: Partial<CardDetail> = {}): CardDetail {
+  const card = base(gameId, date, overrides);
+  card.stats!.batting = { ...ZERO_BATTING, pa: 4, ab: 4, h: hits };
+  card.attributes = [
+    attr("CON", "42.00", "0.39", "42.39", [ev("appearance", 1, "0.30", "0.39")]),
+  ];
+  return card;
+}

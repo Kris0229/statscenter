@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy import and_, case, distinct, exists, func, literal, or_, select, text, tuple_
+from sqlalchemy import BigInteger, Text, and_, case, cast, distinct, exists, func, literal, or_, select, text, tuple_, union_all
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased
 
@@ -42,7 +42,9 @@ from app.life.aggregation import (
 )
 from app.life.capabilities import CapabilityState, LeagueCapabilities
 from app.life.models import (
-    LifeBatch,
+    LifeBadge,
+    LifeChallengeChoice,
+    LifeChallengeResult,
     LifeCharacter,
     LifeCharacterState,
     LifeEvent,
@@ -51,7 +53,9 @@ from app.life.models import (
     LifeRuleset,
 )
 from app.life.r1_params import ALL_ATTRIBUTES
+from app.life.rulesets import list_ruleset_versions, resolve_game_ruleset
 from app.life.schemas import MeCharacterOut
+from app.life.schemas_challenges import CardChallengeOut
 from app.life.schemas_cards import (
     PAUSED_SETTLEMENT_NOTE,
     CardAttributeChangeOut,
@@ -61,6 +65,7 @@ from app.life.schemas_cards import (
     CardEventSourceOut,
     CardListOut,
     CardPitchingStatsOut,
+    CardRevisionOut,
     CardScoreOut,
     CardSkippedEventOut,
     CardState,
@@ -208,40 +213,86 @@ def _owned_character_readonly(
     return character, settings
 
 
-def _character_state_and_capabilities(
-    db: Session,
+def _has_active_character_state(db: Session, *, character: LifeCharacter) -> bool:
+    return (
+        db.execute(
+            select(LifeCharacterState.character_id).where(
+                LifeCharacterState.league_id == character.league_id,
+                LifeCharacterState.character_id == character.id,
+            )
+        ).first()
+        is not None
+    )
+
+
+def _league_timezone(settings: LifeLeagueSettings | None) -> str:
+    return settings.timezone if settings is not None else "Asia/Taipei"
+
+
+def _sql_version_flag(
+    ts_expr: Any,
+    eff_times: list[datetime],
+    flags: list[bool],
+) -> Any:
+    """依 version 升冪之 (effective_at, flag) 建立 PostgreSQL CASE 表達式（早於 v1 歸 v1）。"""
+    if all(f == flags[0] for f in flags):
+        return literal(flags[0])
+    whens = [
+        (ts_expr >= literal(eff_times[idx]), literal(flags[idx]))
+        for idx in range(len(eff_times) - 1, 0, -1)
+    ]
+    return case(*whens, else_=literal(flags[0]))
+
+
+def _sql_game_time_enabled_expr(
+    game_date_col: Any,
+    start_time_col: Any,
     *,
-    character: LifeCharacter,
-    settings: LifeLeagueSettings | None,
-) -> tuple[LifeCharacterState | None, LeagueCapabilities]:
-    """以單支查詢讀取角色有效狀態與綁定規則集的能力開關快照；尚無有效批次時退回聯盟目前設定。"""
-    row = db.execute(
-        select(LifeCharacterState, LifeRuleset.capabilities)
-        .outerjoin(
-            LifeBatch,
-            and_(
-                LifeBatch.id == LifeCharacterState.active_batch_id,
-                LifeBatch.league_id == character.league_id,
-            ),
-        )
-        .outerjoin(
-            LifeRuleset,
-            and_(
-                LifeRuleset.id == LifeBatch.ruleset_id,
-                LifeRuleset.league_id == character.league_id,
-            ),
-        )
-        .where(
-            LifeCharacterState.league_id == character.league_id,
-            LifeCharacterState.character_id == character.id,
-        )
-    ).first()
-    if row is None:
-        return None, league_capabilities(settings)
-    cstate, rs_caps = row
-    if isinstance(rs_caps, dict):
-        return cstate, LeagueCapabilities.from_mapping(rs_caps)
-    return cstate, league_capabilities(settings)
+    ruleset_versions: list[LifeRuleset],
+    fallback_caps: LeagueCapabilities,
+    league_timezone: str,
+) -> Any:
+    """建立與 rulesets.resolve_game_ruleset (§9.1 二段歸屬) 完全一致的單場時間排序開關 SQL 表達式。"""
+    if not ruleset_versions:
+        return literal(_use_verified_start_time(fallback_caps))
+
+    effs: list[datetime] = []
+    start_ok_flags: list[bool] = []
+    both_ok_flags: list[bool] = []
+    for rs in ruleset_versions:
+        caps = LeagueCapabilities.from_mapping(rs.capabilities)
+        s_ok = caps.reliable_start_time is CapabilityState.COMPLETE
+        b_ok = s_ok and (caps.reliable_doubleheader_order is CapabilityState.COMPLETE)
+        effs.append(rs.effective_at)
+        start_ok_flags.append(s_ok)
+        both_ok_flags.append(b_ok)
+
+    if not any(both_ok_flags):
+        return literal(False)
+    if all(both_ok_flags):
+        return literal(True)
+
+    day_start_ts = func.timezone(league_timezone, game_date_col + literal(time.min))
+    exact_ts = func.timezone(league_timezone, game_date_col + start_time_col)
+    v_day_start_ok = _sql_version_flag(day_start_ts, effs, start_ok_flags)
+    v_day_both_ok = _sql_version_flag(day_start_ts, effs, both_ok_flags)
+    v_exact_both_ok = _sql_version_flag(exact_ts, effs, both_ok_flags)
+    return case(
+        (and_(start_time_col.is_not(None), v_day_start_ok), v_exact_both_ok),
+        else_=v_day_both_ok,
+    )
+
+
+def _any_version_enables_time_sort(
+    ruleset_versions: list[LifeRuleset],
+    fallback_caps: LeagueCapabilities,
+) -> bool:
+    if not ruleset_versions:
+        return _use_verified_start_time(fallback_caps)
+    return any(
+        _use_verified_start_time(LeagueCapabilities.from_mapping(rs.capabilities))
+        for rs in ruleset_versions
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -303,22 +354,25 @@ def _build_ordered_game_cte(
     season_id: int,
     character_id: int,
     player_id: int,
-    use_time: bool,
+    ruleset_versions: list[LifeRuleset],
+    fallback_caps: LeagueCapabilities,
+    league_timezone: str,
 ) -> Any:
-    """建立與 aggregation.py:947-958 (`_same_day_order_info` / `GameSortKey`) 完全一致的排序 CTE。
+    """建立與 aggregation.py:454-476、947-958 及設計 §9.1 完全一致的逐場規則版本排序 CTE。
 
-    規則對照 aggregation.py:454-476 與 947-958：
-    - 兩項開關未全開 → 一律 (game_date, guard=1, 00:00:00, game_id)。
-    - 兩項開關皆為 COMPLETE：
-      - 針對本人每一場 final 比賽，分組統計範圍為「該日、本人所屬球隊的所有 final 場次（含本人沒出賽的）」
-        聯集「本人自己的 final 場次」；非 final 場次（reopened／void 等）絕不進入分組統計。
-      - 唯有分組內所有 final 場次皆有非空且互異的 start_time 時，才以 (game_date, guard=0, start_time, game_id) 排序；
-        否則整組退回 (game_date, guard=1, 00:00:00, game_id)。
-      - 本人未出賽的同隊場次只用於決定分組統計，絕不出現在 cand 與最終回應中。
+    規則對照 aggregation.py 與設計文件 §9.1：
+    - 若聯盟所有規則集版本皆未同時開啟 reliable_start_time 與 reliable_doubleheader_order，
+      一律走輕量路徑 (game_date, guard=1, 00:00:00, game_id)。
+    - 否則對同日分組（本人所屬球隊當日全部 final 場次 ∪ 本人當日全部 final 場次；非 final 不進分組）
+      逐場判定其歸屬版本是否同時開啟兩個時間開關（二段歸屬）：
+      唯有分組內每一場皆開啟兩個時間開關且皆有非空互異的 start_time 時，
+      才以 (game_date, guard=0, start_time, game_id) 排序；
+      否則整組退回 (game_date, guard=1, 00:00:00, game_id)。
+    - 本人未出賽的同隊場次只用於決定分組統計，絕不出現在 cand 與最終回應中。
     """
     participation = _player_participation_clause(league_id, season_id, player_id)
 
-    if not use_time:
+    if not _any_version_enables_time_sort(ruleset_versions, fallback_caps):
         return (
             select(
                 Game.id.label("game_id"),
@@ -416,11 +470,19 @@ def _build_ordered_game_cte(
         cand.c.player_team_id.is_not(None),
         or_(sg.home_team_id == cand.c.player_team_id, sg.away_team_id == cand.c.player_team_id),
     )
+    sg_time_enabled = _sql_game_time_enabled_expr(
+        sg.game_date,
+        sg.start_time,
+        ruleset_versions=ruleset_versions,
+        fallback_caps=fallback_caps,
+        league_timezone=league_timezone,
+    )
 
     group_stats = (
         select(
             cand.c.game_id.label("target_game_id"),
             func.count(distinct(sg.id)).label("grp_cnt"),
+            func.count(distinct(case((sg_time_enabled, sg.id)))).label("grp_time_enabled_cnt"),
             func.count(distinct(case((sg.start_time.is_not(None), sg.id)))).label("grp_non_null_cnt"),
             func.count(distinct(sg.start_time)).label("grp_distinct_time_cnt"),
         )
@@ -445,6 +507,7 @@ def _build_ordered_game_cte(
         cand.c.game_status == "final",
         cand.c.start_time.is_not(None),
         group_stats.c.target_game_id.is_not(None),
+        group_stats.c.grp_time_enabled_cnt == group_stats.c.grp_cnt,
         or_(
             group_stats.c.grp_cnt <= 1,
             and_(
@@ -886,6 +949,119 @@ def _pending_player_teams_for_games(
     return out
 
 
+def _load_card_badges_and_challenges(
+    db: Session,
+    *,
+    league_id: int,
+    character_id: int,
+    game_ids: list[int],
+) -> tuple[dict[int, list[str]], dict[int, CardChallengeOut]]:
+    """單支 UNION ALL 查詢批次載入多張卡片的有效徽章代碼與當場結算挑戰摘要。"""
+    if not game_ids:
+        return {}, {}
+    badges_q = select(
+        literal("badge").label("kind"),
+        LifeBadge.game_id.label("game_id"),
+        LifeBadge.badge_code.label("code"),
+        cast(literal(None), BigInteger).label("choice_id"),
+        cast(literal(None), Text).label("status"),
+        cast(literal(None), Text).label("reason_code"),
+        LifeBadge.id.label("sort_id"),
+    ).where(
+        LifeBadge.league_id == league_id,
+        LifeBadge.character_id == character_id,
+        LifeBadge.superseded_at.is_(None),
+        LifeBadge.game_id.in_(game_ids),
+    )
+    challenges_q = (
+        select(
+            literal("challenge").label("kind"),
+            LifeChallengeResult.game_id.label("game_id"),
+            LifeChallengeChoice.target_code.label("code"),
+            LifeChallengeResult.choice_id.label("choice_id"),
+            LifeChallengeResult.status.label("status"),
+            LifeChallengeResult.reason_code.label("reason_code"),
+            LifeChallengeResult.id.label("sort_id"),
+        )
+        .join(
+            LifeChallengeChoice,
+            and_(
+                LifeChallengeChoice.id == LifeChallengeResult.choice_id,
+                LifeChallengeChoice.league_id == LifeChallengeResult.league_id,
+            ),
+        )
+        .where(
+            LifeChallengeResult.league_id == league_id,
+            LifeChallengeResult.character_id == character_id,
+            LifeChallengeResult.game_id.in_(game_ids),
+        )
+    )
+    combined = union_all(badges_q, challenges_q).subquery("bl13_card_meta")
+    rows = db.execute(
+        select(
+            combined.c.kind,
+            combined.c.game_id,
+            combined.c.code,
+            combined.c.choice_id,
+            combined.c.status,
+            combined.c.reason_code,
+        ).order_by(combined.c.kind.asc(), combined.c.game_id.asc(), combined.c.sort_id.asc())
+    ).all()
+
+    badges_by_game: dict[int, list[str]] = {}
+    challenge_by_game: dict[int, CardChallengeOut] = {}
+    for kind, gid, code, choice_id, status, reason_code in rows:
+        if gid is None:
+            continue
+        igid = int(gid)
+        if kind == "badge":
+            badges_by_game.setdefault(igid, []).append(str(code))
+        elif kind == "challenge" and code is not None and choice_id is not None and status is not None:
+            challenge_by_game[igid] = CardChallengeOut(
+                choice_id=int(choice_id),
+                target_code=str(code),  # type: ignore[arg-type]
+                status=str(status),  # type: ignore[arg-type]
+                reason_code=str(reason_code) if reason_code is not None else None,
+            )
+    return badges_by_game, challenge_by_game
+
+
+def _extract_card_revision(
+    card: LifeGameResult | None,
+    *,
+    effective_state: CardState,
+    prev_stats: CardStatsOut | None = None,
+) -> CardRevisionOut | None:
+    if card is None or effective_state == "pending":
+        return None
+    raw = card.revision if isinstance(card.revision, dict) else None
+    if raw is None:
+        detail = card.detail if isinstance(card.detail, dict) else {}
+        legacy = detail.get("_revision")
+        raw = legacy if isinstance(legacy, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return CardRevisionOut(
+            revised_at=datetime.fromisoformat(str(raw["revised_at"])),
+            reason=raw["reason"],
+            previous_data_version=int(raw["previous_data_version"]),
+            previous_after_attrs={
+                k: _format_decimal_str(raw["previous_after_attrs"][k])
+                for k in _ATTR_ORDER
+                if isinstance(raw.get("previous_after_attrs"), dict) and k in raw["previous_after_attrs"]
+            },
+            after_diffs={
+                k: _format_decimal_str(raw["after_diffs"][k])
+                for k in _ATTR_ORDER
+                if isinstance(raw.get("after_diffs"), dict) and k in raw["after_diffs"]
+            },
+            previous_stats=prev_stats,
+        )
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def _build_card_summary(
     *,
     game: Game,
@@ -894,6 +1070,9 @@ def _build_card_summary(
     teams_by_id: dict[int, Team],
     pending_scores: dict[int, tuple[int, int, bool]],
     pending_teams: dict[int, int],
+    ruleset_version_by_id: dict[int, int] | None = None,
+    badges_by_game: dict[int, list[str]] | None = None,
+    challenge_by_game: dict[int, CardChallengeOut] | None = None,
 ) -> CardSummaryOut:
     eff_state = _effective_card_state(game=game, card=card, has_active_state=has_active_state)
     skip_reason = _effective_skip_reason(game=game, card=card, effective_state=eff_state)
@@ -947,6 +1126,17 @@ def _build_card_summary(
 
     detail = card.detail if (card is not None and isinstance(card.detail, dict)) else {}
     ruleset = str(detail["ruleset_code"]) if (eff_state == "ready" and "ruleset_code" in detail) else None
+    ruleset_ver = (
+        ruleset_version_by_id.get(card.ruleset_id)
+        if (
+            eff_state == "ready"
+            and card is not None
+            and card.ruleset_id is not None
+            and ruleset_version_by_id is not None
+        )
+        else None
+    )
+    rev_out = _extract_card_revision(card, effective_state=eff_state)
     highlights = _extract_attribute_highlights(card) if (card is not None and eff_state == "ready") else []
     counts_for_growth = bool(card.counts_for_growth) if (card is not None and eff_state == "ready") else False
     data_version = (
@@ -970,10 +1160,13 @@ def _build_card_summary(
         seen=(card.seen_at is not None) if card is not None else False,
         seen_at=card.seen_at if card is not None else None,
         ruleset=ruleset,
+        ruleset_version=ruleset_ver,
+        revised=(rev_out is not None),
+        revised_at=(rev_out.revised_at if rev_out is not None else None),
         retry_after_seconds=retry_sec,
         attribute_changes=highlights,
-        badges=[],
-        challenge=None,
+        badges=(badges_by_game.get(game.id, []) if (eff_state == "ready" and badges_by_game) else []),
+        challenge=(challenge_by_game.get(game.id) if (eff_state == "ready" and challenge_by_game) else None),
     )
 
 
@@ -995,9 +1188,11 @@ def get_me_card_summary(
     if character is None or character.status == "draft":
         return None, 0
 
-    cstate, caps = _character_state_and_capabilities(db, character=character, settings=settings)
-    if cstate is None:
+    if not _has_active_character_state(db, character=character):
         return None, 0
+
+    ruleset_versions = list_ruleset_versions(db, character.league_id)
+    ruleset_version_by_id = {rs.id: rs.version for rs in ruleset_versions}
 
     valid_filter = (
         LifeGameResult.league_id == character.league_id,
@@ -1017,13 +1212,14 @@ def get_me_card_summary(
         ).scalar_one()
     )
 
-    use_time = _use_verified_start_time(caps)
     ordered = _build_ordered_game_cte(
         league_id=character.league_id,
         season_id=character.season_id,
         character_id=character.id,
         player_id=character.player_id,
-        use_time=use_time,
+        ruleset_versions=ruleset_versions,
+        fallback_caps=league_capabilities(settings),
+        league_timezone=_league_timezone(settings),
     )
     latest_row = db.execute(
         select(Game, LifeGameResult)
@@ -1056,6 +1252,12 @@ def get_me_card_summary(
             select(Team).where(Team.league_id == character.league_id, Team.id.in_(team_ids))
         ).scalars().all()
     }
+    badges_by_game, challenge_by_game = _load_card_badges_and_challenges(
+        db,
+        league_id=character.league_id,
+        character_id=character.id,
+        game_ids=[latest_game.id],
+    )
     summary = _build_card_summary(
         game=latest_game,
         card=latest_card,
@@ -1063,6 +1265,9 @@ def get_me_card_summary(
         teams_by_id=teams_by_id,
         pending_scores={},
         pending_teams={},
+        ruleset_version_by_id=ruleset_version_by_id,
+        badges_by_game=badges_by_game,
+        challenge_by_game=challenge_by_game,
     )
     return summary, unread_count
 
@@ -1155,16 +1360,17 @@ def list_character_games(
     if character.status == "draft":
         return CardListOut(items=[], next_cursor=None, has_more=False)
 
-    cstate, caps = _character_state_and_capabilities(db, character=character, settings=settings)
-    has_active_state = cstate is not None
-    use_time = _use_verified_start_time(caps)
+    ruleset_versions = list_ruleset_versions(db, league_id)
+    ruleset_version_by_id = {rs.id: rs.version for rs in ruleset_versions}
 
     ordered = _build_ordered_game_cte(
         league_id=league_id,
         season_id=character.season_id,
         character_id=character.id,
         player_id=character.player_id,
-        use_time=use_time,
+        ruleset_versions=ruleset_versions,
+        fallback_caps=league_capabilities(settings),
+        league_timezone=_league_timezone(settings),
     )
 
     filters: list[Any] = []
@@ -1186,15 +1392,35 @@ def list_character_games(
             < (c_date, c_guard, c_time, c_gid)
         )
 
+    home_team = aliased(Team, name="bl13_home_team")
+    away_team = aliased(Team, name="bl13_away_team")
+    has_state_expr = exists(
+        select(literal(1)).where(
+            LifeCharacterState.league_id == league_id,
+            LifeCharacterState.character_id == character.id,
+        )
+    )
+
     rows = db.execute(
         select(
             Game,
             LifeGameResult,
             ordered.c.sort_guard,
             ordered.c.sort_time,
+            home_team,
+            away_team,
+            has_state_expr.label("has_active_state"),
         )
         .join(ordered, ordered.c.game_id == Game.id)
         .outerjoin(LifeGameResult, LifeGameResult.id == ordered.c.card_id)
+        .outerjoin(
+            home_team,
+            and_(home_team.id == Game.home_team_id, home_team.league_id == league_id),
+        )
+        .outerjoin(
+            away_team,
+            and_(away_team.id == Game.away_team_id, away_team.league_id == league_id),
+        )
         .where(*filters)
         .order_by(
             ordered.c.game_date.desc(),
@@ -1207,23 +1433,26 @@ def list_character_games(
 
     has_more = len(rows) > limit
     page_rows = rows[:limit]
+    has_active_state = bool(page_rows[0][6]) if page_rows else False
 
-    team_ids: set[int] = set()
+    teams_by_id: dict[int, Team] = {}
     pending_gids: list[int] = []
-    for g, c, _sg, _st in page_rows:
-        team_ids.add(g.home_team_id)
-        team_ids.add(g.away_team_id)
+    page_gids: list[int] = []
+    for g, c, _sg, _st, ht, at, _has_st in page_rows:
+        if ht is not None:
+            teams_by_id[ht.id] = ht
+        if at is not None:
+            teams_by_id[at.id] = at
+        page_gids.append(g.id)
         if _effective_card_state(game=g, card=c, has_active_state=has_active_state) == "pending":
             pending_gids.append(g.id)
 
-    teams_by_id: dict[int, Team] = {}
-    if team_ids:
-        teams_by_id = {
-            t.id: t
-            for t in db.execute(
-                select(Team).where(Team.league_id == league_id, Team.id.in_(team_ids))
-            ).scalars().all()
-        }
+    badges_by_game, challenge_by_game = _load_card_badges_and_challenges(
+        db,
+        league_id=league_id,
+        character_id=character.id,
+        game_ids=page_gids,
+    )
 
     pending_scores = _pending_scores_for_games(db, league_id=league_id, game_ids=pending_gids)
     pending_teams = _pending_player_teams_for_games(
@@ -1242,12 +1471,15 @@ def list_character_games(
             teams_by_id=teams_by_id,
             pending_scores=pending_scores,
             pending_teams=pending_teams,
+            ruleset_version_by_id=ruleset_version_by_id,
+            badges_by_game=badges_by_game,
+            challenge_by_game=challenge_by_game,
         )
-        for g, c, _sg, _st in page_rows
+        for g, c, _sg, _st, _ht, _at, _has_st in page_rows
     ]
     next_cursor: str | None = None
     if has_more and page_rows:
-        last_g, _last_c, last_guard, last_time = page_rows[-1]
+        last_g, _last_c, last_guard, last_time, _ht, _at, _hs = page_rows[-1]
         next_cursor = _encode_cursor(last_g.game_date, int(last_guard), last_time, last_g.id)
     return CardListOut(items=items, next_cursor=next_cursor, has_more=has_more)
 
@@ -1288,9 +1520,8 @@ def get_character_game_detail(
         )
     ).scalar_one_or_none()
 
-    cstate, caps = _character_state_and_capabilities(db, character=character, settings=settings)
-    has_active_state = cstate is not None
-    not_recorded = _not_recorded_stat_fields(caps)
+    has_active_state = _has_active_character_state(db, character=character)
+    league_tz = _league_timezone(settings)
 
     live_rec: PlayerGameAggregate | None = None
     if card is None:
@@ -1306,6 +1537,31 @@ def get_character_game_detail(
 
     eff_state = _effective_card_state(game=game, card=card, has_active_state=has_active_state)
     skip_reason = _effective_skip_reason(game=game, card=card, effective_state=eff_state)
+
+    # BL12 §9.1：單張卡改讀卡片自身的 ruleset_id；尚未結算（pending）或舊卡無 ruleset_id 時按比賽開賽時間解析
+    card_rs: LifeRuleset | None = None
+    if card is not None and eff_state != "pending" and card.ruleset_id is not None:
+        card_rs = db.execute(
+            select(LifeRuleset).where(
+                LifeRuleset.id == card.ruleset_id,
+                LifeRuleset.league_id == league_id,
+            )
+        ).scalar_one_or_none()
+    if card_rs is None:
+        versions = list_ruleset_versions(db, league_id)
+        if versions:
+            card_rs = resolve_game_ruleset(
+                game_date=game.game_date,
+                start_time=game.start_time,
+                versions=versions,
+                league_timezone=league_tz,
+            )
+    caps = (
+        LeagueCapabilities.from_mapping(card_rs.capabilities)
+        if card_rs is not None
+        else league_capabilities(settings)
+    )
+    not_recorded = _not_recorded_stat_fields(caps)
 
     # 待結算（包含尚未建卡、改判重定稿、重開後再定稿）：一律以唯讀 BL08 取得即時正式成績
     if eff_state == "pending" and game.status == "final":
@@ -1382,9 +1638,46 @@ def get_character_game_detail(
         else []
     )
     ruleset = str(detail["ruleset_code"]) if (is_ready and "ruleset_code" in detail) else None
+    ruleset_version = card_rs.version if (is_ready and card_rs is not None) else None
     params_version = str(detail["params_version"]) if (is_ready and "params_version" in detail) else None
+
+    prev_stats_out: CardStatsOut | None = None
+    if card is not None and eff_state != "pending":
+        raw_rev = card.revision if isinstance(card.revision, dict) else None
+        prev_snap = raw_rev.get("previous_stat_snapshot") if isinstance(raw_rev, dict) else None
+        if isinstance(prev_snap, dict):
+            prev_caps = caps
+            prev_rs_id = raw_rev.get("previous_ruleset_id") if isinstance(raw_rev, dict) else None
+            if isinstance(prev_rs_id, int) and (card_rs is None or prev_rs_id != card_rs.id):
+                prev_rs = db.execute(
+                    select(LifeRuleset).where(
+                        LifeRuleset.id == prev_rs_id,
+                        LifeRuleset.league_id == league_id,
+                    )
+                ).scalar_one_or_none()
+                if prev_rs is not None:
+                    prev_caps = LeagueCapabilities.from_mapping(prev_rs.capabilities)
+            prev_stats_out = _stats_from_snapshot(
+                prev_snap,
+                caps=prev_caps,
+                not_recorded=_not_recorded_stat_fields(prev_caps),
+            )
+
+    revision_out = _extract_card_revision(card, effective_state=eff_state, prev_stats=prev_stats_out)
     counts_for_growth = bool(card.counts_for_growth) if is_ready else False
     data_version = int(card.data_version) if is_ready else int(game.data_version)
+
+    badges_list: list[str] = []
+    challenge_out: CardChallengeOut | None = None
+    if is_ready:
+        b_map, c_map = _load_card_badges_and_challenges(
+            db,
+            league_id=league_id,
+            character_id=character.id,
+            game_ids=[gid],
+        )
+        badges_list = b_map.get(gid, [])
+        challenge_out = c_map.get(gid)
 
     return CardDetailOut(
         game_id=game.id,
@@ -1403,10 +1696,12 @@ def get_character_game_detail(
         seen=(card.seen_at is not None) if card is not None else False,
         seen_at=card.seen_at if card is not None else None,
         ruleset=ruleset,
+        ruleset_version=ruleset_version,
         params_version=params_version,
+        revision=revision_out,
         retry_after_seconds=retry_sec,
-        badges=[],
-        challenge=None,
+        badges=badges_list,
+        challenge=challenge_out,
     )
 
 
