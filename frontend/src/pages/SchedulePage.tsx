@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -13,7 +14,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@astryxdesign/core/Table";
-import { Heading } from "@astryxdesign/core/Text";
+import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TimeInput } from "@astryxdesign/core/TimeInput";
 import type { TimeInputProps } from "@astryxdesign/core/TimeInput";
@@ -22,15 +23,17 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import {
-  ApiError,
   createGame,
   createSeason,
   downloadScheduleTemplate,
   fetchSeasons,
   fetchTeams,
   importSchedule,
+  setCurrentSeason,
 } from "@/api/client";
-import type { ImportResult } from "@/api/types";
+import { apiErrorMessage, importFieldLabel } from "@/api/errorMessages";
+import type { SeasonCreateInput } from "@/api/client";
+import type { ImportResult, Season } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError, FormSuccess } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
@@ -56,37 +59,139 @@ function emptyRow(): ManualRow {
   };
 }
 
+type PendingCurrentAction =
+  | { kind: "create"; payload: SeasonCreateInput }
+  | { kind: "switch"; season: Season };
+
+function currentSeasonImpactDescription(seasonName: string): string {
+  return (
+    `將「${seasonName}」設為目前賽季後，公開頁、排行榜、戰績與賽程列表會預設顯示此賽季；` +
+    "野球人生的玩家首頁與建立角色會改以此賽季為準，舊賽季進行中的角色只能從歷代角色查看（舊賽季的創角草稿將無法繼續）。" +
+    "舊賽季的資料不會遺失，之後也可以隨時再切換回來。"
+  );
+}
+
 export function SchedulePage() {
   const queryClient = useQueryClient();
   const seasonsQuery = useQuery({ queryKey: ["seasons"], queryFn: fetchSeasons });
   const teamsQuery = useQuery({ queryKey: ["teams"], queryFn: fetchTeams });
 
-  const currentSeason = seasonsQuery.data?.find((s) => s.is_current) ?? seasonsQuery.data?.[0];
+  const seasons = seasonsQuery.data ?? [];
+  const defaultSeason = seasons.find((s) => s.is_current) ?? seasons[0];
+  const [selectedSeasonId, setSelectedSeasonId] = useState<number | null>(null);
+  const targetSeason = seasons.find((s) => s.id === selectedSeasonId) ?? defaultSeason;
   const teamOptions = (teamsQuery.data ?? []).map((t) => ({ value: String(t.id), label: t.name }));
 
-  // --- create season (only shown when none exists yet) ---
+  // --- create season (shown inline when none exists, or toggled via "+ 建立新賽季") ---
+  const [showNewSeasonForm, setShowNewSeasonForm] = useState(false);
   const [seasonYear, setSeasonYear] = useState<number | null>(new Date().getFullYear());
   const [seasonYearEntryError, setSeasonYearEntryError] = useState(false);
   const [seasonName, setSeasonName] = useState("");
+  const [inningsPerGame, setInningsPerGame] = useState<number | null>(7);
+  const [inningsEntryError, setInningsEntryError] = useState(false);
+  const [paFactor, setPaFactor] = useState<number | null>(2);
+  const [paFactorEntryError, setPaFactorEntryError] = useState(false);
+  const [ipFactor, setIpFactor] = useState<number | null>(1);
+  const [ipFactorEntryError, setIpFactorEntryError] = useState(false);
+  // 已有賽季時預設不勾選，避免誤將進行中聯盟切到空賽季
+  const [setAsCurrent, setSetAsCurrent] = useState(false);
   const [seasonError, setSeasonError] = useState<string | null>(null);
+  const [seasonSuccess, setSeasonSuccess] = useState<string | null>(null);
   const [seasonSubmitting, setSeasonSubmitting] = useState(false);
+  const [pendingCurrentAction, setPendingCurrentAction] = useState<PendingCurrentAction | null>(null);
+
+  async function submitCreateSeason(payload: SeasonCreateInput) {
+    setSeasonError(null);
+    setSeasonSuccess(null);
+    setSeasonSubmitting(true);
+    try {
+      const created = await createSeason(payload);
+      setSeasonName("");
+      setInningsPerGame(7);
+      setPaFactor(2);
+      setIpFactor(1);
+      setSetAsCurrent(false);
+      setSelectedSeasonId(created.id);
+      setShowNewSeasonForm(false);
+      setPendingCurrentAction(null);
+      setSeasonSuccess(`已建立賽季「${created.name}」。`);
+      queryClient.invalidateQueries({ queryKey: ["seasons"] });
+      queryClient.invalidateQueries({ queryKey: ["games"] });
+    } catch (err) {
+      setPendingCurrentAction(null);
+      setSeasonError(apiErrorMessage(err, "建立賽季失敗"));
+    } finally {
+      setSeasonSubmitting(false);
+    }
+  }
+
+  async function submitSwitchCurrentSeason(season: Season) {
+    setSeasonError(null);
+    setSeasonSuccess(null);
+    setSeasonSubmitting(true);
+    try {
+      const updated = await setCurrentSeason(season.id);
+      setPendingCurrentAction(null);
+      setSelectedSeasonId(updated.id);
+      setSeasonSuccess(`已將「${updated.name}」設為目前賽季。`);
+      queryClient.invalidateQueries({ queryKey: ["seasons"] });
+      queryClient.invalidateQueries({ queryKey: ["games"] });
+    } catch (err) {
+      setPendingCurrentAction(null);
+      setSeasonError(apiErrorMessage(err, "切換目前賽季失敗"));
+    } finally {
+      setSeasonSubmitting(false);
+    }
+  }
 
   async function handleCreateSeason(e: FormEvent) {
     e.preventDefault();
-    if (seasonYear === null || seasonYearEntryError || !seasonName.trim()) {
-      setSeasonError("請輸入有效年度與球季名稱");
+    const trimmedName = seasonName.trim();
+    if (seasonYear === null || seasonYearEntryError || seasonYear < 1900 || seasonYear > 2100) {
+      setSeasonError("年度須介於 1900 至 2100 之間。");
       return;
     }
-    setSeasonError(null);
-    setSeasonSubmitting(true);
-    try {
-      await createSeason({ year: seasonYear, name: seasonName.trim(), is_current: true });
-      setSeasonName("");
-      queryClient.invalidateQueries({ queryKey: ["seasons"] });
-    } catch (err) {
-      setSeasonError(err instanceof ApiError ? err.message : "建立球季失敗");
-    } finally {
-      setSeasonSubmitting(false);
+    if (!trimmedName || trimmedName.length > 100) {
+      setSeasonError("請輸入 1 至 100 字的賽季名稱。");
+      return;
+    }
+    if (inningsPerGame === null || inningsEntryError || inningsPerGame < 1 || inningsPerGame > 20) {
+      setSeasonError("每場局數須介於 1 至 20 局之間。");
+      return;
+    }
+    if (paFactor === null || paFactorEntryError || paFactor < 0 || paFactor > 99.99) {
+      setSeasonError("打擊門檻係數須介於 0 至 99.99 之間。");
+      return;
+    }
+    if (ipFactor === null || ipFactorEntryError || ipFactor < 0 || ipFactor > 99.99) {
+      setSeasonError("投手門檻係數須介於 0 至 99.99 之間。");
+      return;
+    }
+
+    const isFirstSeason = seasons.length === 0;
+    const payload: SeasonCreateInput = {
+      year: seasonYear,
+      name: trimmedName,
+      innings_per_game: inningsPerGame,
+      pa_qualifier_factor: paFactor,
+      ip_qualifier_factor: ipFactor,
+      is_current: isFirstSeason ? true : setAsCurrent,
+    };
+
+    if (!isFirstSeason && payload.is_current) {
+      setSeasonError(null);
+      setPendingCurrentAction({ kind: "create", payload });
+      return;
+    }
+    await submitCreateSeason(payload);
+  }
+
+  async function handleConfirmCurrentAction() {
+    if (!pendingCurrentAction) return;
+    if (pendingCurrentAction.kind === "create") {
+      await submitCreateSeason(pendingCurrentAction.payload);
+    } else {
+      await submitSwitchCurrentSeason(pendingCurrentAction.season);
     }
   }
 
@@ -102,7 +207,7 @@ export function SchedulePage() {
 
   async function handleSubmitManual(e: FormEvent) {
     e.preventDefault();
-    if (!currentSeason) return;
+    if (!targetSeason) return;
     setManualError(null);
     setManualResult(null);
     setManualSubmitting(true);
@@ -111,7 +216,7 @@ export function SchedulePage() {
       for (const row of rows) {
         if (!row.gameDate || row.awayTeamId === "" || row.homeTeamId === "") continue;
         await createGame({
-          season_id: currentSeason.id,
+          season_id: targetSeason.id,
           game_date: row.gameDate,
           start_time: row.startTime || undefined,
           venue: row.venue || undefined,
@@ -126,7 +231,7 @@ export function SchedulePage() {
       queryClient.invalidateQueries({ queryKey: ["games"] });
     } catch (err) {
       setManualError(
-        (err instanceof ApiError ? err.message : "建立賽程失敗") + `(已成功建立 ${created} 場)`,
+        `${apiErrorMessage(err, "建立賽程失敗")}（已成功建立 ${created} 場）`,
       );
     } finally {
       setManualSubmitting(false);
@@ -141,34 +246,34 @@ export function SchedulePage() {
 
   async function handleImportFile(files: File | File[] | null) {
     const file = Array.isArray(files) ? files[0] : files;
-    if (!file || !currentSeason) return;
+    if (!file || !targetSeason) return;
     setImportError(null);
     setImportResult(null);
     setImportBusy(true);
     try {
-      const result = await importSchedule(currentSeason.id, file);
+      const result = await importSchedule(targetSeason.id, file);
       setImportResult(result);
       if (result.errors.length === 0 && !result.committed) {
         setPendingFile(file);
       }
     } catch (err) {
-      setImportError(err instanceof ApiError ? err.message : "匯入失敗");
+      setImportError(apiErrorMessage(err, "匯入失敗"));
     } finally {
       setImportBusy(false);
     }
   }
 
   async function handleConfirmImport() {
-    if (!pendingFile || !currentSeason) return;
+    if (!pendingFile || !targetSeason) return;
     setImportBusy(true);
     setImportError(null);
     try {
-      const result = await importSchedule(currentSeason.id, pendingFile, true);
+      const result = await importSchedule(targetSeason.id, pendingFile, true);
       setImportResult(result);
       setPendingFile(null);
       queryClient.invalidateQueries({ queryKey: ["games"] });
     } catch (err) {
-      setImportError(err instanceof ApiError ? err.message : "匯入失敗");
+      setImportError(apiErrorMessage(err, "匯入失敗"));
     } finally {
       setImportBusy(false);
     }
@@ -176,46 +281,204 @@ export function SchedulePage() {
 
   if (seasonsQuery.isLoading || teamsQuery.isLoading) return <LoadingBlock />;
 
-  if (!currentSeason) {
+  const createSeasonForm = (
+    <form onSubmit={handleCreateSeason} className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <NumberInput
+          id="season-year"
+          label="年度"
+          isRequired
+          isIntegerOnly
+          value={seasonYear}
+          onChange={(value) => setSeasonYear(value)}
+          onEntryErrorChange={(entryError) => setSeasonYearEntryError(entryError !== null)}
+          width="100%"
+        />
+        <TextInput
+          id="season-name"
+          label="賽季名稱"
+          isRequired
+          value={seasonName}
+          onChange={(value) => setSeasonName(value)}
+          width="100%"
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <NumberInput
+          id="season-innings"
+          label="每場局數"
+          isRequired
+          isIntegerOnly
+          value={inningsPerGame}
+          onChange={(value) => setInningsPerGame(value)}
+          onEntryErrorChange={(entryError) => setInningsEntryError(entryError !== null)}
+          width="100%"
+        />
+        <NumberInput
+          id="season-pa-factor"
+          label="打擊門檻係數（每場打席）"
+          isRequired
+          step={0.1}
+          value={paFactor}
+          onChange={(value) => setPaFactor(value)}
+          onEntryErrorChange={(entryError) => setPaFactorEntryError(entryError !== null)}
+          width="100%"
+        />
+        <NumberInput
+          id="season-ip-factor"
+          label="投手門檻係數（每場局數）"
+          isRequired
+          step={0.1}
+          value={ipFactor}
+          onChange={(value) => setIpFactor(value)}
+          onEntryErrorChange={(entryError) => setIpFactorEntryError(entryError !== null)}
+          width="100%"
+        />
+      </div>
+      {seasons.length > 0 && (
+        <CheckboxInput
+          label="設為目前賽季（建立後立即成為各頁預設賽季；未勾選則先建為預備賽季）"
+          value={setAsCurrent}
+          onChange={(checked) => setSetAsCurrent(checked)}
+        />
+      )}
+      <FormError message={seasonError} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          variant="primary"
+          label={seasonSubmitting ? "建立中…" : "建立賽季"}
+          isLoading={seasonSubmitting}
+        />
+        {seasons.length > 0 && (
+          <Button
+            type="button"
+            variant="secondary"
+            label="取消"
+            onClick={() => {
+              setShowNewSeasonForm(false);
+              setSeasonError(null);
+            }}
+          />
+        )}
+      </div>
+    </form>
+  );
+
+  if (!targetSeason) {
     return (
-      <div className="max-w-md">
-        <PageHeader title="賽程管理" description="尚未建立球季，請先建立球季才能安排賽程。" />
-        <Card>
-          <form onSubmit={handleCreateSeason} className="grid gap-4">
-            <NumberInput
-              id="season-year"
-              label="年度"
-              isRequired
-              isIntegerOnly
-              value={seasonYear}
-              onChange={(value) => setSeasonYear(value)}
-              onEntryErrorChange={(entryError) => setSeasonYearEntryError(entryError !== null)}
-              width="100%"
-            />
-            <TextInput
-              id="season-name"
-              label="球季名稱"
-              isRequired
-              value={seasonName}
-              onChange={(value) => setSeasonName(value)}
-              width="100%"
-            />
-            <FormError message={seasonError} />
-            <Button
-              type="submit"
-              variant="primary"
-              label={seasonSubmitting ? "建立中…" : "建立球季"}
-              isLoading={seasonSubmitting}
-            />
-          </form>
-        </Card>
+      <div className="max-w-xl">
+        <PageHeader title="賽程管理" description="尚未建立賽季，請先建立賽季才能安排賽程。" />
+        <Card>{createSeasonForm}</Card>
       </div>
     );
   }
 
   return (
     <div className="max-w-5xl">
-      <PageHeader title="賽程管理" description={`球季：${currentSeason.name}（${currentSeason.year}）`} />
+      <PageHeader
+        title="賽程管理"
+        description={`賽季：${targetSeason.name}（${targetSeason.year}）`}
+        action={
+          <Button
+            type="button"
+            variant="secondary"
+            label={showNewSeasonForm ? "收合新賽季表單" : "+ 建立新賽季"}
+            onClick={() => {
+              setShowNewSeasonForm((prev) => !prev);
+              setSeasonError(null);
+              setSeasonSuccess(null);
+            }}
+          />
+        }
+      />
+
+      {seasonSuccess && (
+        <div className="mb-4">
+          <FormSuccess message={seasonSuccess} />
+        </div>
+      )}
+
+      {!showNewSeasonForm && seasonError && (
+        <div className="mb-4">
+          <FormError message={seasonError} />
+        </div>
+      )}
+
+      {showNewSeasonForm && (
+        <Card className="mb-6">
+          <div className="grid gap-4">
+            <Heading level={2}>建立新賽季</Heading>
+            {createSeasonForm}
+          </div>
+        </Card>
+      )}
+
+      <Card className="mb-6">
+        <div className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Heading level={2}>賽季管理</Heading>
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="schedule-target-season" className="text-sm font-medium text-ink-secondary">
+                目標賽季
+              </label>
+              <select
+                id="schedule-target-season"
+                aria-label="目標賽季"
+                value={String(targetSeason.id)}
+                onChange={(e) => {
+                  setSelectedSeasonId(Number(e.target.value));
+                  setManualResult(null);
+                  setManualError(null);
+                  setImportResult(null);
+                  setImportError(null);
+                }}
+                className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink"
+              >
+                {seasons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}（{s.year}
+                    {s.is_current ? "・目前賽季" : ""}）
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {seasons.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-ink">
+                    {s.name}（{s.year}）
+                  </span>
+                  {s.is_current && (
+                    <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">
+                      目前賽季
+                    </span>
+                  )}
+                  <Text type="supporting" size="sm">
+                    每場 {s.innings_per_game} 局・打擊門檻 {s.pa_qualifier_factor}・投手門檻{" "}
+                    {s.ip_qualifier_factor}
+                  </Text>
+                </div>
+                {!s.is_current && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    label="設為目前賽季"
+                    onClick={() => {
+                      setSeasonError(null);
+                      setPendingCurrentAction({ kind: "switch", season: s });
+                    }}
+                    isDisabled={seasonSubmitting}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Card>
 
       <Card className="mb-6">
         <div className="grid gap-4">
@@ -333,7 +596,7 @@ export function SchedulePage() {
               type="button"
               variant="secondary"
               label="下載範本"
-              onClick={() => downloadScheduleTemplate(currentSeason.id)}
+              onClick={() => downloadScheduleTemplate(targetSeason.id)}
             />
             <div className="w-72">
               <FileInput
@@ -363,7 +626,7 @@ export function SchedulePage() {
                 {importResult.errors.map((e, i) => (
                   <TableRow key={i}>
                     <TableCell>{e.row}</TableCell>
-                    <TableCell>{e.field}</TableCell>
+                    <TableCell>{importFieldLabel(e.field)}</TableCell>
                     <TableCell>{e.msg}</TableCell>
                   </TableRow>
                 ))}
@@ -386,6 +649,30 @@ export function SchedulePage() {
         confirmLabel="確認建立"
         onConfirm={handleConfirmImport}
         busy={importBusy}
+      />
+
+      <ConfirmDialog
+        open={pendingCurrentAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingCurrentAction(null);
+        }}
+        title={
+          pendingCurrentAction?.kind === "create"
+            ? "確定要將新賽季設為目前賽季？"
+            : "確定要切換目前賽季？"
+        }
+        description={
+          pendingCurrentAction
+            ? currentSeasonImpactDescription(
+                pendingCurrentAction.kind === "create"
+                  ? pendingCurrentAction.payload.name
+                  : pendingCurrentAction.season.name,
+              )
+            : ""
+        }
+        confirmLabel={pendingCurrentAction?.kind === "create" ? "確認建立並切換" : "確認切換"}
+        onConfirm={handleConfirmCurrentAction}
+        busy={seasonSubmitting}
       />
     </div>
   );

@@ -1,4 +1,6 @@
 import { ApiError } from "@/api/client";
+import { ATTRIBUTE_LABELS, attributeName } from "@/life/catalog";
+import type { AttributeCode } from "@/api/life";
 
 /** 錯誤碼 → 中性的中文說明（handoff/bl06/README.md 的錯誤碼）。
  * attribute_dice_cap 直接用伺服器的說明（含哪一項、合計多少、上限 12）。 */
@@ -33,7 +35,13 @@ export function isNetworkError(err: unknown): boolean {
 
 export function lifeErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "無法連線到伺服器，已重新讀取目前狀態。請確認網路後再試。";
-  if (err.code === "attribute_dice_cap" && err.message) return `${err.message}。`;
+  if (err.code === "attribute_dice_cap" && err.message) {
+    // The server names the attribute by code ("POW …"); show it as elsewhere: 力量（POW）.
+    const text = err.message.replace(/^([A-Z]{3}) /, (whole, code: string) =>
+      code in ATTRIBUTE_LABELS ? attributeName(code as AttributeCode) : whole,
+    );
+    return `${text}。`;
+  }
   if (err.code && MESSAGES[err.code]) return MESSAGES[err.code];
   switch (err.status) {
     case 401:

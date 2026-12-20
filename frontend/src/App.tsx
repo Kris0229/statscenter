@@ -1,12 +1,13 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
 import { RequireAuth } from "./components/RequireAuth";
 import { RequireDesktop } from "./components/RequireDesktop";
-import { RedirectSuperAdmin, RequireRole } from "./components/RequireRole";
+import { RedirectSuperAdmin, RequireLeagueForSuperAdmin, RequireRole } from "./components/RequireRole";
 import { LeaguesPage } from "./pages/admin/LeaguesPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
+import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { GamesListPage } from "./pages/GamesListPage";
 import { LifeCardPage } from "./pages/life/LifeCardPage";
 import { LifeChallengePage } from "./pages/life/LifeChallengePage";
@@ -49,132 +50,148 @@ export function App() {
           </RequireAuth>
         }
       >
-        <Route path="/games" element={<GamesListPage />} />
         <Route
-          path="/games/new"
           element={
-            <RedirectSuperAdmin>
-              <RequireDesktop>
-                <NewGamePage />
-              </RequireDesktop>
-            </RedirectSuperAdmin>
+            <RequireLeagueForSuperAdmin>
+              <Outlet />
+            </RequireLeagueForSuperAdmin>
           }
-        />
-        <Route
-          path="/games/:gameId/score-entry"
-          element={
-            <RedirectSuperAdmin>
-              <RequireDesktop>
-                <ScoreEntryPage />
-              </RequireDesktop>
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
-        <Route path="/reports/:reportId" element={<ReportPage />} />
-        <Route path="/leaderboards" element={<LeaderboardsPage />} />
-        <Route path="/standings" element={<StandingsPage />} />
-        <Route path="/players/:playerId" element={<PlayerPage />} />
-        <Route
-          path="/life"
-          element={
-            <RedirectSuperAdmin>
-              <LifeHomePage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/games/:gameId"
-          element={
-            <RedirectSuperAdmin>
-              <LifeCardPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/challenge"
-          element={
-            <RedirectSuperAdmin>
-              <LifeChallengePage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/collection"
-          element={
-            <RedirectSuperAdmin>
-              <LifeCollectionPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/seasons"
-          element={
-            <RedirectSuperAdmin>
-              <LifeSeasonsPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/seasons/:characterId"
-          element={
-            <RedirectSuperAdmin>
-              <LifeSeasonCollectionPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/seasons/:characterId/games/:gameId"
-          element={
-            <RedirectSuperAdmin>
-              <LifeSeasonCardPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/seasons/:characterId/report"
-          element={
-            <RedirectSuperAdmin>
-              <LifeReportPage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/life/create"
-          element={
-            <RedirectSuperAdmin>
-              <LifeCreatePage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route path="/teams" element={<TeamsPage />} />
-        <Route path="/teams/:teamId" element={<TeamRosterPage />} />
-        <Route
-          path="/my-team"
-          element={
-            <RedirectSuperAdmin>
-              <RequireRole roles={["power"]}>
-                <MyTeamPage />
+        >
+          <Route path="/games" element={<GamesListPage />} />
+          <Route
+            path="/games/new"
+            element={
+              <RedirectSuperAdmin>
+                <RequireRole roles={["admin"]}>
+                  <RequireDesktop>
+                    <NewGamePage />
+                  </RequireDesktop>
+                </RequireRole>
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/games/:gameId/score-entry"
+            element={
+              <RedirectSuperAdmin>
+                <RequireRole roles={["admin"]}>
+                  <RequireDesktop>
+                    <ScoreEntryPage />
+                  </RequireDesktop>
+                </RequireRole>
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
+          <Route path="/reports/:reportId" element={<ReportPage />} />
+          <Route path="/leaderboards" element={<LeaderboardsPage />} />
+          <Route path="/standings" element={<StandingsPage />} />
+          <Route path="/players/:playerId" element={<PlayerPage />} />
+          <Route
+            path="/life"
+            element={
+              <RedirectSuperAdmin>
+                <LifeHomePage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/games/:gameId"
+            element={
+              <RedirectSuperAdmin>
+                <LifeCardPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/challenge"
+            element={
+              <RedirectSuperAdmin>
+                <LifeChallengePage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/collection"
+            element={
+              <RedirectSuperAdmin>
+                <LifeCollectionPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/seasons"
+            element={
+              <RedirectSuperAdmin>
+                <LifeSeasonsPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/seasons/:characterId"
+            element={
+              <RedirectSuperAdmin>
+                <LifeSeasonCollectionPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/seasons/:characterId/games/:gameId"
+            element={
+              <RedirectSuperAdmin>
+                <LifeSeasonCardPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/seasons/:characterId/report"
+            element={
+              <RedirectSuperAdmin>
+                <LifeReportPage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/life/create"
+            element={
+              <RedirectSuperAdmin>
+                <LifeCreatePage />
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route path="/teams" element={<TeamsPage />} />
+          <Route path="/teams/:teamId" element={<TeamRosterPage />} />
+          <Route
+            path="/my-team"
+            element={
+              <RedirectSuperAdmin>
+                <RequireRole roles={["power"]}>
+                  <MyTeamPage />
+                </RequireRole>
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/schedule"
+            element={
+              <RedirectSuperAdmin>
+                <RequireRole roles={["admin"]}>
+                  <SchedulePage />
+                </RequireRole>
+              </RedirectSuperAdmin>
+            }
+          />
+          <Route
+            path="/admin/life"
+            element={
+              <RequireRole roles={["admin"]}>
+                <LifeAdminPage />
               </RequireRole>
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/schedule"
-          element={
-            <RedirectSuperAdmin>
-              <SchedulePage />
-            </RedirectSuperAdmin>
-          }
-        />
-        <Route
-          path="/admin/life"
-          element={
-            <RequireRole roles={["admin"]}>
-              <LifeAdminPage />
-            </RequireRole>
-          }
-        />
+            }
+          />
+          <Route path="/" element={<Navigate to="/games" replace />} />
+        </Route>
+        <Route path="/account/password" element={<ChangePasswordPage />} />
         <Route
           path="/admin/leagues"
           element={
@@ -183,7 +200,6 @@ export function App() {
             </RequireRole>
           }
         />
-        <Route path="/" element={<Navigate to="/games" replace />} />
       </Route>
     </Routes>
   );

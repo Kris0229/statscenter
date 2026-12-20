@@ -26,11 +26,14 @@ import {
   reopenGame,
   validateGame,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { InningRow, TeamTotalsSide, ValidateCheck, ValidateResult } from "@/api/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
 import { BattingGrid, ScoreEntryLegend, blankBattingRow } from "./scoreEntry/BattingGrid";
+import { checkDetail, checkLabel } from "./scoreEntry/checkText";
 import { CrossCheckList } from "./scoreEntry/CrossCheckList";
 import { computeCrossChecks, countedBattingLines, countedPitchingLines } from "./scoreEntry/crossChecks";
 import { LineScoreEntry } from "./scoreEntry/LineScoreEntry";
@@ -54,6 +57,13 @@ const CHECK_FAIL_CLASS = "text-[var(--color-text-error)]";
 // Mirrors backend `_EDITABLE_STATUSES` (games.py) — drives the readonly cell
 // state so the grids visually match what the server will actually accept.
 const EDITABLE_STATUSES = new Set(["scheduled", "in_progress", "reopened"]);
+
+/** Why a save got a 409: someone else wrote first (stale data_version), or
+ * the game is no longer editable (finalized or voided meanwhile). The API
+ * answers both with code "conflict", so the page asks for the game's status. */
+type SaveConflict = { kind: "version" } | { kind: "locked"; status: string; dataVersion: number };
+
+const REOPEN_REASON = "於計分表重新開放修訂";
 
 /** One finalize try for one saved state: the data_version it targets and the
  * Idempotency-Key every (re)send of it uses. */
@@ -139,7 +149,9 @@ export function ScoreEntryPage() {
   const [validating, setValidating] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
+  const [conflict, setConflict] = useState<SaveConflict | null>(null);
+  const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
   const [conflictNotice, setConflictNotice] = useState<string | null>(null);
   // Set when the server answered finalize with needs_confirmation. Holds the
   // attempt it answered, so "保留現有紀錄並完賽" re-sends that exact
@@ -478,9 +490,9 @@ export function ScoreEntryPage() {
       return { ok: true, version: v };
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        setConflict(true);
+        setConflict(await classifyConflict(game.id));
       } else {
-        const reason = err instanceof ApiError ? err.message : "儲存失敗";
+        const reason = apiErrorMessage(err, "儲存失敗").replace(/。$/, "");
         setActionError(`「${step}」儲存失敗：${reason}。之前的段落已儲存，這一段和之後的輸入尚未儲存。`);
       }
       return { ok: false };
@@ -492,7 +504,7 @@ export function ScoreEntryPage() {
     busyRef.current = true;
     setSaving(true);
     setActionError(null);
-    setConflict(false);
+    setConflict(null);
     setConflictNotice(null);
     // Saving changes what the server would check — an earlier prompt no longer applies.
     setConfirmation(null);
@@ -512,7 +524,7 @@ export function ScoreEntryPage() {
     try {
       setValidateResult(await validateGame(initialDataQuery.data.game.id));
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "驗證失敗");
+      setActionError(apiErrorMessage(err, "驗證失敗"));
     } finally {
       setValidating(false);
     }
@@ -526,10 +538,14 @@ export function ScoreEntryPage() {
     editSeqRef.current += 1;
     const refreshed = await initialDataQuery.refetch();
     if (!refreshed.data) {
-      setConflict(true);
+      setConflict({ kind: "version" });
       return;
     }
     setSeeded(false); // the seeding effect reloads every grid from the fresh data
+    if (!EDITABLE_STATUSES.has(refreshed.data.game.status)) {
+      setConflictNotice("這場比賽已由其他人完賽或作廢，已重新載入最新資料，目前不能修改。");
+      return;
+    }
     setConflictNotice(
       "資料已被其他人更新，已重新載入最新資料。先前的確認已失效；下方是最新資料的檢查結果，請確認後再按「完賽」。",
     );
@@ -558,7 +574,7 @@ export function ScoreEntryPage() {
       if (err instanceof ApiError && err.status === 409) {
         await reloadAfterConflict();
       } else if (err instanceof ApiError) {
-        setActionError(err.message);
+        setActionError(apiErrorMessage(err, "完賽失敗"));
       } else {
         // No answer from the server: the finalize may or may not have landed.
         // pendingFinalizeRef keeps the same Idempotency-Key, so pressing
@@ -573,7 +589,7 @@ export function ScoreEntryPage() {
     busyRef.current = true;
     setFinalizing(true);
     setActionError(null);
-    setConflict(false);
+    setConflict(null);
     setConflictNotice(null);
     setConfirmation(null);
     try {
@@ -603,7 +619,7 @@ export function ScoreEntryPage() {
       }
       await sendFinalize(attempt, false);
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "完賽失敗");
+      setActionError(apiErrorMessage(err, "完賽失敗"));
     } finally {
       busyRef.current = false;
       setFinalizing(false);
@@ -624,14 +640,51 @@ export function ScoreEntryPage() {
     }
   }
 
-  async function handleReopenAndReload() {
-    if (!initialDataQuery.data) return;
+  async function classifyConflict(gameId: number): Promise<SaveConflict> {
     try {
-      await reopenGame(initialDataQuery.data.game.id, "資料版本衝突，重新載入修正", dataVersionRef.current);
+      const latest = await fetchGame(gameId);
+      if (!EDITABLE_STATUSES.has(latest.status)) {
+        return { kind: "locked", status: latest.status, dataVersion: latest.data_version };
+      }
     } catch {
-      // ignore — even if reopen itself races, the reload below picks up whatever is current
+      // Can't tell — treat it as an ordinary version conflict (reload only).
     }
-    window.location.reload();
+    return { kind: "version" };
+  }
+
+  /** Reload the latest data from the server. Never writes anything — in
+   * particular it does not reopen the game. */
+  async function handleReloadLatest() {
+    setConflict(null);
+    setConflictNotice(null);
+    setConfirmation(null);
+    pendingFinalizeRef.current = null;
+    editSeqRef.current += 1;
+    const refreshed = await initialDataQuery.refetch();
+    if (!refreshed.data) {
+      setConflict({ kind: "version" });
+      return;
+    }
+    setSeeded(false); // the seeding effect reloads every grid from the fresh data
+  }
+
+  /** Reopens a finalized game — only after the user confirmed the dialog. */
+  async function handleConfirmReopen() {
+    if (!initialDataQuery.data || conflict?.kind !== "locked" || busyRef.current) return;
+    busyRef.current = true;
+    setReopening(true);
+    setActionError(null);
+    try {
+      await reopenGame(initialDataQuery.data.game.id, REOPEN_REASON, conflict.dataVersion);
+      setReopenConfirmOpen(false);
+      await handleReloadLatest();
+    } catch (err) {
+      setReopenConfirmOpen(false);
+      setActionError(apiErrorMessage(err, "重新開放修訂失敗"));
+    } finally {
+      busyRef.current = false;
+      setReopening(false);
+    }
   }
 
   if (initialDataQuery.isLoading || !seeded) return <LoadingBlock />;
@@ -672,16 +725,51 @@ export function ScoreEntryPage() {
         <TerminologyDialog />
       </div>
 
-      {conflict && (
+      {conflict?.kind === "version" && (
         <div role="alert" className="mt-4">
           <Banner
             status="error"
             title="資料已被其他人更新，無法直接儲存。"
             description="請重新載入最新資料後再繼續（未儲存的輸入可能需要重新輸入）。"
-            endContent={<Button label="重新載入最新資料" size="sm" onClick={handleReopenAndReload} />}
+            endContent={<Button label="重新載入最新資料" size="sm" onClick={handleReloadLatest} />}
           />
         </div>
       )}
+      {conflict?.kind === "locked" && (
+        <div role="alert" className="mt-4">
+          <Banner
+            status="error"
+            title={
+              conflict.status === "final"
+                ? "這場比賽已完賽，無法直接儲存。"
+                : "這場比賽已作廢，無法儲存。"
+            }
+            description={
+              conflict.status === "final"
+                ? "可能有其他人已按下完賽。要修改成績，必須先重新開放修訂；也可以只重新載入最新資料查看。"
+                : "請重新載入最新資料查看（未儲存的輸入不會保留）。"
+            }
+            endContent={
+              <div className="flex flex-wrap gap-2">
+                <Button label="重新載入最新資料" variant="secondary" size="sm" onClick={handleReloadLatest} />
+                {conflict.status === "final" && (
+                  <Button label="重新開放修訂" size="sm" onClick={() => setReopenConfirmOpen(true)} />
+                )}
+              </div>
+            }
+          />
+        </div>
+      )}
+      <ConfirmDialog
+        open={reopenConfirmOpen}
+        onOpenChange={setReopenConfirmOpen}
+        title="確定要重新開放修訂這場比賽？"
+        description="比賽會改為「修訂中」，並暫時從排行榜與戰績移除；修改完成後需要重新按「完賽」才會再列入。"
+        confirmLabel="重新開放修訂"
+        onConfirm={handleConfirmReopen}
+        busy={reopening}
+        destructive
+      />
 
       <div className="mt-4">
         <LineScoreEntry
@@ -782,7 +870,13 @@ export function ScoreEntryPage() {
       </section>
 
       <div className="mt-4 flex flex-wrap gap-3">
-        <Button label={saving ? "儲存中…" : "儲存"} variant="secondary" onClick={handleSave} isLoading={saving} />
+        <Button
+          label={saving ? "儲存中…" : "儲存"}
+          variant="secondary"
+          onClick={handleSave}
+          isLoading={saving}
+          isDisabled={readOnly}
+        />
         <Button
           label={validating ? "驗證中…" : "伺服器驗證"}
           variant="secondary"
@@ -810,7 +904,7 @@ export function ScoreEntryPage() {
         <ul className="mt-4 grid gap-1 text-sm">
           {validateResult.checks.map((c) => (
             <li key={c.name} className={c.ok ? CHECK_OK_CLASS : CHECK_FAIL_CLASS}>
-              {c.ok ? "✓" : "✗"} {c.name}:{c.detail}
+              {c.ok ? "✓" : "✗"} {checkLabel(c.name)}：{checkDetail(c)}
             </li>
           ))}
         </ul>
@@ -830,7 +924,7 @@ export function ScoreEntryPage() {
               ) : (
                 // Checks without structured data (the advisory errors check, or an older server).
                 <p key={c.name} className={`text-sm ${CHECK_FAIL_CLASS}`}>
-                  ⚠ {c.name}:{c.detail}
+                  ⚠ {checkLabel(c.name)}：{checkDetail(c)}
                 </p>
               ),
             )}

@@ -267,7 +267,7 @@ export function PlayerPage() {
                         </TableCell>
                         <TableCell>
                           <Link as={RouterLink} href={`/games/${g.game_id}/boxscore`} size="sm">
-                            Boxscore
+                            比賽紀錄表
                           </Link>
                         </TableCell>
                       </TableRow>

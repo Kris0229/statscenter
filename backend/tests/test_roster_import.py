@@ -68,6 +68,8 @@ def test_import_with_duplicate_number_rejects_nothing_committed(client, db_sessi
     body = resp.json()
     assert body["committed"] is False
     assert any(e["field"] == "number" for e in body["errors"])
+    # T35: row errors are Chinese
+    assert any(e["msg"] == "檔案中背號重複（第 2 列也是這個背號）" for e in body["errors"])
 
     count = db_session.query(Player).filter(Player.team_id == team.id).count()
     assert count == 0
@@ -170,3 +172,5 @@ def test_import_invalid_title_rejected(client, db_session) -> None:
     assert body["committed"] is False
     fields = {e["field"] for e in body["errors"]}
     assert "title" in fields
+    title_msg = next(e["msg"] for e in body["errors"] if e["field"] == "title")
+    assert title_msg.startswith("職稱必須是 ") and title_msg.endswith(" 其中之一")  # T35

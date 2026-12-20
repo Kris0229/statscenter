@@ -8,18 +8,37 @@ import type { FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { acceptInvitation, ApiError, fetchInvitationPreview } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import { useAuth } from "@/auth/AuthContext";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
+import { roleLabel } from "@/lib/roles";
 
-const ROLE_LABELS: Record<string, string> = { power: "隊長", user: "隊員" };
 
 const INVALID_REASON_MESSAGES: Record<string, string> = {
-  not_found: "找不到這個邀請連結,請確認網址是否正確。",
-  expired: "這個邀請連結已經過期,請聯絡邀請你的人重新產生一個。",
+  not_found: "找不到這個邀請連結，請確認網址是否正確。",
+  expired: "這個邀請連結已經過期，請聯絡邀請你的人重新產生一個。",
   used: "這個邀請連結已經被使用過了。",
   revoked: "這個邀請連結已經被撤銷。",
 };
+
+const INVITE_PASSWORD_HINT =
+  "第一次使用請設定密碼：至少 8 個字元、最多 72 個英數字（中文字約 24 個）。已經有帳號請輸入原本的密碼。";
+
+const NEW_PASSWORD_ERROR_CODES = new Set([
+  "password_blank",
+  "password_invalid_char",
+  "password_too_short",
+  "password_too_long",
+]);
+
+function inviteErrorMessage(err: unknown): string {
+  const base = apiErrorMessage(err, "加入失敗");
+  if (err instanceof ApiError && err.code && NEW_PASSWORD_ERROR_CODES.has(err.code)) {
+    return `${base}如果你已經有帳號，請確認 Email 是否輸入正確。`;
+  }
+  return base;
+}
 
 export function AcceptInvitePage() {
   const { token = "" } = useParams();
@@ -57,7 +76,7 @@ export function AcceptInvitePage() {
       markAuthenticated();
       navigate("/games", { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加入失敗,請稍後再試");
+      setError(inviteErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -92,7 +111,7 @@ export function AcceptInvitePage() {
         {preview?.valid && (
           <form onSubmit={handleSubmit} className="grid gap-4">
             <Text as="p" type="supporting">
-              你正在以「{ROLE_LABELS[preview.role ?? ""] ?? preview.role}」的身分加入{" "}
+              你正在以「{roleLabel(preview.role ?? "")}」的身分加入{" "}
               <Text weight="semibold" color="primary">
                 {preview.league_name}
               </Text>{" "}
@@ -101,7 +120,7 @@ export function AcceptInvitePage() {
               </Text>
               {preview.player_name && (
                 <>
-                  ，球員：
+                  ，綁定球員：
                   <Text weight="semibold" color="primary">
                     {preview.player_name}
                   </Text>
@@ -130,6 +149,7 @@ export function AcceptInvitePage() {
             <TextInput
               id="invite-password"
               label="設定密碼"
+              description={INVITE_PASSWORD_HINT}
               type="password"
               value={password}
               onChange={(value) => setPassword(value)}

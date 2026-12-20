@@ -10,7 +10,7 @@ import {
 } from "@astryxdesign/core/DropdownMenu";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, LogOut } from "lucide-react";
+import { Eye, KeyRound, LogOut } from "lucide-react";
 import { matchPath, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { fetchLeagues } from "@/api/client";
@@ -167,6 +167,11 @@ function AppShell({
           onSwitched={onLeagueSwitched}
         />
       )}
+      <DropdownMenuItem
+        label="修改密碼"
+        icon={<KeyRound className="size-4" />}
+        onClick={() => navigate("/account/password")}
+      />
       <DropdownMenuItem
         label="登出"
         variant="destructive"

@@ -90,6 +90,37 @@ def revoke_family(
     return count
 
 
+def find_by_token(db: Session, raw_token: str | None) -> RefreshToken | None:
+    """The stored record for `raw_token` (any state), or None."""
+    if not raw_token:
+        return None
+    return (
+        db.query(RefreshToken)
+        .filter(RefreshToken.token_hash == hash_token(raw_token))
+        .one_or_none()
+    )
+
+
+def revoke_user_tokens(
+    db: Session,
+    user_id: int,
+    *,
+    keep_family_id: uuid.UUID | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Revoke every not-yet-revoked token of `user_id` — every device — except
+    the family `keep_family_id` (the caller's own session), if given."""
+    ts = _resolve_now(now)
+    query = db.query(RefreshToken).filter(
+        RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None),
+    )
+    if keep_family_id is not None:
+        query = query.filter(RefreshToken.family_id != keep_family_id)
+    count = query.update({"revoked_at": ts}, synchronize_session="fetch")
+    db.flush()
+    return count
+
+
 def revoke_by_token(
     db: Session,
     raw_token: str | None,

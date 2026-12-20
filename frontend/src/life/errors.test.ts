@@ -23,7 +23,7 @@ describe("lifeErrorMessage", () => {
 
   it("attribute_dice_cap 直接說明伺服器給的原因（哪一項、合計多少、上限 12）", () => {
     const err = new ApiError(422, "POW 由骰子得到的點數合計 18，超過單項上限 12；請把骰子移到其他屬性", "attribute_dice_cap");
-    expect(lifeErrorMessage(err)).toBe("POW 由骰子得到的點數合計 18，超過單項上限 12；請把骰子移到其他屬性。");
+    expect(lifeErrorMessage(err)).toBe("力量（POW）由骰子得到的點數合計 18，超過單項上限 12；請把骰子移到其他屬性。");
   });
 
   it.each([

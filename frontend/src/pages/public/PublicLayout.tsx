@@ -63,7 +63,7 @@ export function PublicLayout() {
               <Heading level={1}>{isNotFound ? "此聯盟未開放公開頁面" : "無法載入聯盟資料"}</Heading>
               <Text as="p" type="supporting" className="mt-2">
                 {isNotFound
-                  ? "連結可能有誤，或聯盟管理員尚未開放公開檢視。"
+                  ? "連結可能有誤，或系統管理員尚未開放這個聯盟的公開檢視。"
                   : "請稍後重新整理再試。"}
               </Text>
             </div>

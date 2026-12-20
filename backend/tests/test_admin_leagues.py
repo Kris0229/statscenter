@@ -104,7 +104,7 @@ def test_bootstrap_admin_for_nonexistent_league_is_404(client, db_session) -> No
 
     resp = client.post(
         "/api/v1/admin/leagues/999999/admins",
-        json={"email": "ghost@nowhere.test", "display_name": "Ghost", "password": "x"},
+        json={"email": "ghost@nowhere.test", "display_name": "Ghost", "password": "GhostPass1!"},
         headers=auth_headers(super_admin),
     )
     assert resp.status_code == 404

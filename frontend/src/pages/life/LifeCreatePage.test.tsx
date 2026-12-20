@@ -214,7 +214,7 @@ describe("LifeCreatePage — 草稿恢復與衝突", () => {
     await placeDie(2, 6, "力量");
     fireEvent.click(screen.getByRole("button", { name: "第 3 顆：6 點" }));
     fireEvent.click(screen.getByRole("button", { name: "把第 3 顆（6 點）放入力量" }));
-    expect(await screen.findByText(/POW 由骰子得到的點數合計 18，超過單項上限 12/)).toBeInTheDocument();
+    expect(await screen.findByText(/力量（POW）由骰子得到的點數合計 18，超過單項上限 12/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "第 3 顆：6 點" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "撤回第 2 顆（6 點）" }));
     await screen.findByRole("button", { name: "第 2 顆：6 點" });

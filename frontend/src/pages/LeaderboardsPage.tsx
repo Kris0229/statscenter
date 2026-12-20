@@ -74,6 +74,8 @@ const PITCHING_COLUMNS: ColumnDef<PitchingLeaderboardRow>[] = [
   { key: "oppavg", label: "被打擊率", sortable: true, render: (r) => fmtRate(r.oppavg, 3) },
 ];
 
+const LOWER_IS_BETTER_SORT_KEYS = new Set(["era", "whip", "oppavg"]);
+
 export function LeaderboardsPage() {
   const [mode, setMode] = useState<Mode>("batting");
   const [seasonId, setSeasonId] = useState<number | undefined>(undefined);
@@ -126,6 +128,11 @@ export function LeaderboardsPage() {
       setSort(key);
       setOrder("desc");
     }
+  }
+
+  function handleMobileSortChange(key: string) {
+    setSort(key);
+    setOrder(LOWER_IS_BETTER_SORT_KEYS.has(key) ? "asc" : "desc");
   }
 
   const columns = mode === "batting" ? BATTING_COLUMNS : PITCHING_COLUMNS;
@@ -192,6 +199,30 @@ export function LeaderboardsPage() {
           value={qualified}
           onChange={(checked) => setQualified(checked)}
         />
+
+        <div className="flex items-center gap-2 md:hidden">
+          <label
+            htmlFor="mobile-leaderboard-sort"
+            className="text-sm font-medium text-ink-secondary"
+          >
+            排序項目
+          </label>
+          <select
+            id="mobile-leaderboard-sort"
+            aria-label="排序項目"
+            value={sort}
+            onChange={(e) => handleMobileSortChange(e.target.value)}
+            className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink"
+          >
+            {columns
+              .filter((col) => col.sortable)
+              .map((col) => (
+                <option key={col.key} value={col.key}>
+                  {col.label}
+                </option>
+              ))}
+          </select>
+        </div>
       </div>
 
       <Card padding={0}>
@@ -254,7 +285,7 @@ export function LeaderboardsPage() {
                     </Link>
                     {!row.qualified && (
                       <Text as="span" type="supporting" size="sm" className="ml-1">
-                        (未達門檻)
+                        （未達門檻）
                       </Text>
                     )}
                   </TableCell>

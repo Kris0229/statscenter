@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,7 +28,15 @@ from app.models import (
 )
 from app.schemas.batting import BattingLineOut, BattingLinesUpsert
 from app.schemas.boxscore import BoxscoreOut
-from app.schemas.game import FinalizeRequest, GameCreate, GameOut, GameUpdate, ReopenRequest, VoidRequest
+from app.schemas.game import (
+    FinalizeRequest,
+    GameCreate,
+    GameListOut,
+    GameOut,
+    GameUpdate,
+    ReopenRequest,
+    VoidRequest,
+)
 from app.schemas.innings import InningRow, InningsUpsert, TeamTotalsUpsert
 from app.schemas.lineup import LineupRowOut, LineupUpsert
 from app.schemas.pitching import PitchingLineOut, PitchingLinesUpsert
@@ -83,14 +92,14 @@ def _require_current_version(game: Game, data_version: int) -> None:
         )
 
 
-@router.get("/games", response_model=list[GameOut])
+@router.get("/games", response_model=list[GameListOut])
 def list_games(
     season_id: int | None = Query(None),
     team_id: int | None = Query(None),
     status: str | None = Query(None),
     db: Session = Depends(get_db),
     league_id: int = Depends(get_readable_league_id),
-) -> list[Game]:
+) -> list[GameListOut]:
     query = db.query(Game).filter(Game.league_id == league_id)
     if season_id is not None:
         query = query.filter(Game.season_id == season_id)
@@ -98,7 +107,30 @@ def list_games(
         query = query.filter((Game.home_team_id == team_id) | (Game.away_team_id == team_id))
     if status is not None:
         query = query.filter(Game.status == status)
-    return query.order_by(Game.id).all()
+    games = query.order_by(Game.id).all()
+
+    final_ids = [g.id for g in games if g.status == "final"]
+    scores: dict[int, tuple[int, int]] = {}
+    if final_ids:
+        score_rows = (
+            db.query(
+                GameInning.game_id,
+                func.sum(GameInning.home_runs).label("home_runs"),
+                func.sum(GameInning.away_runs).label("away_runs"),
+            )
+            .filter(GameInning.league_id == league_id, GameInning.game_id.in_(final_ids))
+            .group_by(GameInning.game_id)
+            .all()
+        )
+        scores = {r.game_id: (int(r.home_runs or 0), int(r.away_runs or 0)) for r in score_rows}
+
+    out: list[GameListOut] = []
+    for g in games:
+        item = GameListOut.model_validate(g)
+        if g.id in scores:
+            item.home_score, item.away_score = scores[g.id]
+        out.append(item)
+    return out
 
 
 @router.post("/games", response_model=GameOut, status_code=201)

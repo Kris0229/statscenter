@@ -23,6 +23,8 @@ export interface Game {
   reopen_reason: string | null;
   code: string | null;
   finalized_at: string | null;
+  home_score?: number | null;
+  away_score?: number | null;
 }
 
 export interface BoxscoreBattingRow {

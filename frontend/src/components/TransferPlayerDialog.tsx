@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { ApiError, fetchTeams, transferPlayer } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { Player } from "@/api/types";
 import { FormError } from "@/components/FormStatus";
 
@@ -75,7 +76,7 @@ function TransferForm({ player, onDone }: { player: Player; onDone: () => void }
       if (err instanceof ApiError && err.status === 409) {
         setNumberError(`背號 ${submitted} 在目標球隊已有人使用，請換一個背號`);
       } else {
-        setError(err instanceof ApiError ? err.message : "轉隊失敗");
+        setError(apiErrorMessage(err, "轉隊失敗"));
       }
     } finally {
       setSubmitting(false);

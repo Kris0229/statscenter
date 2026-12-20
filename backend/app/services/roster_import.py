@@ -88,7 +88,7 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
     if missing:
         return ParseResult(
             valid_rows=[],
-            errors=[RowError(row=1, field=c, msg="missing required column") for c in missing],
+            errors=[RowError(row=1, field=c, msg="缺少必要欄位") for c in missing],
         )
 
     def get(values: list, col: str) -> object:
@@ -111,23 +111,23 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
         raw_number = get(values, "number")
         number: int | None = None
         if _blank(raw_number):
-            errors.append(RowError(row=row_idx, field="number", msg="required"))
+            errors.append(RowError(row=row_idx, field="number", msg="必填"))
             row_ok = False
         else:
             try:
                 number = int(raw_number)  # type: ignore[arg-type]
             except (TypeError, ValueError):
-                errors.append(RowError(row=row_idx, field="number", msg="must be an integer"))
+                errors.append(RowError(row=row_idx, field="number", msg="必須是整數"))
                 row_ok = False
             else:
                 if not (0 <= number <= 99):
-                    errors.append(RowError(row=row_idx, field="number", msg="must be 0-99"))
+                    errors.append(RowError(row=row_idx, field="number", msg="必須介於 0 到 99"))
                     row_ok = False
 
         raw_name = get(values, "name")
         name = str(raw_name).strip() if not _blank(raw_name) else ""
         if not name:
-            errors.append(RowError(row=row_idx, field="name", msg="required"))
+            errors.append(RowError(row=row_idx, field="name", msg="必填"))
             row_ok = False
 
         raw_positions = get(values, "positions")
@@ -140,19 +140,19 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
             parts = str(raw_bats_throws).strip().split("/")
             if len(parts) != 2:
                 errors.append(
-                    RowError(row=row_idx, field="bats_throws", msg="expected format 'B/T', e.g. 'R/R'"),
+                    RowError(row=row_idx, field="bats_throws", msg="格式應為 打擊/投球，例如 R/R"),
                 )
                 row_ok = False
             else:
                 bats, throws = parts[0].strip().upper(), parts[1].strip().upper()
                 if bats not in _BATS_VALUES:
                     errors.append(
-                        RowError(row=row_idx, field="bats_throws", msg=f"bats must be one of {sorted(_BATS_VALUES)}"),
+                        RowError(row=row_idx, field="bats_throws", msg=f"打擊必須是 {'、'.join(sorted(_BATS_VALUES))} 其中之一"),
                     )
                     row_ok = False
                 if throws not in _THROWS_VALUES:
                     errors.append(
-                        RowError(row=row_idx, field="bats_throws", msg=f"throws must be one of {sorted(_THROWS_VALUES)}"),
+                        RowError(row=row_idx, field="bats_throws", msg=f"投球必須是 {'、'.join(sorted(_THROWS_VALUES))} 其中之一"),
                     )
                     row_ok = False
 
@@ -168,7 +168,7 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
                 errors.append(
                     RowError(
                         row=row_idx, field="title",
-                        msg=f"must be one of {sorted(_TITLE_LABELS)}",
+                        msg=f"職稱必須是 {'、'.join(sorted(_TITLE_LABELS))} 其中之一",
                     ),
                 )
                 row_ok = False
@@ -178,7 +178,7 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
         if not _blank(raw_email):
             email = str(raw_email).strip()
             if not _EMAIL_RE.match(email):
-                errors.append(RowError(row=row_idx, field="email", msg="invalid email format"))
+                errors.append(RowError(row=row_idx, field="email", msg="Email 格式不正確"))
                 row_ok = False
 
         phone: str | None = None
@@ -191,7 +191,7 @@ def parse_roster_workbook(content: bytes) -> ParseResult:
                 errors.append(
                     RowError(
                         row=row_idx, field="number",
-                        msg=f"duplicate number in file (also row {seen_numbers[number]})",
+                        msg=f"檔案中背號重複（第 {seen_numbers[number]} 列也是這個背號）",
                     ),
                 )
                 row_ok = False

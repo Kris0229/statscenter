@@ -93,10 +93,12 @@ export function adminErrorMessage(err: unknown): string {
         const msgs = detail
           .map((d) => (typeof d === "object" && d && "msg" in d ? String((d as { msg: unknown }).msg) : ""))
           .map((m) => m.replace(/^Value error, /, ""))
-          .filter(Boolean);
+          // Our validators speak Chinese; pydantic's own limit messages (le=, max_length=) are English.
+          .map((m) => (m && !/[\u3400-\u9fff]/.test(m) ? "有欄位的數值或長度超出允許的範圍" : m))
+          .filter((m, i, all) => m && all.indexOf(m) === i);
         if (msgs.length) return `送出的內容不符合條件：${msgs.join("；")}`;
       }
-      if (typeof detail === "string") return detail;
+      if (typeof detail === "string" && /[\u3400-\u9fff]/.test(detail)) return detail;
     }
     if (err.status === 404) return "這個聯盟目前沒有開放野球人生管理，或資料已不存在。";
   }

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, require_role
 from app.core.errors import ApiError
-from app.core.security import hash_password
+from app.core.security import hash_password, validate_new_password
 from app.db.session import get_db
 from app.models import League, LeagueMembership, User
 from app.schemas.league import (
@@ -18,6 +18,7 @@ from app.schemas.league import (
 )
 from app.services.memberships import add_membership, get_active_membership, set_role
 from app.services.position_seed import seed_default_positions
+from app.services.users import find_user_by_email, normalize_account_email
 
 router = APIRouter(prefix="/admin/leagues", tags=["admin"])
 
@@ -116,10 +117,18 @@ def bootstrap_league_admin(
     _: Principal = Depends(_require_super_admin),
 ) -> dict:
     _get_league_or_404(db, league_id)
+    email = normalize_account_email(payload.email)
+    validate_new_password(payload.password)
+    if find_user_by_email(db, email) is not None:
+        raise ApiError(
+            409,
+            "a user with that email already exists; use POST .../admins/promote with their email instead",
+            "conflict",
+        )
 
     admin = User(
         league_id=league_id,
-        email=payload.email,
+        email=email,
         password_hash=hash_password(payload.password),
         display_name=payload.display_name,
         role="admin",

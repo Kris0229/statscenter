@@ -66,7 +66,7 @@ const RESULT_COLUMNS: ColDef[] = [
   { key: "rbi", label: "打點" },
   { key: "so", label: "三振" },
   { key: "sb", label: "盜壘" },
-  { key: "cs", label: "阻殺" },
+  { key: "cs", label: "盜壘失敗" },
   { key: "gidp", label: "雙殺打" },
   { key: "e", label: "失誤" },
 ];
@@ -222,7 +222,7 @@ export function BattingGrid({
                       tabIndex={-1}
                       aria-label={isGhost ? "還原為正式球員" : "切換為 Ghost"}
                       aria-pressed={isGhost}
-                      title={isGhost ? "還原為正式球員 (g)" : "切換為 Ghost (g)"}
+                      title={isGhost ? "還原為正式球員（g）" : "切換為 Ghost（g）"}
                     >
                       G
                     </button>

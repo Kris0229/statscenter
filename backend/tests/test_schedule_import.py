@@ -85,6 +85,7 @@ def test_import_unknown_team_name_is_row_error(client, db_session) -> None:
     body = resp.json()
     assert body["committed"] is False
     assert any(e["field"] == "home_team" for e in body["errors"])
+    assert any(e["msg"] == "找不到球隊「不存在的隊伍」" for e in body["errors"])  # T35
     assert db_session.query(Game).filter(Game.season_id == season.id).count() == 0
 
 

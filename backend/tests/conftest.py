@@ -141,7 +141,9 @@ def make_user(
 
 
 def auth_headers(user: User) -> dict[str, str]:
-    token = create_access_token(user_id=user.id, role=user.role, league_id=user.league_id)
+    token = create_access_token(
+        user_id=user.id, role=user.role, league_id=user.league_id, token_version=user.token_version,
+    )
     return {"Authorization": f"Bearer {token}"}
 
 

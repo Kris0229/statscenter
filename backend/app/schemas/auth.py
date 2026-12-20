@@ -30,3 +30,10 @@ class TokenResponse(BaseModel):
 class AccessTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class ChangePasswordRequest(BaseModel):
+    """Change the caller's own (account-level) password."""
+
+    current_password: str
+    new_password: str

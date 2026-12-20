@@ -21,7 +21,6 @@ import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-  ApiError,
   bootstrapLeagueAdmin,
   createLeague,
   fetchLeagueAdmins,
@@ -31,12 +30,14 @@ import {
   publicLeagueUrl,
   updateLeague,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { League } from "@/api/types";
 import { startViewLeague } from "@/auth/viewLeague";
 import { FormError, FormSuccess } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
 import { EntityStatusBadge } from "@/components/StatusBadge";
+import { PASSWORD_HINT, validateNewPassword } from "@/utils/passwordPolicy";
 
 const SPORT_OPTIONS = [
   { value: "baseball", label: "棒球" },
@@ -91,7 +92,7 @@ export function LeaguesPage() {
       setSport("baseball");
       refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "建立聯盟失敗");
+      setError(apiErrorMessage(err, "建立聯盟失敗"));
     } finally {
       setSubmitting(false);
     }
@@ -107,7 +108,7 @@ export function LeaguesPage() {
       );
       refresh();
     } catch (err) {
-      setPublicError(err instanceof ApiError ? err.message : "更新公開頁面設定失敗");
+      setPublicError(apiErrorMessage(err, "更新公開頁面設定失敗"));
     } finally {
       setTogglingLeagueId(null);
     }
@@ -120,6 +121,11 @@ export function LeaguesPage() {
       setAdminError("請填寫 Email、姓名與初始密碼");
       return;
     }
+    const passwordProblem = validateNewPassword(adminPassword);
+    if (passwordProblem) {
+      setAdminError(passwordProblem);
+      return;
+    }
     setAdminError(null);
     setAdminSuccess(null);
     setAdminSubmitting(true);
@@ -129,14 +135,14 @@ export function LeaguesPage() {
         display_name: adminName.trim(),
         password: adminPassword,
       });
-      setAdminSuccess(`已建立管理員:${created.email}`);
+      setAdminSuccess(`已建立聯盟管理員：${created.email}`);
       setAdminEmail("");
       setAdminName("");
       setAdminPassword("");
       queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "admins"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "users"] });
     } catch (err) {
-      setAdminError(err instanceof ApiError ? err.message : "指派管理員失敗");
+      setAdminError(apiErrorMessage(err, "指派聯盟管理員失敗"));
     } finally {
       setAdminSubmitting(false);
     }
@@ -150,12 +156,12 @@ export function LeaguesPage() {
     setAdminSubmitting(true);
     try {
       const promoted = await promoteLeagueAdmin(adminFormLeagueId, Number(promoteUserId));
-      setAdminSuccess(`已指派為管理員:${promoted.email}`);
+      setAdminSuccess(`已指派為聯盟管理員：${promoted.email}`);
       setPromoteUserId("");
       queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "admins"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "leagues", adminFormLeagueId, "users"] });
     } catch (err) {
-      setAdminError(err instanceof ApiError ? err.message : "指派管理員失敗");
+      setAdminError(apiErrorMessage(err, "指派聯盟管理員失敗"));
     } finally {
       setAdminSubmitting(false);
     }
@@ -231,7 +237,7 @@ export function LeaguesPage() {
             <TableHeaderCell>球種</TableHeaderCell>
             <TableHeaderCell>狀態</TableHeaderCell>
             <TableHeaderCell>公開頁面</TableHeaderCell>
-            <TableHeaderCell>管理員</TableHeaderCell>
+            <TableHeaderCell>聯盟管理員</TableHeaderCell>
             <TableHeaderCell></TableHeaderCell>
           </TableRow>
         </TableHeader>
@@ -270,7 +276,7 @@ export function LeaguesPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    label="指派管理員"
+                    label="指派聯盟管理員"
                     onClick={() => {
                       setAdminFormLeagueId(league.id);
                       setAdminMode("create");
@@ -297,7 +303,7 @@ export function LeaguesPage() {
       >
         <div className="grid gap-4">
           <DialogHeader
-            title={`指派管理員 — ${adminFormLeague?.name ?? ""}`}
+            title={`指派聯盟管理員 — ${adminFormLeague?.name ?? ""}`}
             onOpenChange={(open) => {
               if (!open) setAdminFormLeagueId(null);
             }}
@@ -339,6 +345,7 @@ export function LeaguesPage() {
                 <TextInput
                   id="admin-password"
                   label="初始密碼"
+                  description={PASSWORD_HINT}
                   type="password"
                   isRequired
                   value={adminPassword}
@@ -350,7 +357,7 @@ export function LeaguesPage() {
                 <Button
                   type="submit"
                   variant="primary"
-                  label={adminSubmitting ? "建立中…" : "建立管理員帳號"}
+                  label={adminSubmitting ? "建立中…" : "建立聯盟管理員帳號"}
                   isLoading={adminSubmitting}
                 />
               </form>
@@ -359,7 +366,7 @@ export function LeaguesPage() {
             <div id="admin-panel-promote" role="tabpanel">
               <form onSubmit={handlePromoteAdmin} className="grid gap-4">
                 <Text as="p" type="supporting">
-                  從這個聯盟已有的球隊隊長／球員帳號中指派——沿用原本的 Email 與密碼,不需另建帳號。
+                  從這個聯盟已有的球隊管理員或球員帳號中指派——沿用原本的 Email 與密碼，不需另建帳號。
                 </Text>
                 <Selector
                   id="admin-promote-user"
@@ -382,7 +389,7 @@ export function LeaguesPage() {
                 <Button
                   type="submit"
                   variant="primary"
-                  label={adminSubmitting ? "指派中…" : "指派為管理員"}
+                  label={adminSubmitting ? "指派中…" : "指派為聯盟管理員"}
                   isLoading={adminSubmitting}
                   isDisabled={promoteUserId === ""}
                 />
@@ -459,7 +466,7 @@ function LeagueAdminsCell({ leagueId }: { leagueId: number }) {
 
   if (isLoading) return <Text type="supporting">載入中…</Text>;
   if (!data || data.length === 0) {
-    return <Text type="supporting">尚無管理員</Text>;
+    return <Text type="supporting">尚無聯盟管理員</Text>;
   }
   return (
     <div className="grid gap-0.5">

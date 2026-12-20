@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.core.security import TokenError, decode_token
+from app.core.security import TokenError, decode_token, token_version_of
 from app.db.session import get_db
 from app.models import League, User
 from app.services.memberships import get_active_membership
@@ -46,6 +46,10 @@ def get_current_user(
     user = db.get(User, int(payload["sub"]))
     if user is None or user.status != "active":
         raise ApiError(401, "user not found or inactive", "invalid_token")
+    # The row is read here anyway, so this costs no extra query. A password
+    # change bumps users.token_version, so other devices' tokens stop here (T38).
+    if token_version_of(payload) != user.token_version:
+        raise ApiError(401, "invalid or expired token", "invalid_token")
 
     if user.role == "super_admin":
         return Principal(

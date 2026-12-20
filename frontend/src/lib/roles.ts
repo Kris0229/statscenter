@@ -1,8 +1,8 @@
 export const ROLE_LABELS: Record<string, string> = {
   super_admin: "系統管理員",
-  admin: "管理員",
-  power: "進階使用者",
-  user: "一般使用者",
+  admin: "聯盟管理員",
+  power: "球隊管理員",
+  user: "球員",
 };
 
 export function roleLabel(role: string): string {

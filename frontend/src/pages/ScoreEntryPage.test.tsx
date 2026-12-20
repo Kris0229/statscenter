@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -41,9 +41,9 @@ const PUTS_PER_SAVE = 8;
 
 // The spec's case: away batters 9 H, home pitchers allowed 8 H.
 const HIT_MISMATCH: ValidateCheck[] = [
-  { name: "hits", ok: false, detail: "home batting H=5 vs away pitching H=5; away batting H=9 vs home pitching H=8" },
-  { name: "runs", ok: true, detail: "ok" },
-  { name: "so", ok: true, detail: "ok" },
+  { name: "batting_h_vs_opponent_pitching_h", ok: false, detail: "home batting H=5 vs away pitching H=5; away batting H=9 vs home pitching H=8" },
+  { name: "batting_r_vs_opponent_pitching_r_and_innings", ok: true, detail: "ok" },
+  { name: "batting_so_vs_opponent_pitching_so", ok: true, detail: "ok" },
 ];
 
 /** A tiny stand-in for the server's data_version protocol: every write must
@@ -60,7 +60,7 @@ function conflict(): never {
 }
 
 function write(version: number) {
-  if (server.status !== "in_progress") conflict();
+  if (server.status !== "in_progress" && server.status !== "reopened") conflict();
   if (version !== server.version) conflict();
   server.version += 1;
 }
@@ -177,9 +177,10 @@ describe("ScoreEntryPage finalize flow (BL02)", () => {
     fireEvent.click(finalizeButton());
 
     const dialog = await prompt();
-    expect(within(dialog).getByText(/away batting H=9 vs home pitching H=8/)).toBeInTheDocument();
+    // T35: Chinese check name; no structured data here, so a neutral sentence instead of the English detail.
+    expect(within(dialog).getByText(/安打（打者合計與對方投手被安打合計）：兩邊合計不一致/)).toBeInTheDocument();
     // Only the failing checks are listed.
-    expect(within(dialog).queryByText(/runs/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/得分（/)).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "返回編輯" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "保留現有紀錄並完賽" })).toBeInTheDocument();
 
@@ -234,7 +235,10 @@ describe("ScoreEntryPage finalize flow (BL02)", () => {
     await renderPage();
     fireEvent.click(finalizeButton());
 
-    expect(await screen.findByText(/「客場隊（客隊）投手」儲存失敗：outs must be >= 0/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/「客場隊（客隊）投手」儲存失敗：輸入的資料不正確，請檢查後再試。之前的段落已儲存/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/outs must be/)).not.toBeInTheDocument();
     expect(m.finalizeGame).not.toHaveBeenCalled();
     expect(m.putInnings).not.toHaveBeenCalled();
     expect(screen.queryByText("BOXSCORE PAGE")).not.toBeInTheDocument();
@@ -245,7 +249,8 @@ describe("ScoreEntryPage finalize flow (BL02)", () => {
     await renderPage();
     fireEvent.click(finalizeButton());
 
-    expect(await screen.findByText(/admin role required/)).toBeInTheDocument();
+    expect(await screen.findByText(/你沒有權限進行這項操作/)).toBeInTheDocument();
+    expect(screen.queryByText(/admin role required/)).not.toBeInTheDocument();
     expect(m.finalizeGame).not.toHaveBeenCalled();
   });
 
@@ -257,13 +262,17 @@ describe("ScoreEntryPage finalize flow (BL02)", () => {
     // Someone else edits: home batting now 6 H vs away pitching 5 H too.
     server.version += 1;
     server.checks = [
-      { name: "hits", ok: false, detail: "home batting H=6 vs away pitching H=5; away batting H=9 vs home pitching H=8" },
+      {
+        name: "batting_h_vs_opponent_pitching_h", ok: false,
+        detail: "home batting H=6 vs away pitching H=5; away batting H=9 vs home pitching H=8",
+        comparisons: [comparison("h", "home", 6, 5), comparison("h", "away", 9, 8)],
+      },
     ];
     const loadsBefore = m.fetchGame.mock.calls.length;
     fireEvent.click(within(dialog).getByRole("button", { name: "保留現有紀錄並完賽" }));
 
     expect(await screen.findByText(/資料已被其他人更新，已重新載入最新資料/)).toBeInTheDocument();
-    expect(await screen.findByText(/home batting H=6 vs away pitching H=5/)).toBeInTheDocument();
+    expect(await screen.findByText(/主場隊（主隊）打者安打合計 6，客場隊（客隊）投手被安打合計 5/)).toBeInTheDocument();
     expect(m.fetchGame.mock.calls.length).toBeGreaterThan(loadsBefore);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(server.status).toBe("in_progress");
@@ -451,7 +460,7 @@ describe("ScoreEntryPage cross-team totals (BL03)", () => {
         ...HIT_MISMATCH[0],
         comparisons: [comparison("h", "home", 5, 5), comparison("h", "away", 9, 8)],
       },
-      { name: "runs", ok: true, detail: "ok", comparisons: [comparison("r", "home", 2, 2), comparison("r", "away", 3, 3)] },
+      { name: "batting_r_vs_opponent_pitching_r_and_innings", ok: true, detail: "ok", comparisons: [comparison("r", "home", 2, 2), comparison("r", "away", 3, 3)] },
     ];
     await renderPage();
     fireEvent.click(finalizeButton());
@@ -476,13 +485,119 @@ describe("ScoreEntryPage cross-team totals (BL03)", () => {
 
   it("checks without structured data (advisory errors, older server) still show their detail", async () => {
     server.checks = [
-      { name: "per_player_errors_vs_team_errors", ok: false, detail: "home: per-player E sum=1 vs team E=0" },
+      {
+        name: "per_player_errors_vs_team_errors", ok: false,
+        detail: "home: per-player E sum=1 vs team E=0; away: per-player E sum=0 vs team E=0",
+      },
     ];
     await renderPage();
     fireEvent.click(finalizeButton());
     const dialog = await prompt();
-    expect(within(dialog).getByText(/⚠ per_player_errors_vs_team_errors:home: per-player E sum=1 vs team E=0/))
+    expect(within(dialog).getByText(/⚠ 失誤（球員個人合計與球隊失誤）：主隊球員失誤合計 1，球隊失誤 0；客隊球員失誤合計 0，球隊失誤 0/))
       .toBeInTheDocument();
   });
 });
 
+
+describe("ScoreEntryPage save conflicts and reopening (T33)", () => {
+  const saveButton = () => screen.getByRole("button", { name: "儲存" });
+
+  it("a finalized game is read-only: 儲存 is disabled and sends nothing", async () => {
+    server.status = "final";
+    await renderPage();
+    expect(saveButton()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(saveButton());
+    expect(putCallCount()).toBe(0);
+    expect(m.reopenGame).not.toHaveBeenCalled();
+  });
+
+  it("409 from a stale data_version: says someone else updated the data", async () => {
+    await renderPage();
+    server.version += 1; // someone else saved meanwhile
+    fireEvent.click(saveButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("資料已被其他人更新，無法直接儲存。");
+    expect(within(alert).queryByRole("button", { name: "重新開放修訂" })).not.toBeInTheDocument();
+  });
+
+  it("409 because the game was finalized meanwhile: says it is final, not a version conflict", async () => {
+    await renderPage();
+    server.status = "final"; // someone else pressed 完賽
+    server.version += 1;
+    fireEvent.click(saveButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("這場比賽已完賽，無法直接儲存。");
+    expect(alert).not.toHaveTextContent("資料已被其他人更新");
+    expect(within(alert).getByRole("button", { name: "重新開放修訂" })).toBeInTheDocument();
+    expect(m.reopenGame).not.toHaveBeenCalled();
+  });
+
+  it("version conflict: 重新載入最新資料 only reloads, it never reopens the game", async () => {
+    await renderPage();
+    server.version += 1;
+    fireEvent.click(saveButton());
+    const alert = await screen.findByRole("alert");
+    const loadsBefore = m.fetchGame.mock.calls.length;
+
+    fireEvent.click(within(alert).getByRole("button", { name: "重新載入最新資料" }));
+
+    await screen.findByText(/計分表/);
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(m.fetchGame.mock.calls.length).toBeGreaterThan(loadsBefore);
+    expect(m.reopenGame).not.toHaveBeenCalled();
+    expect(server.status).toBe("in_progress");
+
+    // The reloaded page saves against the latest version.
+    const putsBefore = putCallCount();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(putCallCount()).toBe(putsBefore + PUTS_PER_SAVE));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("finalized meanwhile: 重新開放修訂 asks first; 取消 does nothing", async () => {
+    await renderPage();
+    server.status = "final";
+    fireEvent.click(saveButton());
+    const alert = await screen.findByRole("alert");
+
+    fireEvent.click(within(alert).getByRole("button", { name: "重新開放修訂" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("確定要重新開放修訂這場比賽？");
+    expect(dialog).toHaveTextContent("比賽會改為「修訂中」");
+    expect(dialog).toHaveTextContent("暫時從排行榜與戰績移除");
+    expect(dialog).toHaveTextContent("需要重新按「完賽」");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(m.reopenGame).not.toHaveBeenCalled();
+    expect(server.status).toBe("final");
+  });
+
+  it("finalized meanwhile: confirming reopens with the latest version and reloads as editable", async () => {
+    m.reopenGame.mockImplementation(async (_id, _reason, version) => {
+      if (server.status !== "final" || version !== server.version) conflict();
+      server.status = "reopened";
+      return game();
+    });
+    await renderPage();
+    server.status = "final";
+    server.version += 1;
+    fireEvent.click(saveButton());
+    const alert = await screen.findByRole("alert");
+
+    fireEvent.click(within(alert).getByRole("button", { name: "重新開放修訂" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
+
+    await waitFor(() => expect(m.reopenGame).toHaveBeenCalledTimes(1));
+    const [id, reason, version] = m.reopenGame.mock.calls[0];
+    expect(id).toBe(GAME_ID);
+    expect(reason.trim()).not.toBe("");
+    expect(version).toBe(server.version);
+    expect(server.status).toBe("reopened");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-disabled", "true"));
+  });
+});

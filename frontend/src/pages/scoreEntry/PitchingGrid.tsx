@@ -231,7 +231,7 @@ export function PitchingGrid({
                       tabIndex={-1}
                       aria-label={isGhost ? "還原為正式球員" : "切換為 Ghost"}
                       aria-pressed={isGhost}
-                      title={isGhost ? "還原為正式球員 (g)" : "切換為 Ghost (g)"}
+                      title={isGhost ? "還原為正式球員（g）" : "切換為 Ghost（g）"}
                     >
                       G
                     </button>

@@ -10,7 +10,7 @@
       {
         "row": 3,
         "field": "number",
-        "msg": "duplicate number in file (also row 2)"
+        "msg": "檔案中背號重複（第 2 列也是這個背號）"
       }
     ],
     "committed": false

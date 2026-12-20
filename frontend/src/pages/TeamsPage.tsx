@@ -7,7 +7,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { FormEvent } from "react";
 
-import { ApiError, createTeam, fetchTeams } from "@/api/client";
+import { createTeam, fetchTeams } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
@@ -37,7 +38,7 @@ export function TeamsPage() {
       setName("");
       queryClient.invalidateQueries({ queryKey: ["teams"] });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "建立球隊失敗");
+      setError(apiErrorMessage(err, "建立球隊失敗"));
     } finally {
       setSubmitting(false);
     }

@@ -32,7 +32,7 @@ export function AuditSection() {
               </div>
               <Text as="p" type="supporting">
                 {timeText(entry.occurred_at)}・操作者：
-                {entry.actor_is_you ? "你" : entry.actor_id !== null ? `管理員 #${entry.actor_id}` : "系統"}
+                {entry.actor_is_you ? "你" : entry.actor_id !== null ? `聯盟管理員 #${entry.actor_id}` : "系統"}
               </Text>
               {entry.reason && <Text as="p">原因：{entry.reason}</Text>}
               <ChangeList changes={entry.changes} label={`紀錄 #${entry.id} 的變更`} />

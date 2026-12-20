@@ -51,7 +51,7 @@ export function MediaStatusBadge({ status, className }: { status: string } & Sta
 }
 
 export function ReportStatusBadge({ publishedAt, className }: { publishedAt: string | null } & StatusBadgeProps) {
-  const meta: Meta = publishedAt ? { label: "已發佈", variant: "success" } : { label: "草稿", variant: "warning" };
+  const meta: Meta = publishedAt ? { label: "已發布", variant: "success" } : { label: "草稿", variant: "warning" };
   return <StatusBadge meta={meta} className={className} />;
 }
 

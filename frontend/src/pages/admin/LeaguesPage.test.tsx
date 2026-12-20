@@ -184,4 +184,69 @@ describe("LeaguesPage — 公開頁面開關", () => {
     expect(await screen.findByText("權限不足")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "公開頁面 — 台北聯盟" })).not.toBeChecked();
   });
+
+  it("建立聯盟管理員表單：顯示說明、7 碼與全空白被拒、8 碼含空白原樣送出（T37）", async () => {
+    const adminCalls: unknown[] = [];
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(rawUrl, window.location.origin);
+      const path = url.pathname.replace(/^\/api\/v1/, "");
+      const method = (init?.method ?? "GET").toUpperCase();
+
+      if (path === "/admin/leagues" && method === "GET") return json(leagues);
+      if (/^\/admin\/leagues\/\d+\/admins$/.test(path) && method === "GET") return json([]);
+      if (/^\/admin\/leagues\/\d+\/users$/.test(path) && method === "GET") return json([]);
+      if (path === "/admin/leagues/1/admins" && method === "POST") {
+        adminCalls.push(JSON.parse(String(init?.body ?? "{}")));
+        return json({ id: 9, email: "adm@x.test", display_name: "王管理", role: "admin", league_id: 1 }, 201);
+      }
+      return json({ detail: "not found" }, 404);
+    });
+
+    renderLeaguesPage();
+    const assignButtons = await screen.findAllByRole("button", { name: "指派聯盟管理員" });
+    fireEvent.click(assignButtons[0]);
+
+    expect(
+      await screen.findByText("至少 8 個字元、最多 72 個英數字（中文字約 24 個），不可全為空白。"),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "adm@x.test" } });
+    fireEvent.change(screen.getByLabelText(/^姓名/), { target: { value: "王管理" } });
+    fireEvent.change(screen.getByLabelText(/^初始密碼/), { target: { value: "1234567" } });
+    fireEvent.click(screen.getByRole("button", { name: "建立聯盟管理員帳號" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("密碼至少需要 8 個字元。");
+    expect(adminCalls).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText(/^初始密碼/), { target: { value: "        " } });
+    fireEvent.click(screen.getByRole("button", { name: "建立聯盟管理員帳號" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("密碼不可全為空白。");
+    expect(adminCalls).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText(/^初始密碼/), { target: { value: "a".repeat(73) } });
+    fireEvent.click(screen.getByRole("button", { name: "建立聯盟管理員帳號" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "密碼太長，請縮短（最多 72 個英數字，中文字約 24 個）。",
+    );
+    expect(adminCalls).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText(/^初始密碼/), { target: { value: `${"中".repeat(24)}a` } });
+    fireEvent.click(screen.getByRole("button", { name: "建立聯盟管理員帳號" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "密碼太長，請縮短（最多 72 個英數字，中文字約 24 個）。",
+    );
+    expect(adminCalls).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText(/^初始密碼/), { target: { value: "  adm123" } });
+    fireEvent.click(screen.getByRole("button", { name: "建立聯盟管理員帳號" }));
+
+    expect(await screen.findByText("已建立聯盟管理員：adm@x.test")).toBeInTheDocument();
+    expect(adminCalls).toEqual([
+      { email: "adm@x.test", display_name: "王管理", password: "  adm123" },
+    ]);
+  });
 });

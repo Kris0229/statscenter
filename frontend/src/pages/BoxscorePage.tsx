@@ -9,7 +9,6 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
-  ApiError,
   createReport,
   downloadBoxscoreExport,
   fetchBoxscore,
@@ -22,6 +21,7 @@ import {
   resolveMediaUrl,
   voidGame,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { Boxscore, BoxscoreBattingNotes, BoxscoreTeamSide } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
@@ -164,7 +164,7 @@ function MvpSection({
       await patchGame(game.id, { mvp_roster_id: value === "none" ? null : Number(value) });
       queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "設定 MVP 失敗");
+      setError(apiErrorMessage(err, "設定 MVP 失敗"));
     } finally {
       setSaving(false);
     }
@@ -218,7 +218,7 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
       await reopenGame(game.id, reason.trim(), game.data_version);
       navigate(`/games/${game.id}/score-entry`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "重新開放失敗");
+      setError(apiErrorMessage(err, "重新開放失敗"));
     } finally {
       setBusy(false);
     }
@@ -234,7 +234,7 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
       await voidGame(game.id, reason.trim(), game.data_version);
       queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "作廢失敗");
+      setError(apiErrorMessage(err, "作廢失敗"));
     } finally {
       setBusy(false);
     }
@@ -480,11 +480,11 @@ function PlayerName({ name, playerId }: { name: string; playerId: number | null 
 
 function BattingNotesView({ notes }: { notes: BoxscoreBattingNotes }) {
   const lines: string[] = [];
-  if (notes["2B"].length > 0) lines.push(`二壘打:${notes["2B"].join(", ")}`);
-  if (notes["3B"].length > 0) lines.push(`三壘打:${notes["3B"].join(", ")}`);
-  if (notes.HR.length > 0) lines.push(`全壘打:${notes.HR.join(", ")}`);
-  if (notes.SB.length > 0) lines.push(`盜壘:${notes.SB.join(", ")}`);
-  if (notes.LOB !== null) lines.push(`殘壘:${notes.LOB}`);
+  if (notes["2B"].length > 0) lines.push(`二壘打：${notes["2B"].join("、")}`);
+  if (notes["3B"].length > 0) lines.push(`三壘打：${notes["3B"].join("、")}`);
+  if (notes.HR.length > 0) lines.push(`全壘打：${notes.HR.join("、")}`);
+  if (notes.SB.length > 0) lines.push(`盜壘：${notes.SB.join("、")}`);
+  if (notes.LOB !== null) lines.push(`殘壘：${notes.LOB}`);
 
   if (lines.length === 0) return null;
   return (

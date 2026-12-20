@@ -70,7 +70,7 @@ def import_roster(
                 errors.append(
                     ImportRowError(
                         row=r.row, field="number",
-                        msg=f"number {r.number} is already active on this team",
+                        msg=f"背號 {r.number} 已經有這隊的在隊球員使用",
                     ),
                 )
 

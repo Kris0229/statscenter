@@ -41,7 +41,7 @@ export function InvitationLinkDialog({
       <div className="grid gap-4">
         <DialogHeader title={title} onOpenChange={handleOpenChange} />
         <Text as="p" type="supporting">
-          把這個連結傳給對方,對方點開後自己設定帳號密碼即可加入。連結
+          把這個連結傳給對方，對方點開後自己設定帳號密碼即可加入。連結
           {invitation ? `於 ${new Date(invitation.expires_at).toLocaleDateString()} 前` : ""}
           有效。
         </Text>

@@ -193,7 +193,7 @@ function isCredentialCheck(path: string): boolean {
 
 /** The `role` claim of the access token (a JWT), or null if unreadable. The
  * server still enforces everything; this only decides what the client sends. */
-function tokenRole(token: string | null): string | null {
+export function tokenRole(token: string | null): string | null {
   if (!token) return null;
   try {
     const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -332,6 +332,22 @@ export async function switchLeague(leagueId: number): Promise<SwitchLeagueRespon
 
 /** Revokes the refresh cookie server-side, then clears local state — the
  * local part happens even if the API call fails (offline, server down). */
+/** T36: change your own password. Other devices' sessions are signed out;
+ * this one stays (the server keeps this sc_refresh cookie's session). */
+/** T38: a password change ends every access token handed out so far (the
+ * server bumps the account's token version), so the response carries a new
+ * one for this device; store it before anything else is requested. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // A server from before T38 answers 204 (no body); then the old token stays valid.
+  const body = await apiFetch<{ access_token: string } | undefined>("/auth/change-password", {
+    method: "POST",
+    credentials: "include",
+    headers: CSRF_HEADERS,
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  if (body?.access_token) setToken(body.access_token);
+}
+
 export async function logout(): Promise<void> {
   try {
     await fetch(`${API_BASE_URL}/auth/logout`, {
@@ -362,8 +378,19 @@ export function fetchMe(): Promise<CurrentUser> {
   return apiFetch<CurrentUser>("/me");
 }
 
-export function fetchGames(): Promise<Game[]> {
-  return apiFetch<Game[]>("/games");
+export interface GamesListParams {
+  season_id?: number;
+  team_id?: number;
+  status?: string;
+}
+
+export function fetchGames(params?: GamesListParams): Promise<Game[]> {
+  const qs = new URLSearchParams();
+  if (params?.season_id !== undefined) qs.set("season_id", String(params.season_id));
+  if (params?.team_id !== undefined) qs.set("team_id", String(params.team_id));
+  if (params?.status !== undefined) qs.set("status", params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<Game[]>(`/games${suffix}`);
 }
 
 export function fetchBoxscore(gameId: number): Promise<Boxscore> {
@@ -867,11 +894,18 @@ export function invitationLinkUrl(token: string): string {
 export interface SeasonCreateInput {
   year: number;
   name: string;
+  innings_per_game?: number;
+  pa_qualifier_factor?: number;
+  ip_qualifier_factor?: number;
   is_current?: boolean;
 }
 
 export function createSeason(input: SeasonCreateInput): Promise<Season> {
   return apiFetch<Season>("/seasons", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function setCurrentSeason(seasonId: number): Promise<Season> {
+  return apiFetch<Season>(`/seasons/${seasonId}/set-current`, { method: "POST" });
 }
 
 export function downloadScheduleTemplate(seasonId: number): Promise<void> {

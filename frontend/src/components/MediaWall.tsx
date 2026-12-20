@@ -11,7 +11,6 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 import {
-  ApiError,
   deleteMedia,
   fetchGameMedia,
   resolveMediaUrl,
@@ -19,6 +18,7 @@ import {
   uploadMediaLink,
   uploadPhoto,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { Media } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
@@ -51,7 +51,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
       await uploadPhoto(gameId, file);
       refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "上傳失敗");
+      setError(apiErrorMessage(err, "上傳失敗"));
     } finally {
       setBusy(false);
     }
@@ -67,7 +67,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
       setLinkUrl("");
       refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "新增失敗");
+      setError(apiErrorMessage(err, "新增失敗"));
     } finally {
       setBusy(false);
     }
@@ -117,7 +117,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
                 )}
                 {m.status === "inactive" && (
                   <Text type="supporting" size="sm">
-                    (已隱藏)
+                    （已隱藏）
                   </Text>
                 )}
                 <div className="flex flex-wrap gap-2">

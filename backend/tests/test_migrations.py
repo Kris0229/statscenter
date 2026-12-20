@@ -321,3 +321,51 @@ def test_0017_league_public_enabled_defaults_false_and_downgrades_cleanly(db_eng
             assert conn.execute(text("SELECT count(*) FROM leagues WHERE id = :id"), {"id": league_id}).scalar_one() == 1
     finally:
         _reset_to(db_engine, "head")
+
+
+# --- 20261220_0023 users.token_version (T38) ---
+
+
+def test_0023_users_token_version_defaults_0_and_downgrades_cleanly(db_engine) -> None:
+    cfg = alembic_config()
+    _reset_to(db_engine, "20261219_0022")
+    try:
+        with db_engine.begin() as conn:
+            league_id = conn.execute(
+                text("INSERT INTO leagues (name, slug) VALUES ('Existing', 'existing-0022') RETURNING id"),
+            ).scalar_one()
+            user_id = conn.execute(
+                text(
+                    "INSERT INTO users (league_id, email, password_hash, display_name, role)"
+                    " VALUES (:l, 'before@0022.test', 'h', 'Before', 'admin') RETURNING id"
+                ),
+                {"l": league_id},
+            ).scalar_one()
+
+        command.upgrade(cfg, "20261220_0023")
+        with db_engine.begin() as conn:
+            cols = {c["name"]: c for c in inspect(conn).get_columns("users")}
+            assert cols["token_version"]["nullable"] is False
+            assert conn.execute(
+                text("SELECT token_version FROM users WHERE id = :id"), {"id": user_id},
+            ).scalar_one() == 0
+            # An INSERT that leaves the column out (code that predates it) still works.
+            later = conn.execute(
+                text(
+                    "INSERT INTO users (league_id, email, password_hash, display_name, role)"
+                    " VALUES (:l, 'after@0023.test', 'h', 'After', 'user') RETURNING token_version"
+                ),
+                {"l": league_id},
+            ).scalar_one()
+            assert later == 0
+
+        command.downgrade(cfg, "20261219_0022")
+        with db_engine.connect() as conn:
+            assert "token_version" not in {c["name"] for c in inspect(conn).get_columns("users")}
+            assert conn.execute(text("SELECT count(*) FROM users")).scalar_one() == 2
+
+        command.upgrade(cfg, "20261220_0023")
+        with db_engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM users WHERE token_version = 0")).scalar_one() == 2
+    finally:
+        _reset_to(db_engine, "head")

@@ -96,7 +96,7 @@ export function PublicReportPage() {
         />
       </section>
 
-      <section aria-label={`${report.away.team_name} Boxscore`}>
+      <section aria-label={`${report.away.team_name} 比賽紀錄表`}>
         <Heading level={2} className="boxscore-team-heading">
           {report.away.team_name}（客隊）
         </Heading>
@@ -109,7 +109,7 @@ export function PublicReportPage() {
         </div>
       </section>
 
-      <section aria-label={`${report.home.team_name} Boxscore`}>
+      <section aria-label={`${report.home.team_name} 比賽紀錄表`}>
         <Heading level={2} className="boxscore-team-heading">
           {report.home.team_name}（主隊）
         </Heading>
@@ -219,11 +219,11 @@ function PublicBattingTable({ side }: { side: PublicBoxscoreTeamSide }) {
 
 function PublicBattingNotesView({ notes }: { notes: PublicBoxscoreBattingNotes }) {
   const lines: string[] = [];
-  if (notes["2B"].length > 0) lines.push(`二壘打:${notes["2B"].join(", ")}`);
-  if (notes["3B"].length > 0) lines.push(`三壘打:${notes["3B"].join(", ")}`);
-  if (notes.HR.length > 0) lines.push(`全壘打:${notes.HR.join(", ")}`);
-  if (notes.SB.length > 0) lines.push(`盜壘:${notes.SB.join(", ")}`);
-  if (notes.LOB !== null) lines.push(`殘壘:${notes.LOB}`);
+  if (notes["2B"].length > 0) lines.push(`二壘打：${notes["2B"].join("、")}`);
+  if (notes["3B"].length > 0) lines.push(`三壘打：${notes["3B"].join("、")}`);
+  if (notes.HR.length > 0) lines.push(`全壘打：${notes.HR.join("、")}`);
+  if (notes.SB.length > 0) lines.push(`盜壘：${notes.SB.join("、")}`);
+  if (notes.LOB !== null) lines.push(`殘壘：${notes.LOB}`);
 
   if (lines.length === 0) return null;
   return (

@@ -10,13 +10,13 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import {
-  ApiError,
   fetchGameMedia,
   fetchReport,
   publishReport,
   resolveMediaUrl,
   updateReport,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
@@ -66,7 +66,7 @@ export function ReportPage() {
       await updateReport(reportQuery.data.id, { title, content });
       queryClient.invalidateQueries({ queryKey: ["report", reportId] });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "儲存失敗");
+      setError(apiErrorMessage(err, "儲存失敗"));
     } finally {
       setSaving(false);
     }
@@ -81,7 +81,7 @@ export function ReportPage() {
       queryClient.invalidateQueries({ queryKey: ["report", reportId] });
       setConfirmPublishOpen(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "發布失敗");
+      setError(apiErrorMessage(err, "發布失敗"));
     } finally {
       setPublishing(false);
     }

@@ -900,6 +900,16 @@ def test_o01_core_finalize_unaffected_by_life_off_missing_tables_locked_or_repor
             _cleanup_committed_league(db_engine, league_id)
 
 
+def _drop_token_version_added_above(db_engine, cfg) -> None:
+    """Undo the hand-added users.token_version (see the test below) while the
+    schema is still below 0023, so upgrading to head can add it normally."""
+    from alembic.runtime.migration import MigrationContext
+
+    with db_engine.begin() as conn:
+        if MigrationContext.configure(conn).get_current_revision() != "20261220_0023":
+            conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS token_version"))
+
+
 def test_o01_core_finalize_and_reopen_succeed_when_six_settlement_tables_missing(
     db_engine, migrated_schema, monkeypatch
 ):
@@ -923,6 +933,11 @@ def test_o01_core_finalize_and_reopen_succeed_when_six_settlement_tables_missing
     try:
         # 降版至 20261219_0018：六張 BL10 結算表完全不存在
         command.downgrade(cfg, "20261219_0018")
+        # T38: 0023 (after the life migrations) adds users.token_version, which
+        # the current core code reads. Put it back so this stays "BL10 tables
+        # missing, core schema current"; dropped again before upgrading.
+        with db_engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN token_version integer NOT NULL DEFAULT 0"))
         with db_engine.connect() as conn:
             existing_life = {
                 r[0]
@@ -1014,6 +1029,7 @@ def test_o01_core_finalize_and_reopen_succeed_when_six_settlement_tables_missing
             fastapi_app.dependency_overrides.pop(get_db, None)
 
         # 恢復升到 head (0019) 並以正式多連線 run_worker_once 補結算 → CON 42 → 45.51
+        _drop_token_version_added_above(db_engine, cfg)
         command.upgrade(cfg, "head")
         _enable_life_env(monkeypatch, enabled=True, pilot_ids=[league_id])
         run_worker_once(session_factory=SF, now=_taipei_utc(2026, 4, 9, 20, 0))
@@ -1023,6 +1039,7 @@ def test_o01_core_finalize_and_reopen_succeed_when_six_settlement_tables_missing
             assert cstate.current_attributes["CON"] == "45.51"
     finally:
         # 確保還原為 head 並清理本次測試聯盟資料
+        _drop_token_version_added_above(db_engine, cfg)
         command.upgrade(cfg, "head")
         if league_id is not None:
             _cleanup_committed_league(db_engine, league_id)

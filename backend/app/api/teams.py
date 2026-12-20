@@ -15,7 +15,7 @@ from app.api.deps import (
     require_role,
 )
 from app.core.errors import ApiError
-from app.core.security import hash_password
+from app.core.security import hash_password, validate_new_password
 from app.db.session import get_db
 from app.models import Player, Team, User
 from app.schemas.player import PlayerAccountCreate, PlayerCreate, PlayerOut, PlayerPhotoUpdate
@@ -23,6 +23,7 @@ from app.schemas.team import TeamCaptainCreate, TeamCreate, TeamOut, TeamUpdate
 from app.schemas.user import UserOut
 from app.services.memberships import add_membership, is_member
 from app.services.player_privacy import visible_pii
+from app.services.users import find_user_by_email, normalize_account_email
 
 router = APIRouter(tags=["teams"])
 
@@ -119,9 +120,15 @@ def create_team_captain_account(
     team = _get_team_or_404(db, team_id, league_id)
     if team.captain_user_id is not None:
         raise ApiError(409, "team already has a captain account", "conflict")
+    email = normalize_account_email(payload.email)
+    validate_new_password(payload.password)
+    if find_user_by_email(db, email) is not None:
+        raise ApiError(
+            409, "a user with that email already exists; invite them by link instead", "conflict",
+        )
 
     captain = User(
-        league_id=league_id, email=payload.email,
+        league_id=league_id, email=email,
         password_hash=hash_password(payload.password),
         display_name=payload.display_name, role="power",
     )
@@ -157,9 +164,15 @@ def create_player_account(
         raise ApiError(404, "player not found", "not_found")
     if player.user_id is not None:
         raise ApiError(409, "player already has an account", "conflict")
+    email = normalize_account_email(payload.email)
+    validate_new_password(payload.password)
+    if find_user_by_email(db, email) is not None:
+        raise ApiError(
+            409, "a user with that email already exists; invite them by link instead", "conflict",
+        )
 
     account = User(
-        league_id=league_id, email=payload.email,
+        league_id=league_id, email=email,
         password_hash=hash_password(payload.password),
         display_name=player.name, role="user",
     )

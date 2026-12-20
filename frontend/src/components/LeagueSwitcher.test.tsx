@@ -79,11 +79,11 @@ describe("LeagueSwitcher", () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("甲聯盟");
     expect(items[0]).toHaveTextContent("（目前）");
-    expect(items[0]).toHaveTextContent("管理員");
+    expect(items[0]).toHaveTextContent("聯盟管理員");
     expect(items[0]).toHaveAttribute("aria-checked", "true");
     expect(items[1]).toHaveTextContent("乙聯盟");
     expect(items[1]).not.toHaveTextContent("（目前）");
-    expect(items[1]).toHaveTextContent("一般使用者");
+    expect(items[1]).toHaveTextContent("球員");
     expect(items[1]).toHaveAttribute("aria-checked", "false");
   });
 

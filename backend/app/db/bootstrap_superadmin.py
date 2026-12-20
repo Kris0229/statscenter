@@ -6,9 +6,11 @@ per BUILD_SPEC §6.0. Idempotent: no-op if a super_admin with that email
 already exists.
 """
 from app.core.config import get_settings
-from app.core.security import hash_password
+from app.core.errors import ApiError
+from app.core.security import hash_password, validate_new_password
 from app.db.session import SessionLocal
 from app.models import User
+from app.services.users import find_user_by_email, normalize_account_email
 
 
 def bootstrap_superadmin() -> User:
@@ -17,21 +19,26 @@ def bootstrap_superadmin() -> User:
         raise SystemExit(
             "SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD must be set (env or .env)",
         )
+    try:
+        email = normalize_account_email(settings.SUPERADMIN_EMAIL)
+    except ApiError as exc:
+        raise SystemExit(f"SUPERADMIN_EMAIL is invalid: {exc.detail}") from exc
 
     db = SessionLocal()
     try:
-        existing = (
-            db.query(User)
-            .filter(User.email == settings.SUPERADMIN_EMAIL)
-            .one_or_none()
-        )
+        existing = find_user_by_email(db, email)
         if existing is not None:
             print(f"super_admin already exists: {existing.email}")
             return existing
 
+        try:
+            validate_new_password(settings.SUPERADMIN_PASSWORD)
+        except ApiError as exc:
+            raise SystemExit(f"SUPERADMIN_PASSWORD is invalid: {exc.detail}") from exc
+
         user = User(
             league_id=None,
-            email=settings.SUPERADMIN_EMAIL,
+            email=email,
             password_hash=hash_password(settings.SUPERADMIN_PASSWORD),
             display_name="System Admin",
             role="super_admin",

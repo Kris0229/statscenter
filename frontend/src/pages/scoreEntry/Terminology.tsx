@@ -37,7 +37,7 @@ const BATTING_TERMS: Term[] = [
 
 const PITCHING_TERMS: Term[] = [
   { term: "背號", desc: "球衣號碼" },
-  { term: "局數(outs)", desc: "投球局數，以出局數輸入（3 出局 = 1 局）" },
+  { term: "局數（outs）", desc: "投球局數，以出局數輸入（3 出局 = 1 局）" },
   { term: "NP", desc: "投球數" },
   { term: "BF", desc: "面對打者數" },
   { term: "AB", desc: "對方打數" },

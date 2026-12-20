@@ -6,7 +6,8 @@ import { Card } from "@astryxdesign/core/Card";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 
-import { ApiError } from "@/api/client";
+import { getToken, tokenRole } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import { useAuth } from "@/auth/AuthContext";
 import { FormError } from "@/components/FormStatus";
 
@@ -19,7 +20,8 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const from = (location.state as { from?: Location })?.from?.pathname ?? "/games";
+  // The page the visitor was sent away from, if any; otherwise a home page by role.
+  const from = (location.state as { from?: Location })?.from?.pathname;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -32,9 +34,11 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-      navigate(from, { replace: true });
+      // super_admin belongs to no league, so its home is league management.
+      const home = tokenRole(getToken()) === "super_admin" ? "/admin/leagues" : "/games";
+      navigate(from ?? home, { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "登入失敗,請稍後再試");
+      setError(apiErrorMessage(err, "登入失敗"));
     } finally {
       setSubmitting(false);
     }

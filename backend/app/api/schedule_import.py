@@ -73,11 +73,11 @@ def import_schedule(
         home_id = name_to_id.get(r.home_team_name)
         if away_id is None:
             errors.append(
-                ImportRowError(row=r.row, field="away_team", msg=f"team not found: {r.away_team_name!r}"),
+                ImportRowError(row=r.row, field="away_team", msg=f"找不到球隊「{r.away_team_name}」"),
             )
         if home_id is None:
             errors.append(
-                ImportRowError(row=r.row, field="home_team", msg=f"team not found: {r.home_team_name!r}"),
+                ImportRowError(row=r.row, field="home_team", msg=f"找不到球隊「{r.home_team_name}」"),
             )
         if away_id is not None and home_id is not None:
             resolved.append((r, away_id, home_id))

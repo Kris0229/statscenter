@@ -18,7 +18,7 @@ PASSWORD = "TestPass123!"
 def _bearer(user_id: int, league_id: int | None, role: str = "user") -> dict[str, str]:
     """Hand-signed access token. `role` is deliberately a free parameter: the
     server must ignore it."""
-    token = create_access_token(user_id=user_id, role=role, league_id=league_id)
+    token = create_access_token(user_id=user_id, role=role, league_id=league_id, token_version=0)
     return {"Authorization": f"Bearer {token}"}
 
 

@@ -23,7 +23,6 @@ import { useParams } from "react-router-dom";
 
 import {
   addPlayer,
-  ApiError,
   createCaptainInvitation,
   createPlayerAccount,
   createPlayerInvitation,
@@ -33,6 +32,7 @@ import {
   fetchTeamPlayers,
   importRoster,
 } from "@/api/client";
+import { apiErrorMessage, importFieldLabel } from "@/api/errorMessages";
 import type { ImportResult, Invitation, Player } from "@/api/types";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError, FormSuccess } from "@/components/FormStatus";
@@ -43,6 +43,7 @@ import { RouterLink } from "@/components/RouterLink";
 import { TransferPlayerDialog } from "@/components/TransferPlayerDialog";
 import { useIsDesktopWidth } from "@/hooks/useIsDesktopWidth";
 import { useMe } from "@/hooks/useMe";
+import { PASSWORD_HINT, validateNewPassword } from "@/utils/passwordPolicy";
 
 const TITLE_LABELS: Record<string, string> = {
   manager: "領隊",
@@ -93,7 +94,12 @@ export function TeamRosterPage() {
   async function handleCreateCaptain(e: FormEvent) {
     e.preventDefault();
     if (!captainEmail.trim() || !captainName.trim() || !captainPassword) {
-      setCaptainError("請填寫隊長 Email、姓名與初始密碼");
+      setCaptainError("請填寫球隊管理員 Email、姓名與初始密碼");
+      return;
+    }
+    const passwordProblem = validateNewPassword(captainPassword);
+    if (passwordProblem) {
+      setCaptainError(passwordProblem);
       return;
     }
     setCaptainError(null);
@@ -110,7 +116,7 @@ export function TeamRosterPage() {
       setCaptainPassword("");
       refreshTeam();
     } catch (err) {
-      setCaptainError(err instanceof ApiError ? err.message : "建立隊長帳號失敗");
+      setCaptainError(apiErrorMessage(err, "建立球隊管理員帳號失敗"));
     } finally {
       setCaptainSubmitting(false);
     }
@@ -128,10 +134,10 @@ export function TeamRosterPage() {
     setInviteError(null);
     try {
       const invitation = await createCaptainInvitation(teamId);
-      setInviteDialogTitle("隊長邀請連結");
+      setInviteDialogTitle("球隊管理員邀請連結");
       setGeneratedInvitation(invitation);
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "產生邀請連結失敗");
+      setInviteError(apiErrorMessage(err, "產生邀請連結失敗"));
     }
   }
 
@@ -142,7 +148,7 @@ export function TeamRosterPage() {
       setInviteDialogTitle("球員邀請連結");
       setGeneratedInvitation(invitation);
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "產生邀請連結失敗");
+      setInviteError(apiErrorMessage(err, "產生邀請連結失敗"));
     }
   }
 
@@ -160,6 +166,11 @@ export function TeamRosterPage() {
       setAccountError("請填寫 Email 與初始密碼");
       return;
     }
+    const passwordProblem = validateNewPassword(accountPassword);
+    if (passwordProblem) {
+      setAccountError(passwordProblem);
+      return;
+    }
     setAccountError(null);
     setAccountSubmitting(true);
     try {
@@ -172,7 +183,7 @@ export function TeamRosterPage() {
       setAccountPassword("");
       refreshPlayers();
     } catch (err) {
-      setAccountError(err instanceof ApiError ? err.message : "建立帳號失敗");
+      setAccountError(apiErrorMessage(err, "建立帳號失敗"));
     } finally {
       setAccountSubmitting(false);
     }
@@ -214,7 +225,7 @@ export function TeamRosterPage() {
       setPPhone("");
       refreshPlayers();
     } catch (err) {
-      setAddError(err instanceof ApiError ? err.message : "新增球員失敗");
+      setAddError(apiErrorMessage(err, "新增球員失敗"));
     } finally {
       setAddSubmitting(false);
     }
@@ -244,7 +255,7 @@ export function TeamRosterPage() {
         setPendingFile(file);
       }
     } catch (err) {
-      setImportError(err instanceof ApiError ? err.message : "匯入失敗");
+      setImportError(apiErrorMessage(err, "匯入失敗"));
     } finally {
       setImportBusy(false);
     }
@@ -260,7 +271,7 @@ export function TeamRosterPage() {
       setPendingFile(null);
       refreshPlayers();
     } catch (err) {
-      setImportError(err instanceof ApiError ? err.message : "匯入失敗");
+      setImportError(apiErrorMessage(err, "匯入失敗"));
     } finally {
       setImportBusy(false);
     }
@@ -277,19 +288,19 @@ export function TeamRosterPage() {
         action={
           isAdmin ? (
             team?.captain_user_id ? (
-              <Text type="supporting">此球隊已有隊長帳號。</Text>
+              <Text type="supporting">此球隊已有球隊管理員帳號。</Text>
             ) : (
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="secondary"
-                  label="產生隊長邀請連結"
+                  label="產生球隊管理員邀請連結"
                   onClick={handleGenerateCaptainInvite}
                 />
                 <Button
                   type="button"
                   variant="secondary"
-                  label="直接建立隊長帳號"
+                  label="直接建立球隊管理員帳號"
                   onClick={() => setShowCaptainForm(true)}
                 />
               </div>
@@ -500,7 +511,7 @@ export function TeamRosterPage() {
                     {importResult.errors.map((e, i) => (
                       <TableRow key={i}>
                         <TableCell>{e.row}</TableCell>
-                        <TableCell>{e.field}</TableCell>
+                        <TableCell>{importFieldLabel(e.field)}</TableCell>
                         <TableCell>{e.msg}</TableCell>
                       </TableRow>
                     ))}
@@ -523,10 +534,10 @@ export function TeamRosterPage() {
         purpose="form"
       >
         <form onSubmit={handleCreateCaptain} className="grid gap-4">
-          <DialogHeader title="建立隊長帳號" onOpenChange={setShowCaptainForm} />
+          <DialogHeader title="建立球隊管理員帳號" onOpenChange={setShowCaptainForm} />
           <TextInput
             id="captain-email"
-            label="隊長 Email"
+            label="球隊管理員 Email"
             type="email"
             isRequired
             value={captainEmail}
@@ -544,6 +555,7 @@ export function TeamRosterPage() {
           <TextInput
             id="captain-password"
             label="初始密碼"
+            description={PASSWORD_HINT}
             type="password"
             isRequired
             value={captainPassword}
@@ -588,6 +600,7 @@ export function TeamRosterPage() {
           <TextInput
             id="account-password"
             label="初始密碼"
+            description={PASSWORD_HINT}
             type="password"
             isRequired
             value={accountPassword}

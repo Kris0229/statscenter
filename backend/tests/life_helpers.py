@@ -40,7 +40,9 @@ def set_pilot_leagues(monkeypatch, *league_ids: int) -> None:
 def token_headers(user: User, league_id: int | None) -> dict[str, str]:
     """Bearer header for `user` scoped to `league_id` (one account, many leagues)."""
     role = "super_admin" if league_id is None else "user"
-    token = create_access_token(user_id=user.id, role=role, league_id=league_id)
+    token = create_access_token(
+        user_id=user.id, role=role, league_id=league_id, token_version=user.token_version,
+    )
     return {"Authorization": f"Bearer {token}"}
 
 

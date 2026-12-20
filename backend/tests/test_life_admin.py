@@ -678,7 +678,7 @@ def test_concurrent_version_created_while_waiting_for_the_lock_is_never_500(
             add_membership(s, admin_id, league_id, "admin")
             s.commit()
         try:
-            headers = {"Authorization": f"Bearer {create_access_token(user_id=admin_id, role='admin', league_id=league_id)}"}
+            headers = {"Authorization": f"Bearer {create_access_token(user_id=admin_id, role='admin', league_id=league_id, token_version=0)}"}
             results: list = []
             with Session(bind=db_engine) as other:
                 other.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),

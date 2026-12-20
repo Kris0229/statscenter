@@ -224,7 +224,9 @@ def _seed_games(db: Session, league: League, admin: User, season: Season, team_a
         return
 
     client = TestClient(_app())
-    token = create_access_token(user_id=admin.id, role=admin.role, league_id=admin.league_id)
+    token = create_access_token(
+        user_id=admin.id, role=admin.role, league_id=admin.league_id, token_version=admin.token_version,
+    )
     headers = {"Authorization": f"Bearer {token}"}
     position_id_by_code = {
         p.code: p.id for p in db.query(Position).filter(Position.league_id == league.id)

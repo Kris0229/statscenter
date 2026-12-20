@@ -24,6 +24,11 @@ class GameOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class GameListOut(GameOut):
+    home_score: int | None = None
+    away_score: int | None = None
+
+
 class GameCreate(BaseModel):
     season_id: int
     game_date: date

@@ -54,7 +54,7 @@ export function CapabilitiesSection() {
                     {v.is_current && <span className="life-chip">目前生效</span>}
                   </div>
                   <Text as="p" type="supporting">
-                    {timeText(v.effective_at)} 起生效・建立者：{v.created_by_you ? "你" : v.created_by ? `管理員 #${v.created_by}` : "系統"}
+                    {timeText(v.effective_at)} 起生效・建立者：{v.created_by_you ? "你" : v.created_by ? `聯盟管理員 #${v.created_by}` : "系統"}
                   </Text>
                   {v.capability_changes.length + v.param_changes.length === 0 ? (
                     <Text as="p" type="supporting">

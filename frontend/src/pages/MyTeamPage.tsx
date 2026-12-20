@@ -14,13 +14,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
-  ApiError,
   createPlayerInvitation,
   fetchTeamInvitations,
   fetchTeamPlayers,
   fetchTeams,
   revokeInvitation,
 } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { Invitation } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
@@ -30,8 +30,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { InvitationStatusBadge } from "@/components/StatusBadge";
 import { useMe } from "@/hooks/useMe";
 import { LifeEntry } from "@/life/LifeEntry";
+import { roleLabel } from "@/lib/roles";
 
-const ROLE_LABELS: Record<string, string> = { power: "隊長", user: "隊員" };
 
 export function MyTeamPage() {
   const meQuery = useMe();
@@ -65,7 +65,7 @@ export function MyTeamPage() {
       setGeneratedInvitation(invitation);
       refreshInvitations();
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "產生邀請連結失敗");
+      setInviteError(apiErrorMessage(err, "產生邀請連結失敗"));
     }
   }
 
@@ -75,7 +75,7 @@ export function MyTeamPage() {
       await revokeInvitation(invitationId);
       refreshInvitations();
     } catch (err) {
-      setInviteError(err instanceof ApiError ? err.message : "撤銷邀請失敗");
+      setInviteError(apiErrorMessage(err, "撤銷邀請失敗"));
     }
   }
 
@@ -86,7 +86,7 @@ export function MyTeamPage() {
       <div className="max-w-4xl">
         <PageHeader title="我的球隊" />
         <LifeEntry />
-        <EmptyState message="找不到你擔任隊長的球隊。" />
+        <EmptyState message="找不到你擔任球隊管理員的球隊。" />
       </div>
     );
   }
@@ -165,7 +165,7 @@ export function MyTeamPage() {
             <TableBody>
               {invitationsQuery.data?.map((inv) => (
                 <TableRow key={inv.id}>
-                  <TableCell>{ROLE_LABELS[inv.role] ?? inv.role}</TableCell>
+                  <TableCell>{roleLabel(inv.role)}</TableCell>
                   <TableCell>
                     <InvitationStatusBadge status={inv.status} />
                   </TableCell>

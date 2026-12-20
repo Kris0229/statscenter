@@ -86,7 +86,7 @@ describe("AppLayout league switching", () => {
       within(header()).queryAllByText(name).filter((el) => !el.closest('[role="menu"]'));
     await waitFor(() => expect(headerLeague("甲聯盟")).toHaveLength(1));
     expect(await screen.findByText("A-001")).toBeInTheDocument();
-    expect(openUserMenu()).toHaveTextContent("管理員 · 甲聯盟");
+    expect(openUserMenu()).toHaveTextContent("聯盟管理員 · 甲聯盟");
 
     fireEvent.click(screen.getByRole("menuitemradio", { name: /乙聯盟/ }));
 
@@ -97,7 +97,7 @@ describe("AppLayout league switching", () => {
     expect(headerLeague("甲聯盟")).toHaveLength(0);
 
     const menu = openUserMenu();
-    expect(menu).toHaveTextContent("一般使用者 · 乙聯盟");
+    expect(menu).toHaveTextContent("球員 · 乙聯盟");
     const current = within(menu).getByRole("menuitemradio", { name: /乙聯盟/ });
     expect(current).toHaveTextContent("（目前）");
     expect(current).toHaveAttribute("aria-checked", "true");

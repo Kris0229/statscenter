@@ -18,6 +18,7 @@ from app.core.security import (
     create_access_token,
     hash_password,
     set_refresh_cookie,
+    validate_new_password,
     verify_password,
 )
 from app.db.session import get_db
@@ -31,6 +32,7 @@ from app.schemas.invitation import (
 from app.services import refresh_tokens
 from app.services.memberships import add_membership
 from app.services.rate_limit import extract_client_ip, login_limiter, rate_limited_response
+from app.services.users import find_user_by_email, normalize_account_email
 
 router = APIRouter(tags=["invitations"])
 
@@ -192,11 +194,25 @@ def accept_invitation(
         if player is None or player.user_id is not None:
             raise ApiError(409, "player already has an account", "conflict")
 
-    existing = db.query(User).filter(User.email == payload.email).one_or_none()
+    email = normalize_account_email(payload.email)
+
+    # Enforce login rate limit for both branches: stops brute-forcing existing
+    # accounts and also stops probing unregistered emails via invalid passwords.
+    client_ip = extract_client_ip(request)
+    retry_after = login_limiter.check_blocked(email, client_ip)
+    if retry_after is not None:
+        return rate_limited_response(retry_after)
+
+    existing = find_user_by_email(db, email)
     if existing is None:
-        display_name = payload.display_name or (player.name if player else payload.email)
+        try:
+            validate_new_password(payload.password)
+        except ApiError:
+            login_limiter.record_failure(email, client_ip)
+            raise
+        display_name = payload.display_name or (player.name if player else email)
         account = User(
-            league_id=invitation.league_id, email=payload.email,
+            league_id=invitation.league_id, email=email,
             password_hash=hash_password(payload.password),
             display_name=display_name, role=invitation.role,
         )
@@ -209,16 +225,13 @@ def accept_invitation(
         add_membership(db, account.id, invitation.league_id, invitation.role)
     else:
         # SPEC §3.5 / §4.5: an existing account joins this league with its own
-        # password. Enforce login rate limit before checking the password.
-        client_ip = extract_client_ip(request)
-        retry_after = login_limiter.check_blocked(payload.email, client_ip)
-        if retry_after is not None:
-            return rate_limited_response(retry_after)
-        account = existing
+        # password (no new-password policy applied).
+        # FOR SHARE, as in login: ordered against a concurrent password change (T38).
+        account = db.get(User, existing.id, with_for_update={"read": True}, populate_existing=True)
         if account.status != "active" or not verify_password(payload.password, account.password_hash):
-            login_limiter.record_failure(payload.email, client_ip)
+            login_limiter.record_failure(email, client_ip)
             raise ApiError(401, "invalid email or password", "invalid_credentials")
-        login_limiter.record_success(payload.email)
+        login_limiter.record_success(email)
         if account.role == "super_admin":
             raise ApiError(409, "super_admin cannot join a league", "conflict")
         try:
@@ -237,12 +250,15 @@ def accept_invitation(
     invitation.accepted_at = datetime.now(timezone.utc)
     # Signed in like a login: refresh token in the cookie, never the body (SPEC §4.3).
     issued = refresh_tokens.issue(db, user_id=account.id, league_id=invitation.league_id)
-    db.commit()
-    set_refresh_cookie(response, issued.raw_token)
-
-    # The token's current league is the invitation's league.
-    return {
+    # The token's current league is the invitation's league. Signed before
+    # commit: commit releases the row lock and expires the ORM objects, and a
+    # later read could pick up a password change made in between (T38).
+    body = {
         "access_token": create_access_token(
             user_id=account.id, role=invitation.role, league_id=invitation.league_id,
+            token_version=account.token_version,
         ),
     }
+    db.commit()
+    set_refresh_cookie(response, issued.raw_token)
+    return body

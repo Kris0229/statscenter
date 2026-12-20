@@ -237,6 +237,8 @@ describe("Public pages (T22)", () => {
     renderPublicRoute("/p/closed-league");
 
     expect(await screen.findByText("此聯盟未開放公開頁面")).toBeInTheDocument();
+    // T40: public pages are switched on by the system admin (admin_leagues.py), not the league admin.
+    expect(screen.getByText("連結可能有誤，或系統管理員尚未開放這個聯盟的公開檢視。")).toBeInTheDocument();
   });
 
   it("navigates public reports list and detail with Ghost row, non-link player names, and cached image", async () => {

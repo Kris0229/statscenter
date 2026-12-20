@@ -58,7 +58,7 @@ def _parse_date(raw: object) -> tuple[date | None, str | None]:
     try:
         return date.fromisoformat(str(raw).strip()), None
     except ValueError:
-        return None, "expected a date cell or 'YYYY-MM-DD'"
+        return None, "日期格式不正確，請用日期儲存格或 YYYY-MM-DD"
 
 
 def _parse_time(raw: object) -> tuple[time | None, str | None]:
@@ -69,7 +69,7 @@ def _parse_time(raw: object) -> tuple[time | None, str | None]:
     try:
         return time.fromisoformat(str(raw).strip()), None
     except ValueError:
-        return None, "expected a time cell or 'HH:MM'"
+        return None, "時間格式不正確，請用時間儲存格或 HH:MM"
 
 
 def parse_schedule_workbook(content: bytes) -> ParseResult:
@@ -84,7 +84,7 @@ def parse_schedule_workbook(content: bytes) -> ParseResult:
     if missing:
         return ParseResult(
             valid_rows=[],
-            errors=[RowError(row=1, field=c, msg="missing required column") for c in missing],
+            errors=[RowError(row=1, field=c, msg="缺少必要欄位") for c in missing],
         )
 
     def get(values: list, col: str) -> object:
@@ -106,7 +106,7 @@ def parse_schedule_workbook(content: bytes) -> ParseResult:
         raw_date = get(values, "date")
         game_date: date | None = None
         if _blank(raw_date):
-            errors.append(RowError(row=row_idx, field="date", msg="required"))
+            errors.append(RowError(row=row_idx, field="date", msg="必填"))
             row_ok = False
         else:
             game_date, err = _parse_date(raw_date)
@@ -131,18 +131,18 @@ def parse_schedule_workbook(content: bytes) -> ParseResult:
         raw_away = get(values, "away_team")
         away_team_name = str(raw_away).strip() if not _blank(raw_away) else ""
         if not away_team_name:
-            errors.append(RowError(row=row_idx, field="away_team", msg="required"))
+            errors.append(RowError(row=row_idx, field="away_team", msg="必填"))
             row_ok = False
 
         raw_home = get(values, "home_team")
         home_team_name = str(raw_home).strip() if not _blank(raw_home) else ""
         if not home_team_name:
-            errors.append(RowError(row=row_idx, field="home_team", msg="required"))
+            errors.append(RowError(row=row_idx, field="home_team", msg="必填"))
             row_ok = False
 
         if away_team_name and home_team_name and away_team_name == home_team_name:
             errors.append(
-                RowError(row=row_idx, field="home_team", msg="away_team and home_team must differ"),
+                RowError(row=row_idx, field="home_team", msg="客隊與主隊不能是同一隊"),
             )
             row_ok = False
 

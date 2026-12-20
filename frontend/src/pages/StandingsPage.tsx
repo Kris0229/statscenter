@@ -14,7 +14,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { ApiError, fetchSeasons, fetchStandings, fetchTeams, setTeamDivision } from "@/api/client";
+import { fetchSeasons, fetchStandings, fetchTeams, setTeamDivision } from "@/api/client";
+import { apiErrorMessage } from "@/api/errorMessages";
 import type { StandingsGroup, StandingsTeamRow } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
@@ -180,7 +181,7 @@ function DivisionEditor({
       await setTeamDivision(teamId, seasonId, value.trim() === "" ? null : value.trim());
       queryClient.invalidateQueries({ queryKey: ["standings", seasonId] });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "設定分組失敗");
+      setError(apiErrorMessage(err, "設定分組失敗"));
     } finally {
       setSavingId(null);
     }
