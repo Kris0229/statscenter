@@ -1,0 +1,23 @@
+[t32] db=statscenter_t32_pool_20261219T135154_218c2955 seeded league=1
+[t32] probe_default_core core c=60 r=1: {'200': 60} p50=73.79 p95=82.77 fail_ms=None..None wall=0.12s
+[t32] probe_default_core core c=60 r=2: {'200': 60} p50=60.12 p95=74.55 fail_ms=None..None wall=0.17s
+[t32] probe_default_core core c=75 r=1: {'200': 75} p50=73.53 p95=87.6 fail_ms=None..None wall=0.17s
+[t32] probe_default_core core c=75 r=2: {'200': 75} p50=76.43 p95=92.11 fail_ms=None..None wall=0.18s
+[t32] probe_default_core core c=79 r=1: {'200': 79} p50=74.44 p95=93.42 fail_ms=None..None wall=0.19s
+[t32] probe_default_core core c=79 r=2: {'200': 79} p50=74.71 p95=95.59 fail_ms=None..None wall=0.19s
+[t32] probe_default_core core c=81 r=1: {'200': 81} p50=78.12 p95=94.08 fail_ms=None..None wall=0.19s
+[t32] probe_default_core core c=81 r=2: {'200': 81} p50=73.98 p95=91.42 fail_ms=None..None wall=0.19s
+[t32] probe_default_core core c=90 r=1: {'200': 50, '500': 40} p50=10152.01 p95=10162.23 fail_ms=10051.64..10152.33 wall=10.26s
+[t32] probe_default_core core c=90 r=2: {'200': 50, '500': 40} p50=10152.1 p95=10162.68 fail_ms=10041.18..10149.98 wall=10.26s
+[t32] probe_default_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 2.01, 'p95_ms': 6.0}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 24.14, 'p95_ms': 26.25}, 'elapsed_s': 0.18}
+[t32] probe_default_core stop=SIGTERM peak_conns=40
+[t32] probe_pool30plus40_core core c=100 r=1: {'200': 100} p50=126.48 p95=138.08 fail_ms=None..None wall=0.2s
+[t32] probe_pool30plus40_core core c=100 r=2: {'200': 100} p50=131.52 p95=152.1 fail_ms=None..None wall=0.27s
+[t32] probe_pool30plus40_core core c=100 r=3: {'200': 100} p50=106.5 p95=120.34 fail_ms=None..None wall=0.24s
+[t32] probe_pool30plus40_core core c=109 r=1: {'200': 109} p50=111.83 p95=128.08 fail_ms=None..None wall=0.24s
+[t32] probe_pool30plus40_core core c=109 r=2: {'200': 109} p50=112.09 p95=130.64 fail_ms=None..None wall=0.25s
+[t32] probe_pool30plus40_core core c=115 r=1: {'200': 75, '500': 40} p50=10196.75 p95=10202.08 fail_ms=10124.61..10193.12 wall=10.34s
+[t32] probe_pool30plus40_core core c=115 r=2: {'200': 75, '500': 40} p50=10200.02 p95=10207.46 fail_ms=10107.65..10193.97 wall=10.32s
+[t32] probe_pool30plus40_core core c=150 r=1: {'200': 110, '500': 40} p50=10271.83 p95=10289.88 fail_ms=10134.04..10237.37 wall=10.43s
+[t32] probe_pool30plus40_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 2.13, 'p95_ms': 5.57}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 21.77, 'p95_ms': 22.68}, 'elapsed_s': 0.2}
+[t32] probe_pool30plus40_core stop=SIGTERM peak_conns=70

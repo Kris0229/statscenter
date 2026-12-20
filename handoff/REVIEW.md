@@ -6131,3 +6131,154 @@ sc-coder 依「BL14b — 審查 1」的 4 項細節與獨立判斷（a–d）完
 3. **舊報告安全略過與投手依據顯示合理**：`reportView.ts:31-39` 對不在 `EVIDENCE_STATS` 的代碼直接回空陣列略過；`LifeSeasons.test.tsx:397-426` 已針對舊報告同時帶 `pitching.bb`、`pitching.h`（且聯盟有記錄、值非 0）驗證畫面僅顯示「對應的球季紀錄：投球局數 10 又 1/3 局、投球出賽 5 場、奪三振 12」，不顯示四壞／被安打、不露出 `pitching.` 原始代碼、不出錯；`LifeSeasons.test.tsx:346-367` 也同步將夾具改用 `pitching.bf`（未記錄時僅列奪三振）。
 4. **改動範圍乾淨**：確認近期改動僅為 `frontend/src/life/seasonCodes.ts`、`seasonCodes.test.ts`、`frontend/src/pages/life/LifeSeasons.test.tsx`、`handoff/bl14b/README.md` 與 `handoff/bl14b/frontend-checks.log`，無其他前端檔案被動到。
 5. **硬性限制**：僅追加 `handoff/REVIEW.md`，未啟動後端、未動程式碼與 git 狀態。
+
+
+
+## T32 — 審查 1
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 3
+
+資料庫名額閘門（`DbGate` + 純 ASGI `DbGateMiddleware`）與可設定連線池實作乾淨、最小且結構正確，獨立實測證實已消除「`get_db` 持有連線等 AnyIO 執行緒、執行緒等連線池」的互等死鎖；300 並行與持續 200 req/s 壓測皆穩定零錯誤、無名額洩漏、既有行為與低並行延遲不退步。未達 FAIL 門檻，但有 3 項細節與上線前須注意的前端 503／Supabase 上限事項請追蹤。
+
+### 審查範圍
+- 產品程式：`backend/app/core/db_gate.py`（新檔）、`backend/app/core/config.py`、`backend/app/db/session.py`、`backend/app/main.py`
+- 測試：`backend/tests/test_db_gate.py`（26 測例）、`backend/tests/test_db_pool_settings.py`（15 測例）
+- 報告與量測：`handoff/t32/`（`README.md`、`results_gate.json`、`results_pool.json`、`bench_gate.py`、`bench_pool.py`、`uvicorn_entry.py`、`_env.py`）
+- 另讀前端 API 用戶端以評估 503 行為：`frontend/src/api/client.ts`、`frontend/src/life/errors.ts`、`frontend/src/main.tsx`
+
+### 實跑指令與結果
+1. **後端靜態檢查與全套測試**（隔離暫存目錄、空 cwd 不讀 `backend/.env`、專用暫存庫 `statscenter_rv_t32_py_20261219223955_47144`、`STORAGE_BACKEND=local`、`timeout 480`）：
+   - `ruff check app tests` → **`All checks passed!`**（`rc=0`）
+   - `pytest -q` → **`746 passed, 1 warning in 252.79s`**（`rc=0`，跑完已 `DROP DATABASE`）。
+   - **Golden PNG 註記**：執行 pytest 後 `fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `fixtures/golden/06_walkoff_game/scoreboard.png` 有未暫存改動（既有 golden 測試輸出；依審查硬性限制不執行 `git checkout` 還原）。
+2. **獨立對抗式真實 `uvicorn` 實驗**（自寫 `rv_t32_experiments.py` + `rv_t32_exp3_followup.py`，隔離暫存庫 `statscenter_rv_t32_exp_*` 與 `statscenter_rv_t32_exp3_*`，跑完均已 `DROP DATABASE` 並確認零殘留）：
+   - **EXP 1（死鎖重現 vs 新預設）**：
+     - 閘門關閉＋舊設定（`5+10`、`pool_timeout=5s`、`LIFE_ENABLED=false`），核心 `GET /api/v1/games/1` 100 並行 preconnect barrier → **20 個 200、80 個 500**（wall 10.226s、失敗 5,090–10,164ms，兩波 40 執行緒死鎖，100% 獨立重現）。
+     - 新預設（閘門開啟、`10+30`、`R=2` → 名額 `38`、`wait_timeout=10s`、`LIFE_ENABLED=false`）：
+       - 100 並行：**100/100 × 200**（p50 97.5ms、p95 136.7ms、max 138.8ms、wall 0.198s）
+       - 150 並行：**150/150 × 200**（p50 107.6ms、p95 167.9ms、max 172.3ms、wall 0.266s）
+       - 300 並行：**300/300 × 200**（p50 192.4ms、p95 327.6ms、max 346.2ms、wall 0.524s）
+       - 結束後 `in_use=0, waiting=0, queue_len=0`。
+   - **EXP 2（全新 TCP、分批到達、持續負載）**：
+     - 全新 TCP（不先建連線）：50 並行 **50/50 × 200**（p95 61.8ms）；100 並行 **100/100 × 200**（p95 120.0ms）。
+     - 分批到達（5 波 × 60 並行、間隔 50ms，共 300 請求）：**300/300 × 200**。
+     - 持續負載（200 req/s 連續 30s，實測 199.9 rps、共 6,000 請求）：**6,000/6,000 × 200**（p50 3.5ms、p95 5.3ms、p99 6.8ms、max 38.8ms、Postgres 連線峰值 **10 條**、0 錯誤、`in_use=0`）。
+   - **EXP 3（`BackgroundTasks` 第二條 session 最壞情況：`R=0` 自我死鎖 vs `R=2`）**：
+     - **EXP 3a**（`pool=4+0, R=0, limit=4, pool_timeout=1.5s`，4 筆同時進來且 `BackgroundTasks` 開第二條 `SessionLocal()`）：HTTP 回 200 後，**4/4 背景工作全部自我死鎖逾時**（`TimeoutError: QueuePool limit of size 4 overflow 0 reached`，1505ms），證明 `get_db` 在 `BackgroundTasks` 期間仍持有連線、生產環境絕不可設 `R=0`；逾時後名額仍歸零（`in_use=0`）。
+     - **EXP 3b**（`pool=4+0, R=2, limit=2, pool_timeout=1.5s`，同樣 4 筆）：**4/4 背景工作成功**（103–105ms），`in_use=0`。
+     - **EXP 3d**（`pool=6+0, R=2, limit=4`，同時 **4 筆 > R=2** 序列化背景工作）：**4/4 成功**（153 / 305 / 458 / 610ms），證明只要 $R \ge 1$ 且單次產圖短於 `DB_POOL_TIMEOUT`，即便同時定稿數超過 $R$ 也不會形成死鎖。
+     - **EXP 3e**（`pool=6+4, R=2, limit=8`，5 筆同時序列化 250ms 背景產圖＋20 筆並行讀取）：產圖期間 `in_use=5`，**20/20 讀取全 200**、**5/5 背景工作成功**、結束後 `in_use=0`。
+   - **EXP 4（503、CORS、`no-store`、`/health`、`OPTIONS`、排隊中斷線）**：
+     - 閘門全滿（`limit=2`、600ms 慢查詢、`wait_timeout=0.2s`）：`GET /api/v1/health` **200（3.5ms）**；`OPTIONS /api/v1/games/1` **200（3.0ms，含 CORS）**；核心端點 **503**（`{"detail":"Server is busy, please retry shortly","code":"server_busy"}`、`Retry-After: 1`、`Access-Control-Allow-Origin: http://localhost:5173`）；`/api/v1/life/_rv_slow` **503**（同上＋`Cache-Control: private, no-store`）。
+     - **EXP 4b（排隊中用戶端斷線）**：`limit=1` 滿載時第 2 個請求排隊（`waiting=1`），60ms 時強關 TCP socket → 槽位空出後伺服器仍執行一次（`echo_count: 0 -> 1`），並於 `finally` 歸還（`in_use=0, waiting=0, queue_len=0`）。
+   - **EXP 5（串流不緩衝、混合洩漏壓測、開關一致、低並行開銷）**：
+     - 串流 5 段（每段 60ms）抵達時間：`[56.6, 117.6, 178.7, 239.9, 301.5] ms` → 證實純 ASGI 零緩衝。
+     - 90 筆並行混合（200 / 401 / 404 / 422 / 未處理 500 / 串流 / 1MB 上傳 / `BackgroundTasks` / 10 次中途強關 socket）→ 結束後 `in_use=0, waiting=0, queue_len=0`。
+     - 14 個真實端點比對（閘門開 vs 關：`health`、登入成功／失敗、`refresh` 缺／帶 `X-Requested-With`、`me` 有／無驗證、`games` 200／404、`public/leagues/{slug}`、`invitations` 404、`boxscore.xlsx`、`/api/v1/life/me`、`OPTIONS`、`logout`）→ **`parity_mismatches = {}`**（0 差異）。
+     - 60 次依序讀取：閘門關 p50 1.61ms / p95 1.90ms vs 閘門開 p50 1.59ms / p95 1.83ms（無可量測退步）。
+
+### 驗收條件逐項判定（1–12）
+1. **正確性與機制（通過）**：`DbGate`（`backend/app/core/db_gate.py:33-85`）以 `deque[asyncio.Future]` 實作 FIFO，並妥善處理逾時／取消與交接競態（`if fut.done() and not fut.cancelled(): self.release()`）。對所有單 session 請求，因 $G = P - R < P$，即使 $G > 40$（AnyIO 執行緒池上限），進入閘門的請求都能直接取得連線而不阻塞執行緒，數學上消除了「執行緒等連線池 ↔ 連線等執行緒」互等。全站盤點 `SessionLocal` 與 `BackgroundTasks`：HTTP 請求路徑僅 `games.py:670` 的 `finalize_game` → `report_image.generate_report_image_job` 會另開第二條 session，由 `DB_GATE_RESERVED_CONNECTIONS=2` 覆蓋（EXP 3a/3b/3d 驗證）。無效設定（`db_gate_limit < 1`）在啟動時即丟 `ValidationError`（`config.py:79-85`）。
+2. **真實 `uvicorn` 獨立重現（通過）**：EXP 1 & EXP 2 獨立重現閘門關死鎖、閘門開 100／150／300 全 200、全新 TCP（50／100）、分批（5×60）與持續 200 req/s × 30s 全 200。`sc-coder` 先用 `/health` 建 keep-alive 再 Barrier 同時送出，是為了避開 macOS `kern.ipc.somaxconn=128` 截斷連線，並**沒有**掩蓋伺服器問題——反而讓到達更集中、比真實連線更嚴格。
+3. **排隊、503 與前端行為（後端通過；前端發現風險，依規定只記錄不修）**：
+   - 後端 503 格式、`Retry-After: 1`、CORS、`no-store`（`/api/v1/life/*`）、預設 `DB_GATE_WAIT_TIMEOUT=10.0s` 皆合理。排隊中斷線不會立即逐出（為避免讀取／緩衝請求 body，見 `README.md` §8 #5），但不洩漏名額（EXP 4b 驗證）。
+   - **前端 503 行為盤點（僅記錄）**：
+     - **高風險——`refresh` 遇 503 會強制登出**（`frontend/src/api/client.ts:109-130, 183-191`）：若 15 分鐘 access token 剛好過期且 `POST /api/v1/auth/refresh` 撞到閘門 503，`refreshAccessToken()` 把任何 `!res.ok` 當成失敗回 `null` → 呼叫 `notifyAuthExpired()` → 直接登出使用者。建議後續另開前端任務：5xx／網路錯誤不可觸發登出。
+     - **核心頁 GET 會自動重試放大**（`frontend/src/main.tsx:19`）：核心頁面使用 `new QueryClient()` 預設值（React Query v5 預設 `retry: 3`、指數退避 1s／2s／4s），持續 503 時對核心 GET 造成最高 4 倍放大（mutation 預設 `retry: 0`）。野球人生查詢均顯式設 `retry: false`（無放大）且在 503 保留 `Idempotency-Key`。
+     - **錯誤訊息**：野球人生（`frontend/src/life/errors.ts:49-50`）對 503 顯示友善中文「伺服器正在處理其他更新，請稍後再試。」；核心頁面直接顯示後端英文 `"Server is busy, please retry shortly"`。
+4. **名額洩漏與 T31 背景產圖（通過）**：EXP 3e、EXP 4b、EXP 5 與 `results_gate.json`（2 分鐘 52,083 請求含 8,666 次斷線、真實 Chromium 產圖）全部驗證結束後 `in_use=0, waiting=0, queue_len=0`。T31 產圖期間名額由 `finalize` 請求持有至背景工作結束（`results_gate.json` 實測 2.32s），若瞬間有超過 38 場同時定稿才會占滿名額並讓後續請求排隊／503，小聯盟試辦下屬可接受權衡。
+5. **排除路徑審核（通過）**：僅排除 `/api/v1/health`（已讀 `backend/app/api/health.py`，純回 `{"status": "ok"}`、零 DB 操作）與非 HTTP（`lifespan`）；`OPTIONS` 預檢由外層 `CORSMiddleware` 直接回應不排隊（EXP 4 實測 3.0ms）；`/media/*`、`/docs`、`/openapi.json` 經過閘門（安全、無法繞過造成死鎖；正式環境媒體走 Supabase Storage 不經後端）。
+6. **效能與零緩衝（通過）**：EXP 5 證實低並行無可量測延遲、純 ASGI 不緩衝串流；`results_gate.json` 12 區塊 ABBA 交錯定稿延遲差 +0.60%（95% CI [-2.30%, +3.89%]），與原始檔數字核對一致。
+7. **既有行為不變（通過）**：EXP 5 14 個端點閘門開關完全一致；中介層順序維持 `LifeNoStore → CORS → DbGate → Router`（`main.py:35-69`）；未處理 500 仍不帶 CORS（Starlette `ServerErrorMiddleware` 在最外層，屬既有行為未變）。
+8. **設定與回退（通過）**：6 個環境變數名稱、預設值與驗證範圍均與 `README.md` §4 一致；`DB_GATE_ENABLED=false` 完全不掛 `DbGateMiddleware`（`main.py:62-68`，回退後中介層堆疊與 T32 前完全相同）。`README.md` §5 已提醒 Kris 檢查 Supabase 上限、pooler 模式、單行程上限 40＋worker＋其他用途，並先調低 `DB_MAX_OVERFLOW`；需特別強調：**若 Supabase 連線上限小於 `40 + worker + 系統保留`，即使開閘門，SQLAlchemy overflow 仍會因 Postgres `too many clients` 回 500**，上線前務必先核對。
+9. **結算程序、migration 與 `TestClient`（通過）**：無 migration 改動；`worker.py` 為獨立行程不經閘門（`results_gate.json` `worker` 段實測 worker 峰值 1 條連線、與網頁 300 並行互不干擾）；`DbGate.acquire` 每次動態取 `asyncio.get_running_loop()`，不綁定建構時 loop，`TestClient` 多 event loop 測試安全隔離。
+10. **多行程／多 worker（通過）**：閘門為單行程記憶體計數；`render.yaml:8` 正式啟動為單行程 `uvicorn app.main:app`；`README.md` §5 #2 已明示擴增行程或 `--workers` 時連線上限須乘上行程數。
+11. **`ruff` 與全套測試（通過）**：見實跑結果（`ruff` 通過、`746 passed`）。
+12. **與 `BL16 — 審查 3` 差異解釋（已釐清）**：`sc-coder` 使用 `preconnect=True`＋`threading.Barrier` 讓 90+ 請求在 ~1–2ms 內同時進入事件迴圈，瞬間 in-flight 突破 $P + T = 40 + 40 = 80$ 而必然死鎖；`sc-reviewer-claude`（`BL16 — 審查 3`）未使用 preconnect barrier，全新 TCP 握手抖動加上 macOS `somaxconn=128` 將請求分散在數十毫秒內，而本機單次查詢僅 3–8ms，因此實際同時 in-flight 未達 80。正式環境有 Render 反向代理（keep-alive 連線池）加上 Supabase 15–80ms 資料庫延遲，重疊時間窗比本機大 10–20 倍，故 **`sc-coder` 的 barrier 實測更貼近正式環境的真實崩潰條件**。
+
+### 必修項目
+無。
+
+### 細節（不擋 PASS，建議後續追蹤）
+1. **`handoff/t32/README.md` §5 #4 對前端 503 行為描述略偏樂觀**：內文寫「前端遇到 503 目前沒有特別處理，會顯示為一般錯誤」，但實際盤點前端發現：(a) `frontend/src/api/client.ts:109-130, 183-191` 在 `POST /auth/refresh` 遇 503 時會誤判為 token 失效而**強制登出**；(b) 核心頁 React Query 預設會自動重試 3 次放大流量；(c) 野球人生已有 503 中文文案與 `retry: false`。建議另開前端小任務修正 `refresh` 遇 5xx 不登出與核心頁對 503 關閉／限制重試。
+2. **`report_image.py:97-102` 在取得 `render_lock` 前即開啟 `SessionLocal()` 並查庫**：雖然 `R=2` 保護了正常情況，但若同時定稿超過 2 場、又逢滿載讀取，且某次 Chromium 產圖＋Supabase 上傳耗時超過 `DB_POOL_TIMEOUT`（10s），多出來的預產工作會因 `QueuePool TimeoutError` 失敗（不會造成死鎖，且 `GET /report/image` 會懶產補救，屬 T31 既有設計）。後續若要更穩健，可把 `render_lock` 移到開第二條 session 之前，或避免背景工作與 `get_db` 重疊持有連線。
+3. **`config.py:26` 允許 `DB_GATE_RESERVED_CONNECTIONS=0` 且啟動時不警告**：為支援小連線池（如 `2+0`）測試可保留 `ge=0`，但 EXP 3a 已證實 `R=0` 在同時多場定稿時會自我死鎖；建議未來可在 `R=0` 時印出一行 startup warning（`README.md` §5 #3 已有文字提醒）。
+
+### 獨立判斷
+- **(a) 是否為正確的結構修法與替代方案比較**：**是，在最小變動與風險可控之間是最務實的結構解**。其他替代方案評估：
+  - *把 `get_current_user` 改獨立短 session 或減少 AnyIO 執行緒跳轉*：需重構全站 FastAPI 依賴與 sync/async 邊界，改動面極大且高風險，且只要同步端點與非同步依賴混用仍可能在其他路徑重演。
+  - *單純調高 AnyIO 執行緒上限*：治標不治本，高並行下只是把門檻從 $P+40$ 推到 $P+N$，且在 Render 512MB 容器內增加執行緒反而加劇記憶體壓力。
+  - *殘餘風險*：(1) 慢速大檔上傳（最慢用戶端）會在讀 body 期間占住名額（不占連線），但小聯盟場景極難湊齊 38 個同時慢傳；(2) 排隊中斷線的請求會空跑一次（重試風暴時浪費 goodput）；(3) 上述前端 `refresh` 503 登出風險。
+- **(b) 上線風險與建議上線步驟**：
+  - **最大上線風險**：未先確認 Supabase 連線上限就套用預設 `10+30=40`，導致連線池 overflow 撞破資料庫上限反而開始出 500。
+  - **建議步驟**：
+    1. 上線前先確認 Supabase 方案連線上限與 `DATABASE_URL` 連線模式（直連 5432 vs session/transaction pooler 6543）；若上限 $\le 60$，建議先於 Render 明確設定較保守的 `DB_POOL_SIZE=10`、`DB_MAX_OVERFLOW=15`（上限 25、閘門名額 23）或依上限留出至少 10–15 條餘裕給 worker／migration／Supabase 內部服務。
+    2. 部署後立即觀察：Render 日誌是否出現 `db gate: request rejected with 503`、HTTP 500／503 比例、p95 延遲、以及 Supabase 儀表板的活躍連線數峰值（應 $\le \text{DB\_POOL\_SIZE} + \text{DB\_MAX\_OVERFLOW} + 1$）。
+    3. 同時盡快排入前端小修（`refreshAccessToken` 遇 503／5xx 不觸發登出）。
+- **(c) 本機與正式環境（Render 512MB + Supabase）差異與上線後量測**：
+  - 本機 DB RTT < 1ms，單請求持有名額僅 ~3–8ms，因此 38 名額可撐 300 並行與 200+ req/s；正式環境連 Supabase 的網路與查詢 RTT（~15–80ms，跨多查詢端點如年度報告／盒分可能達 100–300ms）會讓名額持有時間放大 **10–20 倍**。依 Little's Law，若平均單請求耗時 150ms、名額 38，單行程可無排隊吞吐約 **250 req/s**（但尖峰集中抵達時約 40+ 並行就會開始排隊，p95 延遲隨之拉長）。
+  - Render 512MB 記憶體下，單純 `DbGate` 的 asyncio Future 佇列幾乎零開銷（數百排隊僅數十 KB），不會造成 OOM；反而是 `DB_POOL_SIZE + DB_MAX_OVERFLOW` 調太大會增加 psycopg 連線物件與伺服器端記憶體。
+  - **上線後建議量測**：在預備環境（或低峰期）對唯讀端點跑輕量 50／100 並行突發測試，實測真實 Supabase 延遲下的 p95、排隊長度與是否觸發 503，藉此校準 `DB_MAX_OVERFLOW` 與 `DB_GATE_WAIT_TIMEOUT`。
+
+### 未驗證事項
+- 未在真實 Render 512MB ＋ Supabase 網路延遲環境實測（硬性限制不連正式環境與不部署）。
+- 未實測真實 Chromium 瀏覽器在背景產圖（本地隔離環境 `HOME` 指向暫存目錄未帶 Playwright cache；已交叉核對 `handoff/t32/results_gate.json` `chromium` 原始輸出並以 EXP 3e 模擬序列化鎖與第二條 session 驗證機制）。
+
+### 回退方法
+- **僅停用閘門**（立即恢復 T32 前中介層堆疊）：在 Render 環境變數設 `DB_GATE_ENABLED=false` 並重新部署。
+- **完全恢復 T32 前連線池與行為**：同時設 `DB_GATE_ENABLED=false`、`DB_POOL_SIZE=5`、`DB_MAX_OVERFLOW=10`、`DB_POOL_TIMEOUT=30`。
+- **程式碼還原**：還原 `backend/app/core/config.py`、`backend/app/db/session.py`、`backend/app/main.py`，並刪除 `backend/app/core/db_gate.py`、`backend/tests/test_db_gate.py`、`backend/tests/test_db_pool_settings.py`。
+
+
+
+## T32 — 審查 1 補充
+
+**結果：PASS**
+
+發現：嚴重 0、重要 0、細節 2
+
+審查 1 提出的前端 503／refresh 登出風險、核心頁 GET 重試放大、中文錯誤文案與 `DB_GATE_RESERVED_CONNECTIONS=0` 啟動警告均已妥善補齊，測試覆蓋完整、未弱化既有斷言；真實後端實測亦驗證了 refresh 排隊中斷線於 10 秒寬限內／外的實際行為，三項殘餘事項均不需於上線前阻擋。
+
+### 實跑指令與結果
+- **前端**：
+  - `cd frontend && npx tsc -b && npx eslint .` → **通過**（`tsc rc=0`、`eslint rc=0`、0 errors、6 個既有 warnings）
+  - `cd frontend && npx vitest run` → **36 檔、365 passed (365)**（7.45s，`rc=0`）
+  - `cd frontend && npm run build` → **`tsc -b && vite build` 成功**（2.09s，`rc=0`）
+- **後端**（隔離暫存庫 `statscenter_rv_t32_py2_20261220080437_53150`，空 cwd 不讀 `backend/.env`、`STORAGE_BACKEND=local`、`timeout 480`）：
+  - `ruff check app tests` → **`All checks passed!`**（`rc=0`）
+  - `pytest -q` → **`750 passed, 1 warning in 256.16s`**（`rc=0`，基準 746 + 新增 4；跑完已 `DROP DATABASE`）。
+  - **Golden PNG 註記**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `fixtures/golden/06_walkoff_game/scoreboard.png` 由 golden 測試改寫（依硬性限制未還原）。
+- **真實後端實驗（refresh 排隊中斷線 × 10 秒寬限，隔離暫存庫 `statscenter_rv_t32_ref_20261220080558_53551`，已刪除零殘留）**：
+  - 單槽閘門（`limit=1`、`wait_timeout=5.0s`）滿載時發送真實 `POST /api/v1/auth/refresh`（帶有效 `sc_refresh` cookie 與 `X-Requested-With: statscenter`），確認進入 `waiting=1` 後立即強關 TCP socket：
+    - **Case A（10 秒寬限內，+1s 重試）**：伺服器於槽位空出後仍完成並提交輪替（`id=1 rotated=true, id=2 issued`、`after_gate: in_use=0`）；1 秒後帶舊 cookie 重試回 **200**，取得新 `access_token` 與新 `sc_refresh` cookie（**不會登出**）。
+    - **Case B（超過 10 秒寬限，+11s 重試）**：同上提交輪替（`id=4 rotated=true, id=5 issued`）；11 秒後帶舊 cookie 重試回 **401**（`{"detail":"invalid or expired refresh token","code":"invalid_token"}`）、送出 `Set-Cookie: sc_refresh=""; Max-Age=0` 並**撤銷整個家族（`id=4, 5 revoked=true`）** → 前端 `client.ts:160` 呼叫 `notifyAuthExpired()` **確定會被登出**。
+
+### 逐項確認（a–f）
+- **(a) `refresh` 新行為與安全性（通過）**：
+  - `frontend/src/api/client.ts:149-174, 224-242`：僅 `401`／`403` 回 `{ kind: "expired" }` 並呼叫 `notifyAuthExpired()` 清 `sc_access_token` 與導回 `/login`；若刷新成功但重試原請求仍回 `401`（`isRetry=true`），同樣呼叫 `notifyAuthExpired()`，不會卡在無限重試或停留在已登入假象。
+  - `503`／`5xx`／網路錯誤／缺 `access_token` 回 `{ kind: "temporary", status }`，拋出 `TemporaryAuthError`（`code: "auth_refresh_unavailable"`、「暫時無法確認登入狀態，請稍後再試。」），不登出且於 `finally` 釋放 `refreshPromise` 讓後續請求重試；並行 401 共用同一次 refresh（`client.test.ts:169-194` 驗證）。
+  - 各頁於 `TemporaryAuthError` 表現合理：
+    - **計分頁**（`ScoreEntryPage.tsx:480-485, 558-568`）：保留全部輸入值與 `pendingFinalizeRef`（含 `Idempotency-Key`），顯示中文提示，再按即可重新 refresh 並送出。
+    - **野球人生**（`LifeGate.tsx:29`、`LifeCreatePage.tsx:78, 174`、`errors.ts:34-54`、`adminQueries.ts:87-104`）：顯示中性錯誤訊息，不誤判功能關閉；因原請求在 401 階段即未進入業務寫入，即使 `status === 0` 觸發清除 `rerollKey`／`challengeKey` 亦無重複寫入風險。
+    - **路由守衛**：`RequireAuth.tsx` 維持已登入；`RequireRole.tsx:11` 僅於無 `["me"]` 快取且重試全失敗時導向 `/games`（不登出，與原本斷線行為一致）。
+    - **不走 refresh 流程**：`login`、`acceptInvitation`（`isCredentialCheck` 豁免 401）、`logout`（直打 `fetch` 且 `finally` 必清本地狀態）均不受影響。
+- **(b) `QueryClient` 重試規則（通過）**：
+  - 對照 `@tanstack/query-core` 原始碼（`retryer.js:7-9, 86-89`、`mutation.js:83`）：`frontend/src/queryClient.ts:15-33` 對 `isServerBusy`（`503 + server_busy`）最多重試 1 次（共 2 次），等待 `Math.max(1000, (retryAfterSeconds ?? 0) * 1000)`；其他錯誤完全維持 React Query 預設（`retry: 3`、`Math.min(1000 * 2 ** failureCount, 30_000)`）。
+  - `defaultOptions` 未動 `mutations`（維持預設 `retry: 0`）；全數 15 個野球人生查詢（12 `useQuery` + 3 `useInfiniteQuery`）皆顯式設 `retry: false` 不受影響；全站僅 `main.tsx` 透過 `createQueryClient()` 建立唯一正式 `QueryClient`。
+- **(c) `server_busy` 中文訊息範圍（通過）**：
+  - `client.ts:260` 僅在 `res.status === 503 && code === "server_busy"` 時替換 `detail` 為「伺服器忙碌中，請稍後再試。」；其他 `code` 的 503 與其他錯誤碼完全保留原訊息；野球人生維持 `lifeErrorMessage`（`case 503:` 顯示「伺服器正在處理其他更新，請稍後再試。」）。
+- **(d) sc-coder 提出的三點風險評估與建議（只記錄不修）**：
+  1. **跨網域讀不到 `Retry-After`**：目前後端 `DbGateMiddleware` 固定送 `Retry-After: 1`，前端退回固定 1 秒與後端實際值完全一致，**實質風險極低、不需上線前處理**。若日後後端改為動態退避（>1 秒），再於 `backend/app/main.py` `CORSMiddleware` 補 `expose_headers=["Retry-After"]` 即可。
+  2. **`downloadFile` 仍丟 `download failed: 503`**：盤點全部 4 處呼叫點（`TeamRosterPage.tsx:463`、`BoxscorePage.tsx:67`、`SchedulePage.tsx:336`、`LeaderboardsPage.tsx:156`）皆為裸 `onClick` 未 `.catch()`，原本所有下載錯誤皆未呈現於畫面；且 `downloadFile` 已走 `fetchWithAuth` 享有 refresh 503 不登出保護。**不需上線前處理**；後續若要改善下載失敗提示，應於呼叫點或 `downloadFile` 補 `toast.error` 並一併轉換 503 文案。
+  3. **refresh cookie 輪替 × 閘門排隊中斷線**：實測確認若排隊中斷線且**超過 10 秒**才再重試，伺服器會依重用偵測撤銷家族並回 401 導致登出（10 秒內重試則可透過寬限復原）。觸發須同時滿足「access token 已過期（>15 分）＋ refresh 排隊中主動斷線（而非閘門 503 或一般頁面等待）＋ >10 秒後才再次發起請求（留在頁面上時 React Query 1 秒後自動重試會落入寬限復原）」，實務機率低，且不應為此削弱重用偵測或讓閘門緩衝請求內容。**不需上線前處理**，維持現狀即可。
+- **(e) 啟動警告（通過）**：`backend/app/main.py:37-42` 僅在 `DB_GATE_ENABLED=True` 且 `DB_GATE_RESERVED_CONNECTIONS == 0` 時記錄一行 warning，不改變執行行為、不擋啟動；`test_db_gate.py:501-515` 4 項子行程測試完整覆蓋正向與三種反向情境。
+- **(f) 全套檢查（通過）**：見上方實跑結果（前端 365 passed + build 成功；後端 ruff 通過 + 750 passed）。
+
+### 必修項目
+無。
+
+### 細節（不擋 PASS）
+1. `TemporaryAuthError(503)` 的 `code` 為 `auth_refresh_unavailable`（非 `server_busy`），因此在 `queryClient.ts:16` 會走核心頁預設重試 3 次（1s/2s/4s）。此情境前提嚴格，且對冷啟動的 `useMe()` 反而提供 7 秒復原緩衝（避免 `RequireRole` 過早導離），屬可接受權衡。
+2. `handoff/t32/README.md` §9 檔案清單尚未同步更新本輪收尾（仍記載 `main.py` 8 行、`test_db_gate.py` 26 個，亦未列入前端檔案）。

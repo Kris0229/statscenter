@@ -60,13 +60,45 @@ export class ApiError extends Error {
   code: string | undefined;
   /** The parsed JSON error body, when there was one (e.g. a /life 409 carries the current character). */
   body: unknown;
+  /** Seconds from a readable Retry-After header (T32 server_busy 503), else undefined. */
+  retryAfterSeconds: number | undefined;
 
-  constructor(status: number, message: string, code?: string, body?: unknown) {
+  constructor(status: number, message: string, code?: string, body?: unknown, retryAfterSeconds?: number) {
     super(message);
     this.status = status;
     this.code = code;
     this.body = body;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/** T32: the DB gate's 503 when every slot stayed busy past the queue limit. */
+export const SERVER_BUSY_CODE = "server_busy";
+export const SERVER_BUSY_MESSAGE = "伺服器忙碌中，請稍後再試。";
+
+/** The session couldn't be renewed for a temporary reason (refresh hit a
+ * 5xx/503 or the network failed). The user stays logged in; the request ends
+ * with this error and a later request tries the refresh again. `status` is
+ * the refresh response's status, or 0 for a network failure. */
+export const AUTH_REFRESH_UNAVAILABLE_CODE = "auth_refresh_unavailable";
+export const AUTH_REFRESH_UNAVAILABLE_MESSAGE = "暫時無法確認登入狀態，請稍後再試。";
+
+export class TemporaryAuthError extends ApiError {
+  constructor(status: number) {
+    super(status, AUTH_REFRESH_UNAVAILABLE_MESSAGE, AUTH_REFRESH_UNAVAILABLE_CODE);
+  }
+}
+
+export function isServerBusy(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 503 && err.code === SERVER_BUSY_CODE;
+}
+
+/** Retry-After as seconds (delta form only). Cross-origin it is readable only
+ * if the API lists it in Access-Control-Expose-Headers; otherwise null. */
+function parseRetryAfter(res: Response): number | undefined {
+  const raw = res.headers.get("Retry-After");
+  if (raw === null || !/^\d+$/.test(raw.trim())) return undefined;
+  return Number(raw.trim());
 }
 
 export function getToken(): string | null {
@@ -101,26 +133,38 @@ interface RefreshResponse {
   access_token: string;
 }
 
+/** ok: new access token. expired: the server said 401/403 — the session is
+ * over. temporary: anything else (5xx, 503 server_busy, network error, bad
+ * body) — keep the session and let a later request try again. */
+type RefreshResult =
+  | { kind: "ok"; token: string }
+  | { kind: "expired" }
+  | { kind: "temporary"; status: number };
+
 // The access token is short-lived (15 min) and a single save action can
 // fire many sequential requests, so concurrent 401s must share one refresh
 // call rather than each racing the endpoint with the same (rotating) cookie.
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<RefreshResult> | null = null;
 
-function refreshAccessToken(): Promise<string | null> {
+function refreshAccessToken(): Promise<RefreshResult> {
   if (!refreshPromise) {
-    refreshPromise = (async () => {
+    refreshPromise = (async (): Promise<RefreshResult> => {
+      let status = 0;
       try {
         const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
           method: "POST",
           credentials: "include",
           headers: CSRF_HEADERS,
         });
-        if (!res.ok) return null;
+        status = res.status;
+        if (res.status === 401 || res.status === 403) return { kind: "expired" };
+        if (!res.ok) return { kind: "temporary", status };
         const body = (await res.json()) as RefreshResponse;
+        if (typeof body.access_token !== "string") return { kind: "temporary", status };
         setToken(body.access_token);
-        return body.access_token;
+        return { kind: "ok", token: body.access_token };
       } catch {
-        return null;
+        return { kind: "temporary", status };
       } finally {
         refreshPromise = null;
       }
@@ -174,7 +218,9 @@ function withViewLeague(path: string, options: RequestInit, token: string | null
 
 /** Fetches with the current access token attached, transparently refreshing
  * and retrying once on a 401 before giving up. Login and invitation accept
- * are exempt (see isCredentialCheck). */
+ * are exempt (see isCredentialCheck). Only a refresh that the server answers
+ * with 401/403 logs the user out; a temporary refresh failure throws
+ * TemporaryAuthError and keeps the session. */
 async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = false): Promise<Response> {
   const token = getToken();
   const headers = buildHeaders(options, token);
@@ -182,9 +228,12 @@ async function fetchWithAuth(path: string, options: RequestInit = {}, isRetry = 
 
   if (res.status === 401 && !isCredentialCheck(path)) {
     if (!isRetry) {
-      const newToken = await refreshAccessToken();
-      if (newToken) {
+      const result = await refreshAccessToken();
+      if (result.kind === "ok") {
         return fetchWithAuth(path, options, true);
+      }
+      if (result.kind === "temporary") {
+        throw new TemporaryAuthError(result.status);
       }
     }
     notifyAuthExpired();
@@ -207,7 +256,9 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     } catch {
       // response body wasn't JSON — keep the generic message
     }
-    throw new ApiError(res.status, detail, code, parsed);
+    // Every page shows err.message: give the gate's 503 a Chinese message here, once.
+    if (res.status === 503 && code === SERVER_BUSY_CODE) detail = SERVER_BUSY_MESSAGE;
+    throw new ApiError(res.status, detail, code, parsed, parseRetryAfter(res));
   }
   if (res.status === 204) {
     return undefined as T;

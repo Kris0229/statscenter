@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -22,6 +23,7 @@ from app.api.seasons import router as seasons_router
 from app.api.standings import router as standings_router
 from app.api.teams import router as teams_router
 from app.core.config import get_settings
+from app.core.db_gate import DbGate, DbGateMiddleware
 from app.life.api import LifeNoStoreMiddleware
 from app.life.api import router as life_router
 from app.core.errors import ApiError, api_error_handler
@@ -29,6 +31,19 @@ from app.core.errors import ApiError, api_error_handler
 settings = get_settings()
 
 app = FastAPI(title="StatsCenter API", version="0.1.0")
+
+# 資料庫名額閘門（T32）。先加入＝位在 CORS 內層：閘門回的 503 也會帶 CORS 標頭。
+if settings.DB_GATE_ENABLED:
+    if settings.DB_GATE_RESERVED_CONNECTIONS == 0:
+        # 只提醒、不改行為：定稿後的背景產圖會暫時多用一條連線，保留 0 條時可能等不到連線。
+        logging.getLogger("app.core.db_gate").warning(
+            "DB_GATE_RESERVED_CONNECTIONS=0: background report-image jobs after finalize "
+            "may time out waiting for a DB connection; keep at least 1 (default 2) in production",
+        )
+    app.state.db_gate = DbGate(settings.db_gate_limit, settings.DB_GATE_WAIT_TIMEOUT)
+    app.add_middleware(
+        DbGateMiddleware, gate=app.state.db_gate, exempt_paths=frozenset({"/api/v1/health"})
+    )
 
 app.add_middleware(
     CORSMiddleware,

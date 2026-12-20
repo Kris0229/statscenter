@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,21 @@ class Settings(BaseSettings):
     DATABASE_URL: str = Field(
         default="postgresql+psycopg://postgres:postgres@localhost:5432/statscenter",
     )
+    # 網頁行程的 SQLAlchemy 連線池（T32）。每個網頁行程最多同時持有
+    # DB_POOL_SIZE + DB_MAX_OVERFLOW 條連線；總數加上結算程序與其他用途，
+    # 不可超過資料庫（Supabase 方案）的連線上限。舊行為為 5、10、30。
+    DB_POOL_SIZE: int = Field(default=10, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=30, ge=0, le=200)
+    # 等不到連線時多久放棄（秒）；放棄的請求回 500，連線池之後自行恢復。
+    DB_POOL_TIMEOUT: float = Field(default=10.0, gt=0, le=300)
+    # 資料庫名額閘門（T32，app/core/db_gate.py）：同時在處理中的請求數不超過
+    # DB_POOL_SIZE + DB_MAX_OVERFLOW - DB_GATE_RESERVED_CONNECTIONS，避免「持有連線等執行緒、
+    # 執行緒等連線」互相卡死。拿不到名額的請求在事件迴圈上排隊，最多等 DB_GATE_WAIT_TIMEOUT
+    # 秒，之後回 503。DB_GATE_ENABLED=false 時不掛閘門（回到原行為）。
+    DB_GATE_ENABLED: bool = True
+    # 保留給不經過閘門的連線：定稿後的背景產圖工作（同一請求暫時多用一條）等。
+    DB_GATE_RESERVED_CONNECTIONS: int = Field(default=2, ge=0, le=100)
+    DB_GATE_WAIT_TIMEOUT: float = Field(default=10.0, gt=0, le=120)
     JWT_SECRET: str = Field(default="dev-secret-change-me")
     JWT_ACCESS_TTL: int = 900
     JWT_REFRESH_TTL: int = 1_209_600
@@ -60,6 +75,19 @@ class Settings(BaseSettings):
                         f"LIFE_PILOT_LEAGUE_IDS must be comma-separated integer league ids, got {part.strip()!r}",
                     )
         return v
+
+    @model_validator(mode="after")
+    def _check_db_gate_limit(self) -> "Settings":
+        if self.DB_GATE_ENABLED and self.db_gate_limit < 1:
+            raise ValueError(
+                "DB_POOL_SIZE + DB_MAX_OVERFLOW - DB_GATE_RESERVED_CONNECTIONS must be at least 1",
+            )
+        return self
+
+    @property
+    def db_gate_limit(self) -> int:
+        """閘門名額：同時在處理中的請求數上限。"""
+        return self.DB_POOL_SIZE + self.DB_MAX_OVERFLOW - self.DB_GATE_RESERVED_CONNECTIONS
 
     @property
     def life_pilot_league_ids(self) -> frozenset[int]:

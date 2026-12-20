@@ -1,0 +1,36 @@
+[t32] db=statscenter_t32_pool_20261219T134533_3747e61e seeded league=1
+[t32] before_core_lifeoff core c=100 r=1: {'200': 60, '500': 40} p50=30158.21 p95=30179.09 fail_ms=30068.06..30150.14 wall=30.24s
+[t32] before_core_lifeoff recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 1.9, 'p95_ms': 5.4}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 28.84, 'p95_ms': 30.8}, 'elapsed_s': 0.19}
+[t32] before_core_lifeoff stop=SIGTERM peak_conns=16
+[t32] before_life_reads life c=100 r=1: {'0': 57, '200': 3, '500': 40} p50=30160.22 p95=30165.5 fail_ms=30095.6..45014.84 wall=45.08s
+[t32] before_life_reads recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 1.85, 'p95_ms': 638.91}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 28.02, 'p95_ms': 31.48}, 'elapsed_s': 12.31}
+[t32] before_life_reads stop=SIGTERM peak_conns=15
+[t32] after_core_lifeoff core c=100 r=1: {'200': 60, '500': 40} p50=10178.38 p95=10188.81 fail_ms=10095.7..10174.63 wall=10.25s
+[t32] after_core_lifeoff core c=100 r=2: {'200': 60, '500': 40} p50=10162.78 p95=10173.85 fail_ms=10068.89..10152.92 wall=10.29s
+[t32] after_core_lifeoff core c=100 r=3: {'200': 60, '500': 40} p50=10172.08 p95=10187.14 fail_ms=10109.58..10166.35 wall=10.29s
+[t32] after_core_lifeoff core c=150 r=1: {'200': 70, '500': 80} p50=20207.39 p95=20226.43 fail_ms=10064.15..20194.9 wall=20.38s
+[t32] after_core_lifeoff core c=150 r=2: {'200': 70, '500': 80} p50=20227.99 p95=20245.53 fail_ms=10157.44..20209.23 wall=20.41s
+[t32] after_core_lifeoff stop=SIGTERM peak_conns=40
+[t32] after_life_reads life c=100 r=1: {'200': 60, '500': 40} p50=10267.7 p95=10316.76 fail_ms=10081.28..10217.41 wall=10.42s
+[t32] after_life_reads life c=100 r=2: {'200': 60, '500': 40} p50=10247.83 p95=10290.21 fail_ms=10071.08..10163.08 wall=10.41s
+[t32] after_life_reads life c=100 r=3: {'200': 60, '500': 40} p50=10263.36 p95=10317.28 fail_ms=10096.04..10168.35 wall=10.43s
+[t32] after_life_reads life c=150 r=1: {'200': 70, '500': 80} p50=20398.65 p95=20470.13 fail_ms=10072.88..20308.91 wall=20.63s
+[t32] after_life_reads life c=150 r=2: {'200': 71, '500': 79} p50=20291.14 p95=20352.6 fail_ms=10069.53..20233.05 wall=20.51s
+[t32] after_life_reads stop=SIGTERM peak_conns=40
+[t32] limitc15_oldpool_core core c=100 r=1: {'200': 14, '503': 86} p50=33.06 p95=37.81 fail_ms=5.13..19.85 wall=0.13s
+[t32] limitc15_oldpool_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 1.83, 'p95_ms': 3.54}, 'concurrent_20': {'status_counts': {'200': 13, '503': 7}, 'p50_ms': 18.14, 'p95_ms': 19.18}, 'elapsed_s': 0.15}
+[t32] limitc15_oldpool_core stop=SIGTERM peak_conns=5
+[t32] limitc40_oldpool_core core c=100 r=1: {'200': 52, '503': 48} p50=51.07 p95=70.7 fail_ms=4.79..43.49 wall=0.13s
+[t32] limitc40_oldpool_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 2.09, 'p95_ms': 4.57}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 20.98, 'p95_ms': 24.41}, 'elapsed_s': 0.19}
+[t32] limitc40_oldpool_core stop=SIGTERM peak_conns=5
+[t32] limitc40_newpool_core core c=100 r=1: {'200': 58, '503': 42} p50=67.88 p95=88.51 fail_ms=8.2..60.85 wall=0.18s
+[t32] limitc40_newpool_core core c=150 r=1: {'200': 32, '503': 118} p50=55.89 p95=62.34 fail_ms=5.29..31.62 wall=0.2s
+[t32] limitc40_newpool_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 2.07, 'p95_ms': 4.77}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 23.2, 'p95_ms': 25.76}, 'elapsed_s': 0.2}
+[t32] limitc40_newpool_core stop=SIGTERM peak_conns=10
+[t32] small_2plus0_timeout10_core core c=100 r=1: {'200': 20, '500': 80} p50=20218.03 p95=20226.3 fail_ms=10099.75..20216.43 wall=20.29s
+[t32] small_2plus0_timeout10_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 1.83, 'p95_ms': 4.53}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 14.76, 'p95_ms': 22.28}, 'elapsed_s': 0.17}
+[t32] small_2plus0_timeout10_core stop=SIGTERM peak_conns=2
+[t32] small_2plus0_timeout30_core core c=100 r=1: {'0': 58, '200': 2, '500': 40} p50=30131.45 p95=30133.44 fail_ms=30100.29..45065.84 wall=45.13s
+[t32] small_2plus0_timeout30_core recovery: {'sequential_20': {'status_counts': {'200': 20}, 'p50_ms': 1.81, 'p95_ms': 606.76}, 'concurrent_20': {'status_counts': {'200': 20}, 'p50_ms': 15.0, 'p95_ms': 21.59}, 'elapsed_s': 12.23}
+[t32] small_2plus0_timeout30_core stop=SIGTERM peak_conns=2
+rc=

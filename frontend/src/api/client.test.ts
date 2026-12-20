@@ -116,6 +116,104 @@ describe("cookie-based auth client (SPEC §4.4)", () => {
     expect(localStorage.getItem("sc_access_token")).toBeNull();
   });
 
+  it("a refresh answered with 403 also ends the session", async () => {
+    localStorage.setItem("sc_access_token", "expired");
+    routeFetch((url) => (url === `${API}/auth/refresh` ? json(403, { code: "forbidden" }) : json(401)));
+    const client = await loadClient();
+    const expired = vi.fn();
+    client.onAuthExpired(expired);
+
+    await expect(client.fetchMe()).rejects.toMatchObject({ status: 401 });
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("sc_access_token")).toBeNull();
+  });
+
+  // T32：refresh 撞到閘門 503、其他 5xx 或斷線是暫時性失敗，不可登出。
+  describe.each([
+    ["503 server_busy", () => json(503, { detail: "Server is busy, please retry shortly", code: "server_busy" }), 503],
+    ["500", () => json(500, { detail: "boom" }), 500],
+    ["network error", () => Promise.reject(new TypeError("Failed to fetch")), 0],
+  ] as const)("a refresh that fails with %s", (_label, failRefresh, status) => {
+    it("keeps the session, ends the request with a recognizable temporary error, and lets a later request refresh again", async () => {
+      localStorage.setItem("sc_access_token", "expired");
+      let refreshOk = false;
+      routeFetch((url, init) => {
+        if (url === `${API}/auth/refresh`) {
+          return refreshOk ? json(200, { access_token: "fresh" }) : failRefresh();
+        }
+        const auth = new Headers(init.headers).get("Authorization");
+        return auth === "Bearer fresh" ? json(200, { id: 1 }) : json(401, { code: "invalid_token" });
+      });
+      const client = await loadClient();
+      const expired = vi.fn();
+      client.onAuthExpired(expired);
+
+      const err = await client.fetchMe().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(client.TemporaryAuthError);
+      expect(err).toMatchObject({
+        status,
+        code: client.AUTH_REFRESH_UNAVAILABLE_CODE,
+        message: "暫時無法確認登入狀態，請稍後再試。",
+      });
+      expect(expired).not.toHaveBeenCalled();
+      expect(localStorage.getItem("sc_access_token")).toBe("expired");
+
+      refreshOk = true;
+      await expect(client.fetchMe()).resolves.toEqual({ id: 1 });
+      expect(callsTo("/auth/refresh")).toHaveLength(2);
+      expect(localStorage.getItem("sc_access_token")).toBe("fresh");
+      expect(expired).not.toHaveBeenCalled();
+    });
+  });
+
+  it("concurrent 401s share one refresh even when it fails temporarily", async () => {
+    localStorage.setItem("sc_access_token", "expired");
+    let releaseRefresh!: () => void;
+    const refreshGate = new Promise<void>((r) => (releaseRefresh = r));
+    routeFetch(async (url) => {
+      if (url === `${API}/auth/refresh`) {
+        await refreshGate;
+        return json(503, { code: "server_busy" });
+      }
+      return json(401);
+    });
+    const client = await loadClient();
+    const expired = vi.fn();
+    client.onAuthExpired(expired);
+
+    const all = Promise.allSettled([client.fetchMe(), client.fetchMe(), client.fetchMe()]);
+    await vi.waitFor(() => expect(callsTo("/auth/refresh")).toHaveLength(1));
+    releaseRefresh();
+    const results = await all;
+    expect(results.map((r) => r.status)).toEqual(["rejected", "rejected", "rejected"]);
+    for (const r of results) {
+      expect((r as PromiseRejectedResult).reason).toMatchObject({ code: "auth_refresh_unavailable", status: 503 });
+    }
+    expect(callsTo("/auth/refresh")).toHaveLength(1);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it("shows server_busy in Chinese, reads a visible Retry-After, and leaves other errors alone", async () => {
+    localStorage.setItem("sc_access_token", "acc");
+    routeFetch((url) => {
+      if (url === `${API}/games`) {
+        return new Response(JSON.stringify({ detail: "Server is busy, please retry shortly", code: "server_busy" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", "Retry-After": "3" },
+        });
+      }
+      if (url === `${API}/teams`) return json(503, { detail: "maintenance", code: "other" });
+      return json(404, { detail: "game not found", code: "not_found" });
+    });
+    const client = await loadClient();
+
+    const busy = await client.fetchGames().catch((e: unknown) => e);
+    expect(busy).toMatchObject({ status: 503, code: "server_busy", message: "伺服器忙碌中，請稍後再試。", retryAfterSeconds: 3 });
+    expect(client.isServerBusy(busy)).toBe(true);
+    await expect(client.fetchTeams()).rejects.toMatchObject({ status: 503, message: "maintenance" });
+    await expect(client.fetchGame(9)).rejects.toMatchObject({ status: 404, message: "game not found" });
+  });
+
   it("a 401 from invitation accept is a credential error, not a session expiry", async () => {
     routeFetch(() => json(401, { detail: "invalid email or password", code: "invalid_credentials" }));
     const client = await loadClient();
