@@ -25,6 +25,7 @@ import { apiErrorMessage } from "@/api/errorMessages";
 import type { Boxscore, BoxscoreBattingNotes, BoxscoreTeamSide } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
+import { ReopenGameDialog, VoidGameDialog } from "@/components/GameLifecycleDialogs";
 import { LoadingBlock } from "@/components/Loading";
 import { MediaWall } from "@/components/MediaWall";
 import { RouterLink } from "@/components/RouterLink";
@@ -77,7 +78,7 @@ function BoxscoreView({ boxscore }: { boxscore: Boxscore }) {
           {boxscore.game.venue && <> · {boxscore.game.venue}</>}
           {boxscore.game.code && <> · {boxscore.game.code}</>}
         </Text>
-        <GameStatusBadge status={boxscore.game.status} />
+        <GameStatusBadge status={boxscore.game.status} dataVersion={boxscore.game.data_version} />
       </div>
 
       <div className="mt-4 boxscore-scroll">
@@ -192,7 +193,7 @@ function MvpSection({
           width={192}
         />
       ) : (
-        <Text weight="semibold">{mvpName ?? "尚未設定"}</Text>
+        <Text weight="semibold">{mvpName ?? "未設定"}</Text>
       )}
       <FormError message={error} />
     </div>
@@ -203,41 +204,20 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
   const meQuery = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [voidOpen, setVoidOpen] = useState(false);
 
   if (meQuery.data?.role !== "admin") return null;
   if (game.status !== "final") return null;
 
-  async function handleReopen() {
-    const reason = window.prompt("重開修訂原因（必填）：");
-    if (!reason || !reason.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await reopenGame(game.id, reason.trim(), game.data_version);
-      navigate(`/games/${game.id}/score-entry`);
-    } catch (err) {
-      setError(apiErrorMessage(err, "重新開放失敗"));
-    } finally {
-      setBusy(false);
-    }
+  async function handleConfirmReopen(reason: string) {
+    await reopenGame(game.id, reason, game.data_version);
+    navigate(`/games/${game.id}/score-entry`);
   }
 
-  async function handleVoid() {
-    const reason = window.prompt("作廢原因（必填，資料仍會保留但不列入排行榜）：");
-    if (!reason || !reason.trim()) return;
-    if (!window.confirm("確定要將這場比賽作廢嗎？")) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await voidGame(game.id, reason.trim(), game.data_version);
-      queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
-    } catch (err) {
-      setError(apiErrorMessage(err, "作廢失敗"));
-    } finally {
-      setBusy(false);
-    }
+  async function handleConfirmVoid(reason: string) {
+    await voidGame(game.id, reason, game.data_version);
+    queryClient.invalidateQueries({ queryKey: ["boxscore", game.id] });
   }
 
   return (
@@ -246,17 +226,26 @@ function GameLifecycleActions({ game }: { game: Boxscore["game"] }) {
         type="button"
         variant="secondary"
         label="重新開放修訂"
-        onClick={handleReopen}
-        isDisabled={busy}
+        onClick={() => setReopenOpen(true)}
       />
       <Button
         type="button"
         variant="destructive"
         label="作廢比賽"
-        onClick={handleVoid}
-        isDisabled={busy}
+        onClick={() => setVoidOpen(true)}
       />
-      <FormError message={error} />
+      <ReopenGameDialog
+        open={reopenOpen}
+        onOpenChange={setReopenOpen}
+        inputId="boxscore-reopen-reason"
+        onConfirm={handleConfirmReopen}
+      />
+      <VoidGameDialog
+        open={voidOpen}
+        onOpenChange={setVoidOpen}
+        inputId="boxscore-void-reason"
+        onConfirm={handleConfirmVoid}
+      />
     </div>
   );
 }
@@ -438,7 +427,7 @@ function BattingTable({ side }: { side: BoxscoreTeamSide }) {
           <th className="col-secondary">得分</th>
           <th>安打</th>
           <th>打點</th>
-          <th className="col-secondary">保送</th>
+          <th className="col-secondary">四壞</th>
           <th className="col-secondary">三振</th>
           <th>打擊率</th>
         </tr>
@@ -507,7 +496,7 @@ function PitchingTable({ side }: { side: BoxscoreTeamSide }) {
           <th className="col-secondary">被安打</th>
           <th className="col-secondary">失分</th>
           <th>自責分</th>
-          <th className="col-secondary">保送</th>
+          <th className="col-secondary">四壞</th>
           <th>三振</th>
           <th className="col-secondary">被全壘打</th>
           <th>防禦率</th>

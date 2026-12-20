@@ -25,6 +25,7 @@ describe("apiErrorMessage (T35)", () => {
       ["not_found", 404, "找不到這筆資料，可能已被刪除。"],
       ["conflict", 409, "資料狀態已經變更，請重新整理後再試。"],
       ["invalid_input", 422, "輸入的資料不正確，請檢查後再試。"],
+      ["invalid_characters", 422, "輸入內容包含無效字元，請重新輸入。"],
       ["rate_limited", 429, "嘗試次數太多，請稍後再試。"],
       ["invalid_current_password", 400, "目前密碼不正確。"],
     ];

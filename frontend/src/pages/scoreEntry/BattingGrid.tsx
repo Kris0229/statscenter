@@ -75,7 +75,7 @@ const PA_COLUMNS: ColDef[] = [
   { key: "ab", label: "打數" },
   { key: "sh", label: "犧觸" },
   { key: "sf", label: "犧飛" },
-  { key: "bb", label: "保送" },
+  { key: "bb", label: "四壞" },
   { key: "hp", label: "觸身" },
 ];
 

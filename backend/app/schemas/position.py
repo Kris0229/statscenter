@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from app.schemas.enum_fields import EntityStatus
 
 
 class PositionOut(BaseModel):
@@ -21,4 +22,4 @@ class PositionCreate(BaseModel):
 class PositionUpdate(BaseModel):
     name_zh: str | None = None
     sort_order: int | None = None
-    status: str | None = None  # 'active' | 'inactive'
+    status: EntityStatus | None = None

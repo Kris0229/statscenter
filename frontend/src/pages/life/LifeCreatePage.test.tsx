@@ -186,7 +186,7 @@ describe("LifeCreatePage — 草稿恢復與衝突", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "新人球探報告" })).toBeInTheDocument();
     expect(screen.getByText(/接觸（CON） 42、選球（EYE） 37/)).toBeInTheDocument();
-    expect(screen.getByText(/2026年12月19日.*12:30/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-19.*12:30/)).toBeInTheDocument();
   });
 
   it("409：用回應帶的最新草稿重畫並提示", async () => {

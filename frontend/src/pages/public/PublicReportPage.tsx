@@ -190,7 +190,7 @@ function PublicBattingTable({ side }: { side: PublicBoxscoreTeamSide }) {
           <th className="col-secondary">得分</th>
           <th>安打</th>
           <th>打點</th>
-          <th className="col-secondary">保送</th>
+          <th className="col-secondary">四壞</th>
           <th className="col-secondary">三振</th>
           <th>打擊率</th>
         </tr>
@@ -246,7 +246,7 @@ function PublicPitchingTable({ side }: { side: PublicBoxscoreTeamSide }) {
           <th className="col-secondary">被安打</th>
           <th className="col-secondary">失分</th>
           <th>自責分</th>
-          <th className="col-secondary">保送</th>
+          <th className="col-secondary">四壞</th>
           <th>三振</th>
           <th className="col-secondary">被全壘打</th>
           <th>防禦率</th>

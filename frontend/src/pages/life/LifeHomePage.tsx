@@ -19,15 +19,8 @@ import { ScoutReport } from "./ConfirmAndReport";
 import { CardSummaryItem, GrowthList } from "./GrowthList";
 import { LifeGate } from "./LifeGate";
 import { RadarChart } from "./RadarChart";
+import { formatTaipeiDateTime } from "@/utils/dateFormat";
 import "./lifeCreate.css";
-
-const TAIPEI = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei",
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 /** 角色首頁（BL11b；規格 §13.2、§13.3）。 */
 export function LifeHomePage() {
@@ -53,7 +46,7 @@ function LifeHome({ me, character }: { me: LifeMeBound; character: LifeCharacter
           status="warning"
           icon={<WifiOff aria-hidden className="size-4" />}
           title={`目前離線：顯示的是${
-            lifeQuery.dataUpdatedAt ? ` ${TAIPEI.format(new Date(lifeQuery.dataUpdatedAt))} ` : "先前"
+            lifeQuery.dataUpdatedAt ? ` ${formatTaipeiDateTime(lifeQuery.dataUpdatedAt)} ` : "先前"
           }讀取的內容（上次同步時間）。置頂、已讀與新的賽後卡需要連線。`}
         />
       )}
@@ -172,7 +165,7 @@ function LifeHome({ me, character }: { me: LifeMeBound; character: LifeCharacter
             </div>
             <Text as="p" type="supporting">
               已結算 <span className="stat-figure">{state.settled_games_count}</span> 場（含不計成長的場次）
-              {state.last_settled_at && `，最後更新 ${TAIPEI.format(new Date(state.last_settled_at))}（台北時間）`}。
+              {state.last_settled_at && `，最後更新 ${formatTaipeiDateTime(state.last_settled_at)}（台北時間）`}。
               數值只依正式比賽的紀錄計算；重看、置頂不會改變數值。
             </Text>
           </section>

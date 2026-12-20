@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from app.schemas.enum_fields import EntityStatus
 
 
 class TeamOut(BaseModel):
@@ -21,7 +22,7 @@ class TeamUpdate(BaseModel):
     name: str | None = None
     logo_url: str | None = None
     captain_user_id: int | None = None
-    status: str | None = None  # 'active' | 'inactive'
+    status: EntityStatus | None = None
 
 
 class TeamCaptainCreate(BaseModel):

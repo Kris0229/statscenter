@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
+from app.schemas.enum_fields import EntityStatus
 
 
 class LeagueCreate(BaseModel):
@@ -14,7 +15,7 @@ class LeagueCreate(BaseModel):
 class LeagueUpdate(BaseModel):
     name: str | None = None
     logo_url: str | None = None
-    status: str | None = None  # 'active' | 'inactive'
+    status: EntityStatus | None = None
     public_enabled: bool | None = None
 
 

@@ -28,7 +28,7 @@ import {
 } from "@/api/client";
 import { apiErrorMessage } from "@/api/errorMessages";
 import type { InningRow, TeamTotalsSide, ValidateCheck, ValidateResult } from "@/api/types";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ReopenGameDialog } from "@/components/GameLifecycleDialogs";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import type { BattingRow, BattingRowLine } from "./scoreEntry/BattingGrid";
@@ -62,8 +62,6 @@ const EDITABLE_STATUSES = new Set(["scheduled", "in_progress", "reopened"]);
  * the game is no longer editable (finalized or voided meanwhile). The API
  * answers both with code "conflict", so the page asks for the game's status. */
 type SaveConflict = { kind: "version" } | { kind: "locked"; status: string; dataVersion: number };
-
-const REOPEN_REASON = "於計分表重新開放修訂";
 
 /** One finalize try for one saved state: the data_version it targets and the
  * Idempotency-Key every (re)send of it uses. */
@@ -151,7 +149,6 @@ export function ScoreEntryPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SaveConflict | null>(null);
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
-  const [reopening, setReopening] = useState(false);
   const [conflictNotice, setConflictNotice] = useState<string | null>(null);
   // Set when the server answered finalize with needs_confirmation. Holds the
   // attempt it answered, so "保留現有紀錄並完賽" re-sends that exact
@@ -668,22 +665,16 @@ export function ScoreEntryPage() {
     setSeeded(false); // the seeding effect reloads every grid from the fresh data
   }
 
-  /** Reopens a finalized game — only after the user confirmed the dialog. */
-  async function handleConfirmReopen() {
+  /** Reopens a finalized game — only after the user confirmed the dialog with a reason. */
+  async function handleConfirmReopen(reason: string) {
     if (!initialDataQuery.data || conflict?.kind !== "locked" || busyRef.current) return;
     busyRef.current = true;
-    setReopening(true);
     setActionError(null);
     try {
-      await reopenGame(initialDataQuery.data.game.id, REOPEN_REASON, conflict.dataVersion);
-      setReopenConfirmOpen(false);
+      await reopenGame(initialDataQuery.data.game.id, reason, conflict.dataVersion);
       await handleReloadLatest();
-    } catch (err) {
-      setReopenConfirmOpen(false);
-      setActionError(apiErrorMessage(err, "重新開放修訂失敗"));
     } finally {
       busyRef.current = false;
-      setReopening(false);
     }
   }
 
@@ -760,15 +751,11 @@ export function ScoreEntryPage() {
           />
         </div>
       )}
-      <ConfirmDialog
+      <ReopenGameDialog
         open={reopenConfirmOpen}
         onOpenChange={setReopenConfirmOpen}
-        title="確定要重新開放修訂這場比賽？"
-        description="比賽會改為「修訂中」，並暫時從排行榜與戰績移除；修改完成後需要重新按「完賽」才會再列入。"
-        confirmLabel="重新開放修訂"
+        inputId="score-entry-reopen-reason"
         onConfirm={handleConfirmReopen}
-        busy={reopening}
-        destructive
       />
 
       <div className="mt-4">

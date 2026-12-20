@@ -2,6 +2,7 @@
 // 遇到不認得的代碼一律用通用說明，不顯示原始代碼。
 // src/life/cardCodes.test.ts 會把這裡的表和 README 的完整值域逐項比對。
 import type { CardScore, CardState, CardTeam } from "@/api/life";
+import { formatDate } from "@/utils/dateFormat";
 
 /** 屬性來源事件（events[].code、skipped_events[].code）。 */
 export const EVENT_LABELS: Record<string, string> = {
@@ -106,7 +107,7 @@ export const BATTING_FIELDS: [string, string][] = [
   ["hp", "觸身"],
   ["so", "三振"],
   ["sb", "盜壘"],
-  ["cs", "盜壘出局"],
+  ["cs", "盜壘失敗"],
   ["sh", "犧牲觸擊"],
   ["sf", "犧牲高飛"],
   ["e", "失誤"],
@@ -124,8 +125,8 @@ export const PITCHING_FIELDS: [string, string][] = [
   ["er", "自責分"],
 ];
 
-/** 保送、觸身沒有分開記錄時改顯示的合計欄（值用後端的 batting.bb_hp，前端不加總）。 */
-export const BB_HP_LABEL = "四死球（保送＋觸身）";
+/** 四壞、觸身沒有分開記錄時改顯示的合計欄（值用後端的 batting.bb_hp，前端不加總）。 */
+export const BB_HP_LABEL = "四死球（四壞＋觸身）";
 
 export const NOT_RECORDED_TEXT = "本聯盟未記錄";
 
@@ -196,10 +197,9 @@ export function isZero(delta: string): boolean {
   return !/[1-9]/.test(delta);
 }
 
-/** "2026-04-05" → "2026/4/5"（只拆字串，不受時區影響）。 */
+/** "2026-04-05" → "2026-04-05"（只拆字串補零，不受時區影響）。 */
 export function gameDateText(date: string): string {
-  const [y, m, d] = date.split("-");
-  return y && m && d ? `${y}/${Number(m)}/${Number(d)}` : date;
+  return formatDate(date);
 }
 
 export function opponentText(opponent: CardTeam | null): string {

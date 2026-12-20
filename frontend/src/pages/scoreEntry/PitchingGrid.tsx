@@ -72,7 +72,7 @@ const NUMERIC_COLUMNS: NumCol[] = [
   { key: "ab", label: "被打數" },
   { key: "h", label: "被安打" },
   { key: "hr", label: "被全壘打" },
-  { key: "bb", label: "保送" },
+  { key: "bb", label: "四壞" },
   { key: "hp", label: "觸身" },
   { key: "so", label: "三振" },
   { key: "r", label: "失分" },

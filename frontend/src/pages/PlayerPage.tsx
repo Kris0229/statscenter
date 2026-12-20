@@ -242,7 +242,7 @@ export function PlayerPage() {
                       <TableHeaderCell className="text-center">安打</TableHeaderCell>
                       <TableHeaderCell className="hidden text-center md:table-cell">全壘打</TableHeaderCell>
                       <TableHeaderCell className="text-center">打點</TableHeaderCell>
-                      <TableHeaderCell className="hidden text-center md:table-cell">保送</TableHeaderCell>
+                      <TableHeaderCell className="hidden text-center md:table-cell">四壞</TableHeaderCell>
                       <TableHeaderCell className="hidden text-center md:table-cell">三振</TableHeaderCell>
                       <TableHeaderCell />
                     </TableRow>

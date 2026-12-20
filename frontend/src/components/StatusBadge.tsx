@@ -1,6 +1,8 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import type { BadgeProps } from "@astryxdesign/core/Badge";
 
+import { effectiveGameStatus } from "@/utils/gameStatus";
+
 type Variant = NonNullable<BadgeProps["variant"]>;
 type Meta = { label: string; variant: Variant };
 
@@ -23,6 +25,8 @@ const INVITATION_STATUS: Record<string, Meta> = {
   pending: { label: "待接受", variant: "warning" },
   accepted: { label: "已接受", variant: "success" },
   revoked: { label: "已撤銷", variant: "neutral" },
+  // Not a server status: shown for a pending invitation past its expiry (T43).
+  expired: { label: "已過期", variant: "neutral" },
 };
 
 interface StatusBadgeProps {
@@ -37,8 +41,12 @@ function lookup(table: Record<string, Meta>, status: string): Meta {
   return table[status] ?? { label: status, variant: "neutral" };
 }
 
-export function GameStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {
-  return <StatusBadge meta={lookup(GAME_STATUS, status)} className={className} />;
+export function GameStatusBadge({
+  status,
+  dataVersion,
+  className,
+}: { status: string; dataVersion?: number } & StatusBadgeProps) {
+  return <StatusBadge meta={lookup(GAME_STATUS, effectiveGameStatus(status, dataVersion))} className={className} />;
 }
 
 export function EntityStatusBadge({ status, className }: { status: string } & StatusBadgeProps) {

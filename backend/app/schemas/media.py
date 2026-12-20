@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from pydantic import BaseModel
+from app.schemas.enum_fields import EntityStatus
 
 
 class MediaOut(BaseModel):
@@ -17,4 +18,4 @@ class MediaOut(BaseModel):
 
 
 class MediaStatusUpdate(BaseModel):
-    status: str  # 'active' | 'inactive'
+    status: EntityStatus

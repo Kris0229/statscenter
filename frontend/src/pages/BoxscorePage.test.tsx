@@ -17,13 +17,17 @@ vi.mock("@/api/client", async () => {
     fetchReportImage: vi.fn(),
     fetchReportsForGame: vi.fn(),
     fetchGameMedia: vi.fn(),
+    reopenGame: vi.fn(),
+    voidGame: vi.fn(),
   };
 });
+
+let mockUserRole: "admin" | "player" = "admin";
 
 vi.mock("@/hooks/useMe", () => ({
   useMe: () => ({
     data: {
-      id: 1, email: "admin@x.test", display_name: "Admin", role: "admin",
+      id: 1, email: "admin@x.test", display_name: "Admin", role: mockUserRole,
       league_id: 1, league_name: "L", status: "active",
     },
   }),
@@ -103,6 +107,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mockUserRole = "admin";
+  vi.clearAllMocks();
   vi.mocked(apiClient.fetchBoxscore).mockResolvedValue(BOXSCORE);
   vi.mocked(apiClient.fetchLineup).mockImplementation(async (_gameId: number, teamId: number) =>
     teamId === 10
@@ -136,6 +142,7 @@ function renderPage() {
       >
         <Routes>
           <Route path="/games/:gameId/boxscore" element={<BoxscorePage />} />
+          <Route path="/games/:gameId/score-entry" element={<div>計分頁畫面</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -187,5 +194,125 @@ describe("BoxscorePage — Ghost rows", () => {
     const options = within(listbox).getAllByRole("option").map((o) => o.textContent);
     expect(options).toEqual(["未設定", "主隊一號", "客隊一號"]);
     expect(options.some((o) => o?.startsWith("Ghost"))).toBe(false);
+  });
+});
+
+describe("BoxscorePage — T42 修正", () => {
+  it("opens ConfirmDialog instead of window.prompt when reopening a finalized game", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("不應被呼叫");
+    vi.mocked(apiClient.reopenGame).mockResolvedValue({
+      id: 7,
+      status: "reopened",
+      data_version: 10,
+    } as never);
+
+    renderPage();
+    const reopenBtn = await screen.findByRole("button", { name: "重新開放修訂" });
+    fireEvent.click(reopenBtn);
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("確定要重新開放修訂這場比賽？")).toBeInTheDocument();
+
+    // 空原因不送出並顯示提示
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
+    expect(within(dialog).getByText("請填寫重開修訂原因。")).toBeInTheDocument();
+    expect(apiClient.reopenGame).not.toHaveBeenCalled();
+
+    // 填寫原因後送出並導回計分頁
+    const reasonInput = within(dialog).getByLabelText(/重開修訂原因/);
+    fireEvent.change(reasonInput, { target: { value: "  修正安打數  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
+
+    await waitFor(() => {
+      expect(apiClient.reopenGame).toHaveBeenCalledWith(7, "修正安打數", 9);
+    });
+    expect(await screen.findByText("計分頁畫面")).toBeInTheDocument();
+    promptSpy.mockRestore();
+  });
+
+  it("uses 四壞 in batting and pitching headers and 未設定 for non-admin MVP", async () => {
+    mockUserRole = "player";
+    renderPage();
+
+    await screen.findAllByText("客隊一號");
+    expect(screen.getAllByText("四壞").length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText("保送")).toBeNull();
+    expect(await screen.findByText("未設定")).toBeInTheDocument();
+    expect(screen.queryByText("尚未設定")).toBeNull();
+  });
+
+  it("shows 進行中 when scheduled game already has saved data, and 未開賽 when data_version is 0", async () => {
+    vi.mocked(apiClient.fetchBoxscore).mockResolvedValueOnce({
+      ...BOXSCORE,
+      game: { ...BOXSCORE.game, status: "scheduled", data_version: 2 },
+    });
+    const { unmount } = renderPage();
+    expect(await screen.findByText("進行中")).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(apiClient.fetchBoxscore).mockResolvedValueOnce({
+      ...BOXSCORE,
+      game: { ...BOXSCORE.game, status: "scheduled", data_version: 0 },
+    });
+    renderPage();
+    expect(await screen.findByText("未開賽")).toBeInTheDocument();
+  });
+});
+
+describe("BoxscorePage — T49 作廢比賽站內確認視窗", () => {
+  it("opens ConfirmDialog instead of window.prompt/confirm, blocks empty reason, preserves conflict error, and submits trimmed reason", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("不應被呼叫");
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    vi.mocked(apiClient.voidGame)
+      .mockRejectedValueOnce(new apiClient.ApiError(409, "stale data_version: expected 10", "conflict"))
+      .mockResolvedValueOnce({ id: 7, status: "void", data_version: 10 } as never);
+
+    renderPage();
+    const voidBtn = await screen.findByRole("button", { name: "作廢比賽" });
+    fireEvent.click(voidBtn);
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("確定要作廢這場比賽？")).toBeInTheDocument();
+    expect(within(dialog).getByText(/資料仍會保留，但不會列入排行榜與戰績統計/)).toBeInTheDocument();
+
+    // 空白原因阻擋送出
+    fireEvent.click(within(dialog).getByRole("button", { name: "作廢比賽" }));
+    expect(within(dialog).getByText("請填寫作廢原因。")).toBeInTheDocument();
+    expect(apiClient.voidGame).not.toHaveBeenCalled();
+
+    // 取消不會送出
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(apiClient.voidGame).not.toHaveBeenCalled();
+
+    // 重開後欄位已清空，遇到版本衝突時保留對話框並顯示衝突訊息
+    fireEvent.click(screen.getByRole("button", { name: "作廢比賽" }));
+    const dialog2 = await screen.findByRole("dialog");
+    const reasonInput = within(dialog2).getByLabelText(/作廢原因/);
+    expect(reasonInput).toHaveValue("");
+
+    fireEvent.change(reasonInput, { target: { value: "  大雨提前取消  " } });
+    fireEvent.click(within(dialog2).getByRole("button", { name: "作廢比賽" }));
+
+    await waitFor(() => {
+      expect(apiClient.voidGame).toHaveBeenNthCalledWith(1, 7, "大雨提前取消", 9);
+    });
+    expect(await within(dialog2).findByText(/資料已被其他人更新/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // 再次送出成功後關閉對話框
+    fireEvent.click(within(dialog2).getByRole("button", { name: "作廢比賽" }));
+    await waitFor(() => {
+      expect(apiClient.voidGame).toHaveBeenNthCalledWith(2, 7, "大雨提前取消", 9);
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    promptSpy.mockRestore();
+    confirmSpy.mockRestore();
   });
 });

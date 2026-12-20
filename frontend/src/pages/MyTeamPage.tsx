@@ -21,16 +21,19 @@ import {
   revokeInvitation,
 } from "@/api/client";
 import { apiErrorMessage } from "@/api/errorMessages";
-import type { Invitation } from "@/api/types";
+import type { Invitation, InvitationRecord } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
 import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
 import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
+import { RevokeInvitationDialog } from "@/components/RevokeInvitationDialog";
 import { InvitationStatusBadge } from "@/components/StatusBadge";
 import { useMe } from "@/hooks/useMe";
 import { LifeEntry } from "@/life/LifeEntry";
 import { roleLabel } from "@/lib/roles";
+import { formatTaipeiDate } from "@/utils/dateFormat";
+import { invitationDisplayStatus } from "@/utils/invitationStatus";
 
 
 export function MyTeamPage() {
@@ -52,6 +55,8 @@ export function MyTeamPage() {
   });
 
   const [generatedInvitation, setGeneratedInvitation] = useState<Invitation | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<InvitationRecord | null>(null);
+  const [revoking, setRevoking] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
 
   function refreshInvitations() {
@@ -69,13 +74,18 @@ export function MyTeamPage() {
     }
   }
 
-  async function handleRevoke(invitationId: number) {
+  async function handleConfirmRevoke() {
+    if (!pendingRevoke || revoking) return;
+    setRevoking(true);
     setInviteError(null);
     try {
-      await revokeInvitation(invitationId);
+      await revokeInvitation(pendingRevoke.id);
       refreshInvitations();
     } catch (err) {
       setInviteError(apiErrorMessage(err, "撤銷邀請失敗"));
+    } finally {
+      setRevoking(false);
+      setPendingRevoke(null);
     }
   }
 
@@ -151,38 +161,47 @@ export function MyTeamPage() {
       </Card>
 
       <Card>
-        <div className="grid gap-4">
+        <div className="grid min-w-0 gap-4">
           <Heading level={2}>邀請紀錄</Heading>
-          <Table>
+          <Table density="compact">
             <TableHeader>
               <TableRow isHeaderRow>
-                <TableHeaderCell>身分</TableHeaderCell>
-                <TableHeaderCell>狀態</TableHeaderCell>
-                <TableHeaderCell>到期日</TableHeaderCell>
+                <TableHeaderCell className="whitespace-nowrap">身分</TableHeaderCell>
+                <TableHeaderCell className="whitespace-nowrap">狀態</TableHeaderCell>
+                <TableHeaderCell className="whitespace-nowrap">到期日</TableHeaderCell>
                 <TableHeaderCell></TableHeaderCell>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {invitationsQuery.data?.map((inv) => (
-                <TableRow key={inv.id}>
-                  <TableCell>{roleLabel(inv.role)}</TableCell>
-                  <TableCell>
-                    <InvitationStatusBadge status={inv.status} />
-                  </TableCell>
-                  <TableCell>{new Date(inv.expires_at).toLocaleDateString()}</TableCell>
-                  <TableCell>
-                    {inv.status === "pending" && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        label="撤銷"
-                        onClick={() => handleRevoke(inv.id)}
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {invitationsQuery.data?.map((inv) => {
+                // Same rule as the admin card: a pending link past expiry is 已過期, not revocable.
+                const status = invitationDisplayStatus(inv, invitationsQuery.dataUpdatedAt);
+                return (
+                  <TableRow key={inv.id}>
+                    <TableCell className="whitespace-nowrap">{roleLabel(inv.role)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <InvitationStatusBadge status={status} />
+                    </TableCell>
+                    <TableCell className="stat-figure whitespace-nowrap">
+                      {formatTaipeiDate(inv.expires_at)}
+                    </TableCell>
+                    <TableCell>
+                      {status === "pending" && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          label="撤銷"
+                          onClick={() => {
+                            setInviteError(null);
+                            setPendingRevoke(inv);
+                          }}
+                        />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {invitationsQuery.data?.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="text-center">
@@ -201,6 +220,14 @@ export function MyTeamPage() {
           if (!open) setGeneratedInvitation(null);
         }}
         title="球員邀請連結"
+      />
+      <RevokeInvitationDialog
+        invitation={pendingRevoke}
+        onOpenChange={(open) => {
+          if (!open) setPendingRevoke(null);
+        }}
+        onConfirm={handleConfirmRevoke}
+        busy={revoking}
       />
     </div>
   );

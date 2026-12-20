@@ -7,7 +7,7 @@ const CHECK_LABEL: Record<string, string> = {
   batting_h_vs_opponent_pitching_h: "安打（打者合計與對方投手被安打合計）",
   batting_r_vs_opponent_pitching_r_and_innings: "得分（打者合計、對方投手失分合計與逐局比分）",
   batting_so_vs_opponent_pitching_so: "三振（打者合計與對方投手三振合計）",
-  batting_bbhp_vs_opponent_pitching_bbhp: "保送＋觸身（打者合計與對方投手合計）",
+  batting_bbhp_vs_opponent_pitching_bbhp: "四壞＋觸身（打者合計與對方投手合計）",
   per_player_errors_vs_team_errors: "失誤（球員個人合計與球隊失誤）",
 };
 

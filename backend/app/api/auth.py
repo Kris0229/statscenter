@@ -13,6 +13,7 @@ from app.core.security import (
     validate_new_password,
     verify_password,
 )
+from app.core.text_validation import has_invalid_text_chars
 from app.db.session import get_db
 from app.models import League, LeagueMembership, RefreshToken, User
 from app.schemas.auth import (
@@ -103,6 +104,12 @@ def login(
     retry_after = login_limiter.check_blocked(payload.email, client_ip)
     if retry_after is not None:
         return rate_limited_response(retry_after)
+
+    # PostgreSQL text/citext cannot hold NUL or lone UTF-16 surrogates, so no
+    # stored account can match; treat as invalid credentials without hitting DB.
+    if has_invalid_text_chars(payload.email):
+        login_limiter.record_failure(payload.email, client_ip)
+        raise ApiError(401, "invalid email or password", "invalid_credentials")
 
     # FOR SHARE: a concurrent password change (FOR UPDATE) runs wholly before
     # or after this login, so a session made with the old password can't

@@ -215,6 +215,7 @@ export interface CloseUnfinishedGame {
   home_team_name: string;
   away_team_name: string;
   status: string;
+  data_version?: number;
 }
 
 export interface SeasonCloseCheck {

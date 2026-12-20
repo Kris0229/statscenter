@@ -104,7 +104,8 @@ describe("賽後卡：徽章、挑戰、規則版次", () => {
     expect(within(challenge).getAllByText(/這場未達成/).length).toBeGreaterThan(0);
     expect(within(challenge).getByText(/不影響任何屬性/)).toBeInTheDocument();
     expect(within(challenge).getByRole("link", { name: "再試一次" })).toHaveAttribute("href", "/life/challenge");
-    expect(container.textContent).not.toMatch(/失敗|懲罰|扣分|錯誤/);
+    expect(challenge.textContent).not.toMatch(/失敗|懲罰|扣分|錯誤/);
+    expect((container.textContent ?? "").replaceAll("盜壘失敗", "")).not.toMatch(/失敗|懲罰|扣分|錯誤/);
   });
 
   it("創角前（不計成長）的卡片也可以有里程碑章，並說明原因", async () => {
@@ -150,7 +151,7 @@ describe("賽後卡：修訂說明（BL12 審查 1 判斷 b）", () => {
     renderAt("/life/games/24");
     const block = await screen.findByTestId("revision");
     expect(within(block).getByText("比賽紀錄更正")).toBeInTheDocument();
-    expect(within(block).getByText(/2026\/4\/6.*10:15.*台北時間/)).toBeInTheDocument();
+    expect(within(block).getByText(/2026-04-06.*10:15.*台北時間/)).toBeInTheDocument();
     const con = within(block).getByRole("row", { name: /CON/ });
     expect(con).toHaveTextContent("45.51");
     expect(con).toHaveTextContent("44.47");
@@ -245,7 +246,7 @@ describe("角色首頁：入口、挑戰摘要、下一個里程碑", () => {
     renderAt("/life");
     const summary2 = await screen.findByTestId("active-challenge");
     await waitFor(() => expect(summary2).toHaveTextContent("等待前場結果"));
-    expect(summary2).toHaveTextContent("正在等待 2026/4/12 對 黃昏測試隊");
+    expect(summary2).toHaveTextContent("正在等待 2026-04-12 對 黃昏測試隊");
   });
 
   it("里程碑不可觀測：顯示「本聯盟未記錄」不是 0；全部達成：有對應說明", async () => {
@@ -284,10 +285,10 @@ describe("收藏室", () => {
     expect(pinned).toHaveTextContent("比賽已取消，這場不列入成果。");
     const badges = await screen.findByRole("list", { name: "本季的有效徽章" });
     // 徽章日期用比賽日，不用 awarded_at。
-    expect(within(badges).getByRole("link", { name: /2026\/4\/5 的賽後卡/ })).toHaveAttribute("href", "/life/games/24");
-    expect(badges).not.toHaveTextContent("2026/12/1");
+    expect(within(badges).getByRole("link", { name: /2026-04-05 的賽後卡/ })).toHaveAttribute("href", "/life/games/24");
+    expect(badges).not.toHaveTextContent("2026-12-01");
     const ms = screen.getByRole("list", { name: "四個里程碑的進度" });
-    expect(ms).toHaveTextContent("本季首安：已達成（2026/4/5）");
+    expect(ms).toHaveTextContent("本季首安：已達成（2026-04-05）");
     expect(ms).toHaveTextContent("單季 20 安：目前 2／20，還差 18 支安打");
     expect(ms).toHaveTextContent("本季首次奪三振：本聯盟未記錄");
     expect(ms).toHaveTextContent("本季第 10 場出賽：目前 2／10，還差 8 場出賽");
@@ -307,7 +308,7 @@ describe("收藏室", () => {
     server.putCard({ ...specExampleCard(24), pinned: true });
     renderAt("/life/collection");
     const pinned = await screen.findByRole("list", { name: "本季置頂的賽後卡" });
-    fireEvent.click(within(pinned).getByRole("button", { name: "取消置頂：2026/4/5" }));
+    fireEvent.click(within(pinned).getByRole("button", { name: "取消置頂：2026-04-05" }));
     await screen.findByText("還沒有置頂的賽後卡。打開一張賽後卡就可以置頂。");
     const patch = server.calls.find((c) => c.method === "PATCH")!;
     expect(patch.body).toEqual({ pinned: false });
@@ -345,13 +346,13 @@ describe("規格 §9.2 的兩個案例", () => {
 
     renderAt("/life/collection");
     const badges = await screen.findByRole("list", { name: "本季的有效徽章" });
-    expect(within(badges).getByRole("link", { name: /2026\/6\/8 的賽後卡/ })).toHaveAttribute("href", "/life/games/25");
+    expect(within(badges).getByRole("link", { name: /2026-06-08 的賽後卡/ })).toHaveAttribute("href", "/life/games/25");
     const pinned = await screen.findByRole("list", { name: "本季置頂的賽後卡" });
-    expect(pinned).toHaveTextContent("2026/6/1");
+    expect(pinned).toHaveTextContent("2026-06-01");
     expect(pinned).toHaveTextContent("已修訂");
   });
 
-  it("保送挑戰：缺欄的那場順延（卡片沒有挑戰結果），之後明確 0 保送的那場顯示未達成，不另扣屬性", async () => {
+  it("四壞挑戰：缺欄的那場順延（卡片沒有挑戰結果），之後明確 0 四壞的那場顯示未達成，不另扣屬性", async () => {
     // 第 30 場：保送沒有分開記錄 → 不適用、順延；挑戰仍在進行中。
     const g30 = battingCard(30, "2026-06-10", 1);
     server.putCard(g30);
@@ -377,10 +378,11 @@ describe("規格 §9.2 的兩個案例", () => {
     ];
     const { container } = renderAt("/life/games/31");
     const challenge = await screen.findByTestId("card-challenge");
-    expect(challenge).toHaveTextContent("下一場挑戰：選到保送");
+    expect(challenge).toHaveTextContent("下一場挑戰：選到四壞");
     expect(challenge).toHaveTextContent("這場未達成，不影響任何屬性。");
     // 屬性只有正常的出賽成長，沒有因挑戰而減少的項目。
     expect(screen.queryByText("狀態調整期")).not.toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/失敗|扣分|懲罰/);
+    expect(challenge.textContent).not.toMatch(/失敗|扣分|懲罰/);
+    expect((container.textContent ?? "").replaceAll("盜壘失敗", "")).not.toMatch(/失敗|扣分|懲罰/);
   });
 });

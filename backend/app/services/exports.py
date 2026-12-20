@@ -12,7 +12,7 @@ _HEADER_STYLE = (Font(bold=True), PatternFill("solid", fgColor="F0E8D6"))
 _BATTING_HEADERS = [
     ("rank", "名次"), ("player_name", "球員"), ("g", "出賽"), ("pa", "打席"), ("ab", "打數"),
     ("r", "得分"), ("h", "安打"), ("b2", "二壘打"), ("b3", "三壘打"), ("hr", "全壘打"),
-    ("rbi", "打點"), ("bb", "四壞"), ("hp", "觸身"), ("so", "三振"), ("sb", "盜壘"), ("cs", "盜壘刺"),
+    ("rbi", "打點"), ("bb", "四壞"), ("hp", "觸身"), ("so", "三振"), ("sb", "盜壘"), ("cs", "盜壘失敗"),
     ("avg", "打擊率"), ("obp", "上壘率"), ("slg", "長打率"), ("ops", "OPS"), ("qualified", "達標"),
 ]
 _PITCHING_HEADERS = [

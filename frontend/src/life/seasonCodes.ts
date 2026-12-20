@@ -2,6 +2,8 @@
 // 不認得的代碼一律用通用說明，不顯示原始代碼。
 // src/life/seasonCodes.test.ts 會把這裡的表和 README 的完整值域、後端 schema 逐項比對。
 import type { AttributeCode } from "@/api/life";
+import { formatTaipeiDate } from "@/utils/dateFormat";
+import { effectiveGameStatus } from "@/utils/gameStatus";
 
 import { ATTRIBUTE_LABELS } from "./catalog";
 
@@ -33,15 +35,15 @@ export const UNFINISHED_GAME_STATUSES: Record<string, string> = {
   postponed: "延賽",
 };
 
-export function unfinishedGameStatus(code: string): string {
-  return UNFINISHED_GAME_STATUSES[code] ?? "未完成";
+export function unfinishedGameStatus(code: string, dataVersion?: number): string {
+  return UNFINISHED_GAME_STATUSES[effectiveGameStatus(code, dataVersion)] ?? "未完成";
 }
 
 /** 風格依據（style.tracks[].evidence_stats）：handoff/bl14a/README.md §3.5 的 16 個代碼。
  * pitching.bb、pitching.h 已從後端白名單移除（數字越大控球越差，與 CTL 成長語意相反）；舊報告若仍帶這兩個代碼，
  * 因為不在表內會被 evidenceTexts 略過，不顯示也不露出代碼。
  * side 是適用的 track；unit 為「場」時寫成「出賽 3 場」，其餘寫成「安打 4」（投球局數另轉成局）。
- * 四壞＋觸身沿用賽後卡與現實成績的「四死球（保送＋觸身）」，同一頁用同一個說法。 */
+ * 四壞＋觸身沿用賽後卡與現實成績的「四死球（四壞＋觸身）」，同一頁用同一個說法。 */
 export const EVIDENCE_STATS: Record<string, { label: string; side: "batter" | "pitcher"; unit?: "場" }> = {
   games_appeared: { label: "出賽", side: "batter", unit: "場" },
   pitching_appearances: { label: "投球出賽", side: "pitcher", unit: "場" },
@@ -51,8 +53,8 @@ export const EVIDENCE_STATS: Record<string, { label: string; side: "batter" | "p
   "batting.b3": { label: "三壘安打", side: "batter" },
   "batting.hr": { label: "全壘打", side: "batter" },
   "batting.rbi": { label: "打點", side: "batter" },
-  "batting.bb": { label: "四壞保送", side: "batter" },
-  "batting.bb_hp": { label: "四死球（保送＋觸身）", side: "batter" },
+  "batting.bb": { label: "四壞", side: "batter" },
+  "batting.bb_hp": { label: "四死球（四壞＋觸身）", side: "batter" },
   "batting.sb": { label: "盜壘成功", side: "batter" },
   "batting.sh": { label: "犧牲觸擊", side: "batter" },
   "batting.sf": { label: "高飛犧牲打", side: "batter" },
@@ -172,16 +174,7 @@ export function characterStatusText(status: string, confirmed: boolean): string 
   return "處理中";
 }
 
-const TAIPEI_DATE = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei",
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-});
-
-/** ISO 時間 → 台北的日期（「於某日更新」、「某日封季」）。 */
+/** ISO 時間 → 台北的日期（YYYY-MM-DD，「於某日更新」、「某日封季」）。 */
 export function taipeiDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? TAIPEI_DATE.format(new Date(t)) : "—";
+  return formatTaipeiDate(iso);
 }

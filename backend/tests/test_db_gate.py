@@ -467,13 +467,18 @@ def test_env_reaches_gate_in_fresh_process(tmp_path):
     names, gate = _import_app_in_fresh_process(
         tmp_path, {"DB_POOL_SIZE": "5", "DB_MAX_OVERFLOW": "10", "DB_GATE_WAIT_TIMEOUT": "3"}
     )
-    assert names == ["LifeNoStoreMiddleware", "CORSMiddleware", "DbGateMiddleware"]
+    assert names == [
+        "LifeNoStoreMiddleware",
+        "CORSMiddleware",
+        "RejectInvalidTextMiddleware",
+        "DbGateMiddleware",
+    ]
     assert gate == [13, 3.0]
 
 
 def test_gate_disabled_restores_original_middleware_stack(tmp_path):
     names, gate = _import_app_in_fresh_process(tmp_path, {"DB_GATE_ENABLED": "false"})
-    assert names == ["LifeNoStoreMiddleware", "CORSMiddleware"]
+    assert names == ["LifeNoStoreMiddleware", "CORSMiddleware", "RejectInvalidTextMiddleware"]
     assert gate is None
 
 

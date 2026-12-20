@@ -49,6 +49,7 @@ const DETAIL_MESSAGES: Record<string, string> = {
   "invitation not found": "找不到這個邀請連結，請確認網址是否正確。",
   "invitation has expired": "這個邀請連結已過期，請聯絡邀請你的人重新產生一個。",
   "invitation is no longer available": "這個邀請連結已經無法使用。",
+  "invitation has already been used": "這個邀請已經被使用，無法撤銷。",
   "already a member of this league": "你已經是這個聯盟的成員。",
   "player already has an account": "這位球員已經有帳號。",
   "team already has a captain account": "這支球隊已經有球隊管理員帳號。",
@@ -150,6 +151,7 @@ const CODE_MESSAGES: Record<string, string> = {
   not_found: "找不到這筆資料，可能已被刪除。",
   conflict: "資料狀態已經變更，請重新整理後再試。",
   invalid_input: "輸入的資料不正確，請檢查後再試。",
+  invalid_characters: "輸入內容包含無效字元，請重新輸入。",
 };
 
 /** Last resort by HTTP status (e.g. FastAPI's own 422 list has no code). */

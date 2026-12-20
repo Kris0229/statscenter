@@ -9,6 +9,7 @@ import type {
   ImportResult,
   InningRow,
   Invitation,
+  InvitationRecord,
   InvitationPreview,
   League,
   LeagueAdmin,
@@ -857,8 +858,8 @@ export function createPlayerInvitation(playerId: number): Promise<Invitation> {
   return apiFetch<Invitation>(`/players/${playerId}/invitations`, { method: "POST" });
 }
 
-export function fetchTeamInvitations(teamId: number): Promise<Invitation[]> {
-  return apiFetch<Invitation[]>(`/teams/${teamId}/invitations`);
+export function fetchTeamInvitations(teamId: number): Promise<InvitationRecord[]> {
+  return apiFetch<InvitationRecord[]>(`/teams/${teamId}/invitations`);
 }
 
 export function revokeInvitation(invitationId: number): Promise<void> {
@@ -902,6 +903,16 @@ export interface SeasonCreateInput {
 
 export function createSeason(input: SeasonCreateInput): Promise<Season> {
   return apiFetch<Season>("/seasons", { method: "POST", body: JSON.stringify(input) });
+}
+
+export interface SeasonUpdateInput {
+  innings_per_game?: number;
+  pa_qualifier_factor?: number;
+  ip_qualifier_factor?: number;
+}
+
+export function updateSeason(seasonId: number, input: SeasonUpdateInput): Promise<Season> {
+  return apiFetch<Season>(`/seasons/${seasonId}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
 export function setCurrentSeason(seasonId: number): Promise<Season> {

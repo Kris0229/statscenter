@@ -28,6 +28,7 @@ from app.schemas.invitation import (
     InvitationAcceptResponse,
     InvitationOut,
     InvitationPreview,
+    InvitationRecord,
 )
 from app.services import refresh_tokens
 from app.services.memberships import add_membership
@@ -107,21 +108,32 @@ def create_player_invitation(
     return invitation
 
 
-@router.get("/teams/{team_id}/invitations", response_model=list[InvitationOut])
+@router.get("/teams/{team_id}/invitations", response_model=list[InvitationRecord])
 def list_team_invitations(
     team_id: int,
     db: Session = Depends(get_db),
     user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
-) -> list[Invitation]:
+) -> list[dict]:
     team = _get_team_or_404(db, team_id, league_id)
     _require_admin_or_own_captain(user, team)
-    return (
-        db.query(Invitation)
-        .filter(Invitation.team_id == team_id)
+    rows = (
+        db.query(Invitation, Player.name, User.display_name)
+        .outerjoin(Player, Player.id == Invitation.player_id)
+        .outerjoin(User, User.id == Invitation.created_by_user_id)
+        .filter(Invitation.team_id == team_id, Invitation.league_id == league_id)
         .order_by(Invitation.id.desc())
         .all()
     )
+    return [
+        {
+            "id": inv.id, "team_id": inv.team_id, "player_id": inv.player_id,
+            "player_name": player_name, "role": inv.role, "status": inv.status,
+            "expires_at": inv.expires_at, "created_at": inv.created_at,
+            "accepted_at": inv.accepted_at, "created_by_name": creator_name,
+        }
+        for inv, player_name, creator_name in rows
+    ]
 
 
 @router.delete("/invitations/{invitation_id}", status_code=204)
@@ -131,12 +143,16 @@ def revoke_invitation(
     user: Principal = Depends(get_current_user),
     league_id: int = Depends(get_current_league_id),
 ) -> None:
-    invitation = db.get(Invitation, invitation_id)
+    # FOR UPDATE: serialised against accept_invitation, so a revoke can never
+    # overwrite an acceptance (or be overtaken by one) — strictly one wins.
+    invitation = db.get(Invitation, invitation_id, with_for_update=True, populate_existing=True)
     if invitation is None or invitation.league_id != league_id:
         raise ApiError(404, "invitation not found", "not_found")
     team = _get_team_or_404(db, invitation.team_id, league_id)
     _require_admin_or_own_captain(user, team)
 
+    if invitation.status == "accepted":
+        raise ApiError(409, "invitation has already been used", "conflict")
     invitation.status = "revoked"
     db.commit()
 
@@ -177,7 +193,13 @@ def accept_invitation(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    invitation = db.query(Invitation).filter(Invitation.token == token).one_or_none()
+    # FOR UPDATE, held to commit: a concurrent revoke waits and then sees
+    # 'accepted' (409), or commits first and this sees 'revoked' (409).
+    # Lock order invitations -> users (FOR SHARE below) -> refresh_tokens;
+    # revoke locks only invitations, change_password users -> refresh_tokens.
+    invitation = (
+        db.query(Invitation).filter(Invitation.token == token).with_for_update().one_or_none()
+    )
     if invitation is None:
         raise ApiError(404, "invitation not found", "not_found")
     if invitation.status != "pending":

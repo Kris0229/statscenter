@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from app.api.deps import Principal, get_current_league_id, get_readable_league_id, require_role
 from app.core.errors import ApiError
 from app.db.session import get_db
-from app.models import AuditLog, Season
-from app.schemas.season import SeasonCreate, SeasonOut
+from app.models import AuditLog, Game, GameInning, PitchingLine, Season
+from app.schemas.season import SeasonCreate, SeasonOut, SeasonUpdate
 
 router = APIRouter(tags=["seasons"])
 
@@ -113,3 +113,82 @@ def set_current_season(
     db.commit()
     db.refresh(target)
     return target
+
+
+# A game counts as "has data" for innings purposes once it has inning scores or
+# pitching lines, or has reached a status that implies scoring started. Changing
+# innings_per_game then would (a) shrink the score-entry grid below innings
+# already stored, so the next save silently drops them, and (b) retroactively
+# change every ERA in the season while cached report images keep the old value.
+_STARTED_STATUSES = ("in_progress", "final", "reopened")
+
+
+def _season_has_scored_games(db: Session, season_id: int) -> bool:
+    season_games = db.query(Game.id).filter(Game.season_id == season_id)
+    return (
+        db.query(Game.id)
+        .filter(Game.season_id == season_id, Game.status.in_(_STARTED_STATUSES))
+        .first() is not None
+        or db.query(GameInning.id).filter(GameInning.game_id.in_(season_games)).first() is not None
+        or db.query(PitchingLine.id).filter(PitchingLine.game_id.in_(season_games)).first() is not None
+    )
+
+
+@router.patch("/seasons/{season_id}", response_model=SeasonOut)
+def update_season(
+    season_id: int,
+    payload: SeasonUpdate,
+    db: Session = Depends(get_db),
+    admin: Principal = Depends(_require_admin),
+    league_id: int = Depends(get_current_league_id),
+) -> Season:
+    """Edit innings per game and the leaderboard qualifier factors.
+
+    The factors are read at query time (leaderboards, exports), so changing
+    them is always safe. innings_per_game is only editable while no game in
+    the season has scoring data — see _season_has_scored_games.
+    """
+    season = (
+        db.query(Season)
+        .filter(Season.id == season_id, Season.league_id == league_id)
+        .with_for_update()
+        .one_or_none()
+    )
+    if season is None:
+        raise ApiError(404, "season not found", "not_found")
+
+    fields = ("innings_per_game", "pa_qualifier_factor", "ip_qualifier_factor")
+    changes = {
+        f: getattr(payload, f) for f in fields
+        if getattr(payload, f) is not None and getattr(payload, f) != getattr(season, f)
+    }
+    if not changes:
+        return season
+
+    if "innings_per_game" in changes and _season_has_scored_games(db, season.id):
+        raise ApiError(
+            409,
+            "這個賽季已有比賽輸入過比分或投手成績，無法修改每場局數。門檻係數仍可修改。",
+            "conflict",
+        )
+
+    before = {f: _jsonable(getattr(season, f)) for f in changes}
+    for f, v in changes.items():
+        setattr(season, f, v)
+    db.add(
+        AuditLog(
+            entity="season",
+            entity_id=season.id,
+            action="update_settings",
+            before=before,
+            after={f: _jsonable(v) for f, v in changes.items()},
+            actor_id=admin.id,
+        )
+    )
+    db.commit()
+    db.refresh(season)
+    return season
+
+
+def _jsonable(value):
+    return str(value) if not isinstance(value, int) else value

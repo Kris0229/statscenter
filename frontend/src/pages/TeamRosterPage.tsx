@@ -40,6 +40,7 @@ import { InvitationLinkDialog } from "@/components/InvitationLinkDialog";
 import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
 import { RouterLink } from "@/components/RouterLink";
+import { TeamInvitationsCard } from "@/components/TeamInvitationsCard";
 import { TransferPlayerDialog } from "@/components/TransferPlayerDialog";
 import { useIsDesktopWidth } from "@/hooks/useIsDesktopWidth";
 import { useMe } from "@/hooks/useMe";
@@ -136,6 +137,7 @@ export function TeamRosterPage() {
       const invitation = await createCaptainInvitation(teamId);
       setInviteDialogTitle("球隊管理員邀請連結");
       setGeneratedInvitation(invitation);
+      queryClient.invalidateQueries({ queryKey: ["team", teamId, "invitations"] });
     } catch (err) {
       setInviteError(apiErrorMessage(err, "產生邀請連結失敗"));
     }
@@ -147,6 +149,7 @@ export function TeamRosterPage() {
       const invitation = await createPlayerInvitation(playerId);
       setInviteDialogTitle("球員邀請連結");
       setGeneratedInvitation(invitation);
+      queryClient.invalidateQueries({ queryKey: ["team", teamId, "invitations"] });
     } catch (err) {
       setInviteError(apiErrorMessage(err, "產生邀請連結失敗"));
     }
@@ -290,7 +293,7 @@ export function TeamRosterPage() {
             team?.captain_user_id ? (
               <Text type="supporting">此球隊已有球隊管理員帳號。</Text>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="secondary"
@@ -346,7 +349,7 @@ export function TeamRosterPage() {
                       {p.user_id ? (
                         <Text type="supporting">已建立</Text>
                       ) : (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Button
                             type="button"
                             variant="secondary"
@@ -525,6 +528,9 @@ export function TeamRosterPage() {
           </Card>
         </>
       )}
+
+      {/* T43: league admins see this team's invitations at every width. */}
+      {meQuery.data?.role === "admin" && <TeamInvitationsCard teamId={teamId} />}
 
       <Dialog
         isOpen={showCaptainForm}

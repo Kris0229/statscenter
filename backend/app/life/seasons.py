@@ -60,6 +60,7 @@ class CloseUnfinishedGame:
     home_team_name: str
     away_team_name: str
     status: str
+    data_version: int = 0
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,7 @@ def evaluate_season_close_check(
                     home_team_name=str(home_name or ""),
                     away_team_name=str(away_name or ""),
                     status=str(g.status),
+                    data_version=int(g.data_version),
                 )
             )
         elif g.status == "final":

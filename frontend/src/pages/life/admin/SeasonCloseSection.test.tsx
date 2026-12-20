@@ -116,8 +116,8 @@ describe("封季", () => {
     // 未完成的比賽列出日期、對戰與狀態，讓管理員知道是哪幾場
     const games = within(region).getByRole("list", { name: "未完成的比賽" });
     const rows = within(games).getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("2026/11/20 合成藍隊（客）對 合成紅隊（主）・未開賽（比賽 #50）");
-    expect(rows[1]).toHaveTextContent("2026/11/27 合成紅隊（客）對 合成藍隊（主）・延賽（比賽 #51）");
+    expect(rows[0]).toHaveTextContent("2026-11-20 合成藍隊（客）對 合成紅隊（主）・未開賽（比賽 #50）");
+    expect(rows[1]).toHaveTextContent("2026-11-27 合成紅隊（客）對 合成藍隊（主）・延賽（比賽 #51）");
     expect(region.textContent).not.toMatch(/scheduled|postponed/);
     // 每場連到既有的計分頁（比賽列表給 admin 的同一個入口）
     expect(within(rows[0]).getByRole("link", { name: "前往計分頁" })).toHaveAttribute("href", "/games/50/score-entry");
@@ -237,10 +237,40 @@ describe("封季", () => {
     fireEvent.change(within(region).getByRole("combobox", { name: "賽季" }), { target: { value: "2" } });
     const closed = await screen.findByTestId("season-closed");
     expect(closed).toHaveTextContent("2025 合成季 已封季");
-    expect(closed).toHaveTextContent("2025/12/1");
+    expect(closed).toHaveTextContent("2025-12-01");
     expect(within(closed).getByTestId("closed-reason")).toHaveTextContent("2025 合成季例行賽結束");
     expect(closed).toHaveTextContent("已封存的角色9 個");
     expect(within(region).queryByRole("button", { name: "封季" })).toBeNull();
     await waitFor(() => expect(server.calls.some((c) => c.path === "/life/admin/seasons/2/close-check")).toBe(true));
+  });
+
+  it("未完成比賽清單與列表共用「進行中」判斷：scheduled 且 data_version > 0 顯示進行中（T42 修正 1）", async () => {
+    server.closeCheck(3, {
+      exceptions: [{ code: "unfinished_games", count: 2, ids: [60, 61] }],
+      unfinished_games: [
+        {
+          game_id: 60,
+          game_date: "2026-11-20",
+          home_team_name: "合成紅隊",
+          away_team_name: "合成藍隊",
+          status: "scheduled",
+          data_version: 0,
+        },
+        {
+          game_id: 61,
+          game_date: "2026-11-21",
+          home_team_name: "合成藍隊",
+          away_team_name: "合成紅隊",
+          status: "scheduled",
+          data_version: 2,
+        },
+      ],
+    });
+    renderPage();
+    const region = await closeSection();
+    const games = await within(region).findByRole("list", { name: "未完成的比賽" });
+    const rows = within(games).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("2026-11-20 合成藍隊（客）對 合成紅隊（主）・未開賽（比賽 #60）");
+    expect(rows[1]).toHaveTextContent("2026-11-21 合成紅隊（客）對 合成藍隊（主）・進行中（比賽 #61）");
   });
 });

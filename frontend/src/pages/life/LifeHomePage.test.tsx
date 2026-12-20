@@ -119,7 +119,7 @@ describe("角色首頁", () => {
     expect(items[0]).toHaveTextContent("成績已定稿，角色更新中");
     expect(items[1]).toHaveTextContent("已取消");
     expect(items[1]).toHaveTextContent("比賽已取消，這場不列入成果");
-    expect(items[2]).toHaveTextContent("2026/4/20");
+    expect(items[2]).toHaveTextContent("2026-04-20");
     expect(items[2]).toHaveTextContent("對 黃昏測試隊");
     expect(items[2]).toHaveTextContent("5：2（勝）");
     expect(items[2]).toHaveTextContent("接觸+0.80");

@@ -129,7 +129,7 @@ export function GamesListPage() {
                   </div>
 
                   <div className="justify-self-end md:order-4 md:justify-self-start">
-                    <GameStatusBadge status={game.status} />
+                    <GameStatusBadge status={game.status} dataVersion={game.data_version} />
                   </div>
 
                   <div className="col-span-2 min-w-0 text-sm font-medium text-ink md:order-2 md:col-span-1">

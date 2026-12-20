@@ -24,6 +24,19 @@ class SeasonCreate(BaseModel):
         return trimmed
 
 
+class SeasonUpdate(BaseModel):
+    """Editable after creation: innings per game and the two leaderboard
+    qualifier factors. Same bounds as SeasonCreate; omitted fields stay."""
+
+    innings_per_game: int | None = Field(default=None, ge=1, le=20)
+    pa_qualifier_factor: Decimal | None = Field(
+        default=None, ge=Decimal("0"), le=Decimal("99.99"), max_digits=4, decimal_places=2,
+    )
+    ip_qualifier_factor: Decimal | None = Field(
+        default=None, ge=Decimal("0"), le=Decimal("99.99"), max_digits=4, decimal_places=2,
+    )
+
+
 class SeasonOut(BaseModel):
     id: int
     year: int

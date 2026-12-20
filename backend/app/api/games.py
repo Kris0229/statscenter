@@ -12,6 +12,7 @@ from app.api.deps import Principal, get_current_league_id, get_readable_league_i
 from app.api.exports import xlsx_content_disposition
 from app.core.errors import ApiError
 from app.db.session import get_db
+from app.models.enums import game_status_enum
 from app.models import (
     AuditLog,
     BattingLine,
@@ -92,11 +93,15 @@ def _require_current_version(game: Game, data_version: int) -> None:
         )
 
 
+_GAME_STATUS_PATTERN = f"^({'|'.join(game_status_enum.enums)})$"
+
+
 @router.get("/games", response_model=list[GameListOut])
 def list_games(
     season_id: int | None = Query(None),
     team_id: int | None = Query(None),
-    status: str | None = Query(None),
+    # Validated here: an unknown value would fail the Postgres enum cast (500).
+    status: str | None = Query(None, pattern=_GAME_STATUS_PATTERN),
     db: Session = Depends(get_db),
     league_id: int = Depends(get_readable_league_id),
 ) -> list[GameListOut]:

@@ -283,6 +283,20 @@ export interface Invitation {
   accepted_at: string | null;
 }
 
+/** A row of a team's invitation history (T43). Never carries the token. */
+export interface InvitationRecord {
+  id: number;
+  team_id: number;
+  player_id: number | null;
+  player_name: string | null;
+  role: string;
+  status: "pending" | "accepted" | "revoked";
+  expires_at: string;
+  created_at: string;
+  accepted_at: string | null;
+  created_by_name: string | null;
+}
+
 export interface InvitationPreview {
   valid: boolean;
   reason: "not_found" | "expired" | "used" | "revoked" | null;

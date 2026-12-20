@@ -330,7 +330,14 @@ def render_report_html(data: dict) -> str:
     font-family: "Barlow Condensed", "Noto Sans TC", sans-serif;
     border-bottom: 2px solid #e3d8c0; padding-bottom: 10px; flex: none;
   }}
-  .pitcher-cards {{ display: flex; flex-direction: column; gap: 10px; overflow: hidden; }}
+  /* Spare height in both panels is shared out by auto margins around each
+     team's pitchers and each highlight category, so a short game no longer
+     leaves the lower half of the panels empty. Auto margins drop to 0 when
+     there is no spare height, so a full panel lays out exactly as before. */
+  .pitcher-cards {{ flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }}
+  .team-group {{ flex: none; display: flex; flex-direction: column; gap: 10px; margin: auto 0; }}
+  .team-label {{ font-size: 24px; color: #5f7a6f; }}
+  .team-group + .team-group .team-label {{ margin-top: 8px; }}
   .pitcher-card {{ flex: none; }}
   .pitcher-name {{
     font-size: 26px; font-weight: 700; display: flex; align-items: center; gap: 10px;
@@ -344,7 +351,7 @@ def render_report_html(data: dict) -> str:
     font-family: "JetBrains Mono", monospace; font-size: 24px; color: #3c5b51;
     display: flex; gap: 18px; flex-wrap: wrap;
   }}
-  .highlight-section {{ flex: none; }}
+  .highlight-section {{ flex: none; margin: auto 0; }}
   .highlight-label {{ font-size: 24px; color: #5f7a6f; margin-bottom: 8px; }}
   .highlight-row {{ display: flex; flex-wrap: wrap; gap: 10px; }}
   .highlight-pill {{
@@ -353,7 +360,7 @@ def render_report_html(data: dict) -> str:
   }}
   .highlight-empty {{ font-size: 24px; color: #8aa89f; }}
   .mvp-box {{
-    flex: none; background: #0f2b26; border-radius: 16px; padding: 20px 28px;
+    flex: none; margin-top: auto; background: #0f2b26; border-radius: 16px; padding: 20px 28px;
     display: flex; align-items: center; gap: 16px;
   }}
   .mvp-label {{ font-size: 24px; color: #f5b53d; font-weight: 700; }}
@@ -406,10 +413,14 @@ def render_report_html(data: dict) -> str:
       <div class="panel">
         <div class="panel-title">投手成績</div>
         <div class="pitcher-cards">
-          <div style="font-size:24px;color:#5f7a6f;">{_e(data["away_team_name"])}</div>
-          {"".join(_pitcher_card_html(c) for c in data["away_pitchers"])}
-          <div style="font-size:24px;color:#5f7a6f;margin-top:8px;">{_e(data["home_team_name"])}</div>
-          {"".join(_pitcher_card_html(c) for c in data["home_pitchers"])}
+          <div class="team-group">
+            <div class="team-label">{_e(data["away_team_name"])}</div>
+            {"".join(_pitcher_card_html(c) for c in data["away_pitchers"])}
+          </div>
+          <div class="team-group">
+            <div class="team-label">{_e(data["home_team_name"])}</div>
+            {"".join(_pitcher_card_html(c) for c in data["home_pitchers"])}
+          </div>
         </div>
       </div>
       <div class="panel">

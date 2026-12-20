@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from app.schemas.enum_fields import PlayerTitleOrDefault
 
 
 class PlayerOut(BaseModel):
@@ -26,7 +27,7 @@ class PlayerCreate(BaseModel):
     bats: str | None = None
     throws: str | None = None
     user_id: int | None = None
-    title: str | None = None  # 'manager' | 'coach' | 'captain' | 'member', defaults to 'member'
+    title: PlayerTitleOrDefault = None  # defaults to 'member'
     email: str | None = None
     phone: str | None = None
 

@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -19,10 +20,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { TimeInput } from "@astryxdesign/core/TimeInput";
 import type { TimeInputProps } from "@astryxdesign/core/TimeInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
+  ApiError,
   createGame,
   createSeason,
   downloadScheduleTemplate,
@@ -38,8 +40,10 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FormError, FormSuccess } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import { PageHeader } from "@/components/PageHeader";
+import { SeasonSettingsDialog } from "@/components/SeasonSettingsDialog";
 
 interface ManualRow {
+  id: number;
   gameDate: DateInputProps["value"];
   startTime: TimeInputProps["value"];
   venue: string;
@@ -48,8 +52,11 @@ interface ManualRow {
   homeTeamId: number | "";
 }
 
+let nextManualRowId = 1;
+
 function emptyRow(): ManualRow {
   return {
+    id: nextManualRowId++,
     gameDate: undefined,
     startTime: undefined,
     venue: "",
@@ -57,6 +64,25 @@ function emptyRow(): ManualRow {
     awayTeamId: "",
     homeTeamId: "",
   };
+}
+
+function isManualRowBlank(row: ManualRow): boolean {
+  return (
+    !row.gameDate &&
+    !row.startTime &&
+    row.venue.trim() === "" &&
+    row.matchNo.trim() === "" &&
+    row.awayTeamId === "" &&
+    row.homeTeamId === ""
+  );
+}
+
+function missingManualRowFields(row: ManualRow): string[] {
+  const missing: string[] = [];
+  if (!row.gameDate) missing.push("日期");
+  if (row.awayTeamId === "") missing.push("先攻（客隊）");
+  if (row.homeTeamId === "") missing.push("後攻（主隊）");
+  return missing;
 }
 
 type PendingCurrentAction =
@@ -99,6 +125,7 @@ export function SchedulePage() {
   const [seasonSuccess, setSeasonSuccess] = useState<string | null>(null);
   const [seasonSubmitting, setSeasonSubmitting] = useState(false);
   const [pendingCurrentAction, setPendingCurrentAction] = useState<PendingCurrentAction | null>(null);
+  const [editingSeason, setEditingSeason] = useState<Season | null>(null);
 
   async function submitCreateSeason(payload: SeasonCreateInput) {
     setSeasonError(null);
@@ -196,43 +223,129 @@ export function SchedulePage() {
   }
 
   // --- manual multi-row schedule entry ---
-  const [rows, setRows] = useState<ManualRow[]>([emptyRow()]);
-  const [manualError, setManualError] = useState<string | null>(null);
+  const [rows, setRows] = useState<ManualRow[]>(() => [emptyRow()]);
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
+  const [manualFormError, setManualFormError] = useState<string | null>(null);
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [manualResult, setManualResult] = useState<string | null>(null);
+  const pendingFocusRef = useRef<{ kind: "row"; rowId: number } | { kind: "summary" } | null>(null);
+  const rowCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const manualErrorsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (manualSubmitting || !pendingFocusRef.current) return;
+    const target = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (target.kind === "row") {
+      rowCardRefs.current[target.rowId]?.focus();
+    } else {
+      manualErrorsRef.current?.focus();
+    }
+  }, [manualSubmitting, rows, rowErrors, manualFormError]);
+
+  function clearRowError(rowId: number) {
+    setRowErrors((prev) => {
+      if (!(rowId in prev)) return prev;
+      const next = { ...prev };
+      delete next[rowId];
+      return next;
+    });
+  }
 
   function updateRow(index: number, patch: Partial<ManualRow>) {
+    if (manualSubmitting) return;
+    const target = rows[index];
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+    if (target) clearRowError(target.id);
+    setManualFormError(null);
+  }
+
+  function removeRow(index: number) {
+    if (manualSubmitting) return;
+    const target = rows[index];
+    setRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
+    if (target) clearRowError(target.id);
+  }
+
+  function addRow() {
+    if (manualSubmitting) return;
+    setRows((prev) => [...prev, emptyRow()]);
+    setManualFormError(null);
   }
 
   async function handleSubmitManual(e: FormEvent) {
     e.preventDefault();
-    if (!targetSeason) return;
-    setManualError(null);
+    if (!targetSeason || manualSubmitting) return;
+    const seasonId = targetSeason.id;
+    const snapshot = rows;
+
+    setRowErrors({});
+    setManualFormError(null);
     setManualResult(null);
+    pendingFocusRef.current = null;
     setManualSubmitting(true);
+
     let created = 0;
+    const succeededIds = new Set<number>();
+    const nextRowErrors: Record<number, string> = {};
+
     try {
-      for (const row of rows) {
-        if (!row.gameDate || row.awayTeamId === "" || row.homeTeamId === "") continue;
-        await createGame({
-          season_id: targetSeason.id,
-          game_date: row.gameDate,
-          start_time: row.startTime || undefined,
-          venue: row.venue || undefined,
-          code: row.matchNo || undefined,
-          away_team_id: row.awayTeamId,
-          home_team_id: row.homeTeamId,
-        });
-        created += 1;
+      for (const row of snapshot) {
+        if (isManualRowBlank(row)) continue;
+
+        const missing = missingManualRowFields(row);
+        if (missing.length > 0) {
+          nextRowErrors[row.id] = `尚未填完（缺少${missing.join("、")}），未建立。`;
+          continue;
+        }
+
+        try {
+          await createGame({
+            season_id: seasonId,
+            game_date: row.gameDate!,
+            start_time: row.startTime || undefined,
+            venue: row.venue || undefined,
+            code: row.matchNo || undefined,
+            away_team_id: row.awayTeamId as number,
+            home_team_id: row.homeTeamId as number,
+          });
+          succeededIds.add(row.id);
+          created += 1;
+        } catch (err) {
+          if (!(err instanceof ApiError)) {
+            nextRowErrors[row.id] = "連線中斷，這一場可能已經建立，請先到比賽列表確認後再重送。";
+          } else if (err.status >= 500) {
+            nextRowErrors[row.id] = "伺服器暫時發生錯誤，這一場可能已經建立，請先到比賽列表確認後再重送。";
+          } else {
+            nextRowErrors[row.id] = apiErrorMessage(err, "建立賽程失敗");
+          }
+        }
       }
-      setManualResult(`已建立 ${created} 場比賽。`);
-      setRows([emptyRow()]);
-      queryClient.invalidateQueries({ queryKey: ["games"] });
-    } catch (err) {
-      setManualError(
-        `${apiErrorMessage(err, "建立賽程失敗")}（已成功建立 ${created} 場）`,
-      );
+
+      if (created > 0) {
+        queryClient.invalidateQueries({ queryKey: ["games"] });
+      }
+
+      const errorIds = Object.keys(nextRowErrors);
+      if (errorIds.length === 0) {
+        if (created > 0) {
+          setManualResult(`已建立 ${created} 場比賽。`);
+          setRows([emptyRow()]);
+        } else {
+          setManualFormError("請至少填寫一列完整的賽程資料（日期、先攻（客隊）、後攻（主隊））。");
+          pendingFocusRef.current = { kind: "summary" };
+        }
+      } else {
+        const remaining = snapshot.filter((r) => !succeededIds.has(r.id));
+        const nextRows = remaining.length > 0 ? remaining : [emptyRow()];
+        setRows(nextRows);
+        setRowErrors(nextRowErrors);
+        if (created > 0) {
+          setManualResult(`已建立 ${created} 場比賽，已自表單移除。`);
+        }
+        const firstFailed = nextRows.find((r) => r.id in nextRowErrors);
+        pendingFocusRef.current = firstFailed ? { kind: "row", rowId: firstFailed.id } : { kind: "summary" };
+      }
     } finally {
       setManualSubmitting(false);
     }
@@ -303,7 +416,7 @@ export function SchedulePage() {
           width="100%"
         />
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid items-end gap-4 lg:grid-cols-3">
         <NumberInput
           id="season-innings"
           label="每場局數"
@@ -367,7 +480,7 @@ export function SchedulePage() {
 
   if (!targetSeason) {
     return (
-      <div className="max-w-xl">
+      <div className="max-w-4xl">
         <PageHeader title="賽程管理" description="尚未建立賽季，請先建立賽季才能安排賽程。" />
         <Card>{createSeasonForm}</Card>
       </div>
@@ -429,7 +542,8 @@ export function SchedulePage() {
                 onChange={(e) => {
                   setSelectedSeasonId(Number(e.target.value));
                   setManualResult(null);
-                  setManualError(null);
+                  setRowErrors({});
+                  setManualFormError(null);
                   setImportResult(null);
                   setImportError(null);
                 }}
@@ -461,19 +575,34 @@ export function SchedulePage() {
                     {s.ip_qualifier_factor}
                   </Text>
                 </div>
-                {!s.is_current && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    label="設為目前賽季"
+                    label="編輯"
+                    aria-label={`編輯賽季設定：${s.name}`}
                     onClick={() => {
                       setSeasonError(null);
-                      setPendingCurrentAction({ kind: "switch", season: s });
+                      setSeasonSuccess(null);
+                      setEditingSeason(s);
                     }}
                     isDisabled={seasonSubmitting}
                   />
-                )}
+                  {!s.is_current && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      label="設為目前賽季"
+                      onClick={() => {
+                        setSeasonError(null);
+                        setPendingCurrentAction({ kind: "switch", season: s });
+                      }}
+                      isDisabled={seasonSubmitting}
+                    />
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -481,108 +610,184 @@ export function SchedulePage() {
       </Card>
 
       <Card className="mb-6">
-        <div className="grid gap-4">
+        <div className="grid min-w-0 gap-4">
           <Heading level={2}>手動新增賽程</Heading>
-          <form onSubmit={handleSubmitManual} className="grid gap-3">
-            <Table>
-              <TableHeader>
-                <TableRow isHeaderRow>
-                  <TableHeaderCell>場次</TableHeaderCell>
-                  <TableHeaderCell>日期</TableHeaderCell>
-                  <TableHeaderCell>時間</TableHeaderCell>
-                  <TableHeaderCell>場地</TableHeaderCell>
-                  <TableHeaderCell>先攻（客隊）</TableHeaderCell>
-                  <TableHeaderCell>後攻（主隊）</TableHeaderCell>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row, i) => (
-                  <TableRow key={i}>
-                    <TableCell>
-                      <TextInput
-                        label={`第 ${i + 1} 列場次`}
-                        isLabelHidden
-                        size="sm"
-                        value={row.matchNo}
-                        onChange={(value) => updateRow(i, { matchNo: value })}
-                        width="100%"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <DateInput
-                        label={`第 ${i + 1} 列日期`}
-                        isLabelHidden
-                        size="sm"
-                        format="system_date"
-                        value={row.gameDate}
-                        onChange={(value) => updateRow(i, { gameDate: value })}
-                        width="100%"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <TimeInput
-                        label={`第 ${i + 1} 列時間`}
-                        isLabelHidden
-                        size="sm"
-                        hourFormat="24h"
-                        value={row.startTime}
-                        onChange={(value) => updateRow(i, { startTime: value })}
-                        width="100%"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <TextInput
-                        label={`第 ${i + 1} 列場地`}
-                        isLabelHidden
-                        size="sm"
-                        value={row.venue}
-                        onChange={(value) => updateRow(i, { venue: value })}
-                        width="100%"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Selector
-                        label={`第 ${i + 1} 列先攻（客隊）`}
-                        isLabelHidden
-                        size="sm"
-                        placeholder="請選擇"
-                        value={row.awayTeamId ? String(row.awayTeamId) : undefined}
-                        onChange={(v) => updateRow(i, { awayTeamId: v ? Number(v) : "" })}
-                        options={teamOptions}
-                        width="100%"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Selector
-                        label={`第 ${i + 1} 列後攻（主隊）`}
-                        isLabelHidden
-                        size="sm"
-                        placeholder="請選擇"
-                        value={row.homeTeamId ? String(row.homeTeamId) : undefined}
-                        onChange={(v) => updateRow(i, { homeTeamId: v ? Number(v) : "" })}
-                        options={teamOptions}
-                        width="100%"
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                label="+ 新增一列"
-                onClick={() => setRows((prev) => [...prev, emptyRow()])}
-              />
-              <Button
-                type="submit"
-                variant="primary"
-                label={manualSubmitting ? "建立中…" : "全部建立"}
-                isLoading={manualSubmitting}
-              />
-            </div>
-            <FormError message={manualError} />
+          <form onSubmit={handleSubmitManual} className="grid min-w-0 gap-3">
+            <fieldset disabled={manualSubmitting} className="m-0 grid min-w-0 gap-3 border-0 p-0">
+              <div className="grid min-w-0 gap-3">
+                {rows.map((row, i) => {
+                  const rowError = rowErrors[row.id];
+                  const headingId = `manual-row-heading-${row.id}`;
+                  const rowErrorId = rowError ? `manual-row-error-${row.id}` : undefined;
+                  return (
+                    <div
+                      key={row.id}
+                      ref={(el) => {
+                        rowCardRefs.current[row.id] = el;
+                      }}
+                      role="group"
+                      aria-labelledby={headingId}
+                      aria-describedby={rowErrorId}
+                      tabIndex={-1}
+                      data-testid={`manual-schedule-row-${i}`}
+                      className="grid min-w-0 gap-3 rounded-lg border border-border p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Text id={headingId} weight="semibold" size="sm">
+                          第 {i + 1} 列
+                        </Text>
+                        {rows.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            label="移除"
+                            aria-label={`移除第 ${i + 1} 列`}
+                            isDisabled={manualSubmitting}
+                            onClick={() => removeRow(i)}
+                          />
+                        )}
+                      </div>
+                      {rowError && (
+                        <p
+                          id={rowErrorId}
+                          data-testid={`manual-row-error-${i}`}
+                          className="text-sm font-medium text-error"
+                        >
+                          {rowError}
+                        </p>
+                      )}
+                      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="min-w-0">
+                          <TextInput
+                            label="場次"
+                            aria-label={`第 ${i + 1} 列場次`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            value={row.matchNo}
+                            onChange={(value) => updateRow(i, { matchNo: value })}
+                            width="100%"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <DateInput
+                            label="日期"
+                            aria-label={`第 ${i + 1} 列日期`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            format="system_date"
+                            value={row.gameDate}
+                            onChange={(value) => updateRow(i, { gameDate: value })}
+                            width="100%"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <TimeInput
+                            label="時間"
+                            aria-label={`第 ${i + 1} 列時間`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            hourFormat="24h"
+                            value={row.startTime}
+                            onChange={(value) => updateRow(i, { startTime: value })}
+                            width="100%"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <TextInput
+                            label="場地"
+                            aria-label={`第 ${i + 1} 列場地`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            value={row.venue}
+                            onChange={(value) => updateRow(i, { venue: value })}
+                            width="100%"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <Selector
+                            label="先攻（客隊）"
+                            aria-label={`第 ${i + 1} 列先攻（客隊）`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            placeholder="請選擇"
+                            value={row.awayTeamId ? String(row.awayTeamId) : undefined}
+                            onChange={(v) => updateRow(i, { awayTeamId: v ? Number(v) : "" })}
+                            options={teamOptions}
+                            width="100%"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <Selector
+                            label="後攻（主隊）"
+                            aria-label={`第 ${i + 1} 列後攻（主隊）`}
+                            aria-describedby={rowErrorId}
+                            size="sm"
+                            isDisabled={manualSubmitting}
+                            placeholder="請選擇"
+                            value={row.homeTeamId ? String(row.homeTeamId) : undefined}
+                            onChange={(v) => updateRow(i, { homeTeamId: v ? Number(v) : "" })}
+                            options={teamOptions}
+                            width="100%"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  label="+ 新增一列"
+                  isDisabled={manualSubmitting}
+                  onClick={addRow}
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  label={manualSubmitting ? "建立中…" : "全部建立"}
+                  isDisabled={manualSubmitting}
+                  isLoading={manualSubmitting}
+                />
+              </div>
+            </fieldset>
+            {(() => {
+              const summaryErrors = manualFormError
+                ? [manualFormError]
+                : rows
+                    .map((row, idx) => (rowErrors[row.id] ? `第 ${idx + 1} 列：${rowErrors[row.id]}` : null))
+                    .filter((msg): msg is string => msg !== null);
+              if (summaryErrors.length === 0) return null;
+              if (summaryErrors.length === 1) {
+                return (
+                  <div ref={manualErrorsRef} tabIndex={-1} data-testid="manual-schedule-errors">
+                    <FormError message={summaryErrors[0]} />
+                  </div>
+                );
+              }
+              return (
+                <div ref={manualErrorsRef} tabIndex={-1} role="alert" data-testid="manual-schedule-errors">
+                  <Banner
+                    status="error"
+                    title={`以下 ${summaryErrors.length} 列尚未建立，請修正後再送出：`}
+                    description={
+                      <ul className="mt-1 list-disc space-y-1 pl-5">
+                        {summaryErrors.map((msg, idx) => (
+                          <li key={idx}>{msg}</li>
+                        ))}
+                      </ul>
+                    }
+                  />
+                </div>
+              );
+            })()}
             <FormSuccess message={manualResult} />
           </form>
         </div>
@@ -673,6 +878,12 @@ export function SchedulePage() {
         confirmLabel={pendingCurrentAction?.kind === "create" ? "確認建立並切換" : "確認切換"}
         onConfirm={handleConfirmCurrentAction}
         busy={seasonSubmitting}
+      />
+
+      <SeasonSettingsDialog
+        season={editingSeason}
+        onClose={() => setEditingSeason(null)}
+        onSaved={(updated) => setSeasonSuccess(`已更新「${updated.name}」的賽季設定。`)}
       />
     </div>
   );

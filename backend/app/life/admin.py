@@ -645,6 +645,7 @@ def _close_check_out(check: SeasonCloseCheck) -> SeasonCloseCheckOut:
                 home_team_name=u.home_team_name,
                 away_team_name=u.away_team_name,
                 status=u.status,
+                data_version=u.data_version,
             )
             for u in check.unfinished_games
         ],

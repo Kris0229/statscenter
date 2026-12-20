@@ -374,7 +374,7 @@ function UnfinishedGames({ games, total }: { games: CloseUnfinishedGame[]; total
       {games.map((g) => (
         <li key={g.game_id}>
           <span className="stat-figure">{gameDateText(g.game_date)}</span> {g.away_team_name}（客）對 {g.home_team_name}
-          （主）・{unfinishedGameStatus(g.status)}
+          （主）・{unfinishedGameStatus(g.status, g.data_version)}
           <span className="life-admin-ids">（比賽 #{g.game_id}）</span>{" "}
           <RouterLink href={`/games/${g.game_id}/score-entry`} className="life-admin-game-link">
             前往計分頁

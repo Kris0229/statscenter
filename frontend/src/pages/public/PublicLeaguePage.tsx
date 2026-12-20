@@ -146,8 +146,8 @@ export function PublicLeaguePage() {
   }));
 
   return (
-    <div className="grid gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="grid min-w-0 gap-8">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <Heading level={1}>戰績與排行榜</Heading>
         <Selector
           label="選擇賽季"
@@ -156,11 +156,11 @@ export function PublicLeaguePage() {
           value={effectiveSeasonId !== undefined ? String(effectiveSeasonId) : undefined}
           onChange={(v) => setSeasonId(Number(v))}
           options={seasonOptions}
-          width={180}
+          width={260}
         />
       </div>
 
-      <section aria-labelledby="public-standings-heading">
+      <section aria-labelledby="public-standings-heading" className="min-w-0">
         <div className="mb-3">
           <Heading id="public-standings-heading" level={2}>
             戰績排名
@@ -171,7 +171,7 @@ export function PublicLeaguePage() {
         ) : !standingsQuery.data || standingsQuery.data.groups.every((g) => g.teams.length === 0) ? (
           <EmptyState message="目前沒有已完賽的比賽，尚無戰績資料。" />
         ) : (
-          <div className="grid gap-4">
+          <div className="grid min-w-0 gap-4">
             {standingsQuery.data.groups.map((group) => (
               <PublicStandingsTable
                 key={group.division ?? "__all__"}
@@ -183,7 +183,7 @@ export function PublicLeaguePage() {
         )}
       </section>
 
-      <section aria-labelledby="public-leaderboards-heading">
+      <section aria-labelledby="public-leaderboards-heading" className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <Heading id="public-leaderboards-heading" level={2}>
             個人排行榜
@@ -210,20 +210,20 @@ export function PublicLeaguePage() {
         ) : lbRows.length === 0 ? (
           <EmptyState message="目前尚無符合條件的排行資料。" />
         ) : (
-          <Card padding={0}>
-            <Table hasHover>
+          <Card padding={0} className="min-w-0">
+            <Table hasHover density="compact">
               <TableHeader>
                 <TableRow isHeaderRow>
-                  <TableHeaderCell className="text-center">名次</TableHeaderCell>
-                  <TableHeaderCell>球員</TableHeaderCell>
-                  <TableHeaderCell>球隊</TableHeaderCell>
+                  <TableHeaderCell className="whitespace-nowrap text-center">名次</TableHeaderCell>
+                  <TableHeaderCell className="whitespace-nowrap">球員</TableHeaderCell>
+                  <TableHeaderCell className="whitespace-nowrap">球隊</TableHeaderCell>
                   {(mode === "batting" ? BATTING_COLUMNS : PITCHING_COLUMNS).map((col) => (
                     <TableHeaderCell
                       key={col.key}
                       aria-sort={
                         sort === col.key ? (order === "asc" ? "ascending" : "descending") : "none"
                       }
-                      className="text-center"
+                      className="whitespace-nowrap text-center"
                     >
                       <button
                         type="button"
@@ -299,42 +299,52 @@ function PublicStandingsTable({
   showDivisionLabel: boolean;
 }) {
   return (
-    <Card padding={0}>
+    <Card padding={0} className="min-w-0">
       {showDivisionLabel && (
         <div className="border-b border-border px-4 py-3">
           <Heading level={3}>{group.division ?? "未分組"}</Heading>
         </div>
       )}
-      <Table hasHover>
+      <Table hasHover density="compact">
         <TableHeader>
           <TableRow isHeaderRow>
-            <TableHeaderCell className="text-center">名次</TableHeaderCell>
-            <TableHeaderCell>球隊</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝</TableHeaderCell>
-            <TableHeaderCell className="text-center">敗</TableHeaderCell>
-            <TableHeaderCell className="text-center">和</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝率</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝差</TableHeaderCell>
-            <TableHeaderCell className="hidden text-center md:table-cell">得分</TableHeaderCell>
-            <TableHeaderCell className="hidden text-center md:table-cell">失分</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">名次</TableHeaderCell>
+            <TableHeaderCell className="sticky left-0 z-10 whitespace-nowrap bg-card md:static">
+              球隊
+            </TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">敗</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">和</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝率</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝差</TableHeaderCell>
+            <TableHeaderCell className="hidden whitespace-nowrap text-center md:table-cell">
+              得分
+            </TableHeaderCell>
+            <TableHeaderCell className="hidden whitespace-nowrap text-center md:table-cell">
+              失分
+            </TableHeaderCell>
           </TableRow>
         </TableHeader>
         <TableBody>
           {group.teams.map((row) => (
             <TableRow key={row.team_name}>
-              <TableCell className="stat-figure text-center">{row.rank}</TableCell>
-              <TableCell className="whitespace-nowrap">
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.rank}</TableCell>
+              <TableCell className="sticky left-0 z-10 whitespace-nowrap bg-card md:static">
                 <Text weight="medium">{row.team_name}</Text>
               </TableCell>
-              <TableCell className="stat-figure text-center">{row.wins}</TableCell>
-              <TableCell className="stat-figure text-center">{row.losses}</TableCell>
-              <TableCell className="stat-figure text-center">{row.ties}</TableCell>
-              <TableCell className="stat-figure text-center">{fmtPct(row.win_pct)}</TableCell>
-              <TableCell className="stat-figure text-center">{fmtGB(row.games_back)}</TableCell>
-              <TableCell className="stat-figure hidden text-center md:table-cell">
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.wins}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.losses}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.ties}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">
+                {fmtPct(row.win_pct)}
+              </TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">
+                {fmtGB(row.games_back)}
+              </TableCell>
+              <TableCell className="stat-figure hidden whitespace-nowrap text-center md:table-cell">
                 {row.runs_for}
               </TableCell>
-              <TableCell className="stat-figure hidden text-center md:table-cell">
+              <TableCell className="stat-figure hidden whitespace-nowrap text-center md:table-cell">
                 {row.runs_against}
               </TableCell>
             </TableRow>

@@ -1,6 +1,7 @@
 // 野球人生管理頁的代碼與中文說明（BL15）。能力開關的說明對齊 handoff/BL04_DATA_CAPABILITY.md §4.1：
 // 只有「有完整記錄」會讓對應的成長來源計入；「沒有記錄」「無法判定」都不計入。
 import type { CapabilityValue, Change, JobState } from "@/api/lifeAdmin";
+import { formatTaipeiDateTime } from "@/utils/dateFormat";
 
 export interface CapabilityInfo {
   key: string;
@@ -12,14 +13,14 @@ export interface CapabilityInfo {
 }
 
 export const CAPABILITIES: CapabilityInfo[] = [
-  { key: "batting_core", name: "打擊基本欄位（打席、打數、安打、四死球、三振）", counts: "出賽（八項）、安打（接觸）、單場三安（接觸）、保送與觸身（選球）" },
+  { key: "batting_core", name: "打擊基本欄位（打席、打數、安打、四死球、三振）", counts: "出賽（八項）、安打（接觸）、單場三安（接觸）、四壞與觸身（選球）" },
   { key: "pitching_core", name: "投球基本欄位（出局數、三振）", counts: "投球出賽、投球出局數（續航）、奪三振（肩力）" },
   { key: "official_score_innings", name: "正式比分（逐局得分）", counts: "球隊勝場" },
   { key: "batting_extra_base", name: "長打（二壘打、三壘打、全壘打）", counts: "二壘打、三壘打、全壘打（力量）" },
   { key: "batting_rbi", name: "打點", counts: "打點（力量）" },
-  { key: "batting_steals", name: "盜壘（成功、出局）", counts: "盜壘成功（速度）" },
+  { key: "batting_steals", name: "盜壘（成功、失敗）", counts: "盜壘成功（速度）" },
   { key: "batting_sacrifices", name: "犧牲觸擊與高飛犧牲打", counts: "犧牲觸擊、高飛犧牲打（接觸、續航）" },
-  { key: "batting_bb_separate", name: "保送與觸身分開記錄", counts: "不增加八項成長來源；賽後卡改為分開顯示四壞與觸身" },
+  { key: "batting_bb_separate", name: "四壞與觸身分開記錄", counts: "不增加八項成長來源；賽後卡改為分開顯示四壞與觸身" },
   { key: "player_fielding_errors", name: "個人失誤", counts: "有守備位置且個人零失誤（守備）" },
   { key: "outfield_appearance", name: "守備位置", counts: "外野守位出場（肩力）" },
   { key: "pitching_bf_control", name: "面對打者數與投手四死球、被安打", counts: "投手控球達標：零四死或低被安打（控球）" },
@@ -127,18 +128,8 @@ export function waitText(seconds: number | null): string {
   return `${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分鐘`;
 }
 
-const TAIPEI = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
 export function timeText(iso: string | null): string {
-  return iso ? TAIPEI.format(new Date(iso)) : "—";
+  return formatTaipeiDateTime(iso);
 }
 
 /** 規則試算的輸入上限，與後端 schemas_admin 的 TRIAL_COUNT_MAX、TRIAL_OUTS_MAX 一致。 */

@@ -17,6 +17,23 @@ class InvitationOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class InvitationRecord(BaseModel):
+    """A row of a team's invitation history. Deliberately has no `token`:
+    the link is shown once, at creation (InvitationOut); a list must never
+    let anyone re-read a live join link."""
+
+    id: int
+    team_id: int
+    player_id: int | None
+    player_name: str | None
+    role: str
+    status: str
+    expires_at: datetime
+    created_at: datetime
+    accepted_at: datetime | None
+    created_by_name: str | None
+
+
 class InvitationPreview(BaseModel):
     valid: bool
     reason: str | None = None  # 'not_found' | 'expired' | 'used' | 'revoked'

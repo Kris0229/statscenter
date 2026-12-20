@@ -107,6 +107,26 @@ const GAMES_S2: Game[] = [
     home_score: null,
     away_score: null,
   },
+  {
+    id: 103,
+    season_id: 2,
+    game_date: "2026-04-20",
+    start_time: "15:00:00",
+    venue: "河濱球場",
+    game_type: "regular",
+    home_team_id: 10,
+    away_team_id: 20,
+    status: "scheduled",
+    data_version: 3,
+    ended_early: false,
+    end_reason: null,
+    mvp_roster_id: null,
+    reopen_reason: null,
+    code: "G-03",
+    finalized_at: null,
+    home_score: null,
+    away_score: null,
+  },
 ];
 
 const GAMES_S1: Game[] = [
@@ -174,7 +194,9 @@ describe("GamesListPage matchups, scores, and season switch", () => {
     expect(screen.getAllByText(/河岸野狼/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/山城飛鷹/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("5：3")).toBeInTheDocument();
-    expect(screen.getByText("vs")).toBeInTheDocument();
+    expect(screen.getAllByText("vs").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("未開賽")).toBeInTheDocument();
+    expect(screen.getByText("進行中")).toBeInTheDocument();
   });
 
   it("shows selected season name in empty state, links new game with season_id, and switches between old/all seasons", async () => {

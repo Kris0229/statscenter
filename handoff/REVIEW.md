@@ -8011,3 +8011,1213 @@ README §4 列得相當完整：
 
 ### 執行方式與環境
 - 暫存資料庫 `statscenter_rv_m02_live_20261220` 建前確認不存在，結束已刪除，`psql` 確認只剩原有 4 座資料庫；本機服務（uvicorn `18842`、Vite `15842`）已終止，`lsof` 確認無殘留行程；PDF 渲染圖與文字輸出於 `mktemp -d` 目錄 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.FTHj6HwAFo/`；未讀 `backend/.env`，未執行 git 寫入操作。
+
+## T41 — 審查 1
+
+- **結果**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 3
+- **必修項目**：無
+
+### 審查範圍
+只審 T41（賽季建立後修改每場局數與兩個門檻係數，基準 commit `f77e733`，無 migration）：
+- 後端修改：`backend/app/schemas/season.py`（新增 `SeasonUpdate`）、`backend/app/api/seasons.py`（新增 `PATCH /seasons/{season_id}` 與 `_season_has_scored_games`）、`backend/tests/test_seasons_management.py`（新增 T41 測試）
+- 前端新增：`frontend/src/components/SeasonSettingsDialog.tsx`、`frontend/src/components/SeasonSettingsDialog.test.tsx`
+- 前端修改：`frontend/src/api/client.ts`（`updateSeason` 與 `SeasonUpdateInput`）、`frontend/src/pages/SchedulePage.tsx`（每列賽季新增「編輯」按鈕與掛載 `SeasonSettingsDialog`）
+- 排除範圍：工作目錄內同期的 T42（`SchedulePage.tsx` 表格寬度、用詞／日期／版面調整等）不在本次審查範圍；已確認 T42 改動未破壞 T41。
+
+### 實跑指令與結果
+| 指令／實驗 | 結果 |
+|---|---|
+| `cd backend && .venv/bin/ruff check app tests` | 通過（0 errors） |
+| 後端全套 `pytest -q`（專用暫存庫 `statscenter_rvt41_pytest_20261220`，`STORAGE_BACKEND=local`，結束已刪） | **952 passed, 0 failed**（1 warning，409.35s） |
+| `cd frontend && npx tsc --noEmit` | 通過（0 errors） |
+| `cd frontend && npm run lint` | 通過（0 errors；8 既有 warnings） |
+| `cd frontend && npm test` | **50 test files / 473 passed, 0 failed**（含 `SeasonSettingsDialog.test.tsx` 5 項） |
+| `cd frontend && npx vite build` | 通過（2.81s） |
+| 獨立後端實驗＋實機 Playwright E2E `verify_t41_exps.py`（uvicorn `18841` + Vite `15841`，暫存庫 `statscenter_rvt41_live_20261220` 結束已刪，桌機 1280px 與手機 390px 截圖於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t41_shots_pae8le8d/`） | **EXP 1–3 全數通過** |
+
+### 逐項審查結論
+1. **權限與跨聯盟隔離**：
+   - `PATCH /api/v1/seasons/{season_id}`（`backend/app/api/seasons.py:137-158`）使用 `_require_admin = require_role("admin")` 與 `get_current_league_id`，查詢條件含 `Season.league_id == league_id` 並取 `FOR UPDATE`。
+   - 未登入 401；`user`、`power`、`super_admin` 皆 403；跨聯盟或不存在的 `season_id` 回 404 且目標資料不變。
+2. **範圍驗證與建立一致、有變動才寫稽核**：
+   - `SeasonUpdate`（`backend/app/schemas/season.py:27-37`）與 `SeasonCreate` 的限制完全一致：`innings_per_game` 1–20、`pa_qualifier_factor`／`ip_qualifier_factor` 0–99.99 且 `max_digits=4, decimal_places=2`。
+   - 實測 `7.5`、`NaN`、`Infinity`、`2.123`、越界值皆回 422；空 `{}`、顯式 `null` 或與原值相同時回 200 且不寫 `AuditLog`；實際有變動才寫 `AuditLog(entity="season", action="update_settings", before=..., after=...)`。
+3. **每場局數安全條件（`_season_has_scored_games`）漏洞檢查**：
+   - 條件檢查三項：`status in ("in_progress", "final", "reopened")`、該賽季任一場存在 `GameInning`、該賽季任一場存在 `PitchingLine`（`seasons.py:123-134`）。
+   - **僅存過打者／打序／球隊失誤殘壘／MVP／媒體的 `scheduled` 比賽（EXP 2a）**：實測允許修改每場局數（200）。確認無資料不一致風險：這些表與 `innings_per_game` 無關，計分表（`ScoreEntryPage.tsx:185-188`）因無已存逐局比分只會以新局數顯示空白格、不會截斷任何已存局數；無投手紀錄所以不影響防禦率；戰報計分板圖片只對 `final` 比賽產生（已被擋下）。
+   - **已作廢（`void`）但曾存過逐局比分或投手成績的比賽（EXP 2b）**：因 `GameInning`／`PitchingLine` 查詢不排除 `void`，仍被 409 擋下，保護已存資料安全。
+   - **僅 `postponed`/`cancelled` 且無比分／投球資料，或同聯盟其他賽季有完賽比賽**：允許修改（200）。
+   - **既有跨季說明**：`backend/app/services/player_stats.py:10-27` 的 `_resolve_innings_per_game` 原先即以「目前賽季」的 `innings_per_game` 算生涯防禦率，這在建立新賽季時本就如此，非 T41 新引入。
+4. **時間差（檢查與他人首次儲存未同鎖）嚴重度評估**：
+   - `update_season` 鎖 `seasons` 列，而 `put_innings`／`put_pitching_lines` 鎖 `games` 列，未對 `seasons` 取 `FOR SHARE`。
+   - **判斷：低風險、可接受（非必修，列細節 2）**。觸發條件須兩位聯盟管理員在全新賽季第一場比賽首次存局數／投手成績的同一毫秒同時在 `/schedule` 修改局數；若為此在每次高頻計分儲存都對 `seasons` 加 `FOR SHARE`，屬於過度設計。在社區聯盟使用情境下此取捨合理。
+5. **門檻係數修改後排行榜、公開頁、Excel 匯出即時反映（EXP 1）**：
+   - 確認 `mv_batting_season`／`mv_pitching_season` 只存原始累計值，達標與否與防禦率都在查詢時由 `leaderboard.py:110-112, 131-136` 即時讀取 `season.pa_qualifier_factor`／`ip_qualifier_factor`；公開頁（`public.py:175, 215`）與 Excel 匯出（`exports.py:44-50`）皆共用同一函式。
+   - 實測於已有完賽比賽的賽季調高係數（`2.00/1.00 → 4.00/3.00`）再調低（`→ 0.00/0.00`）：`/leaderboards/*`、`/public/leagues/{slug}/leaderboards/*`、`/exports/leaderboards.xlsx`（「達標」欄）三處**全部立即反映新門檻**（註：公開頁 API 帶 `Cache-Control: public, max-age=60`，既有快取最多 60 秒內更新）。
+6. **前端 Dialog 桌機與手機實測（EXP 3）**：
+   - 桌機（1280px）與手機（390px，`scrollWidth=390, clientWidth=390` 無溢出）均實測操作與目視截圖通過。
+   - 目前賽季與非目前賽季皆有「編輯」按鈕並預填現值；網路攔截確認**只送出有變動的欄位**（先送 `{"innings_per_game":9}` 得 409 中文錯誤留在對話框內不關閉，還原局數改打擊門檻只送 `{"pa_qualifier_factor":3.5}` 成功並於排行榜立即生效）；無變動按儲存不發請求直接關閉；輸入 3 位小數（`2.123`）由後端 422 轉出中文錯誤「輸入的資料格式不正確，請檢查後再試。」。
+
+### 細節（非必修）
+1. **`frontend/src/components/SeasonSettingsDialog.tsx:65-72`**：前端驗證只檢 `0` 到 `99.99`，未檢小數最多兩位；輸入三位小數（如 `2.123`）會送到後端回 422，經 `apiErrorMessage` 顯示通用中文「輸入的資料格式不正確，請檢查後再試。」（安全且為中文，若前端順便提示最多兩位小數更直覺）。
+2. **`backend/app/api/seasons.py:168`**：如 coder 自述，`_season_has_scored_games` 檢查與並發的首次 `put_innings`/`put_pitching_lines` 未共用鎖，有極窄毫秒級時間差；實務風險低，可接受。
+3. **`backend/app/schemas/season.py:31`**：沿用 Pydantic v2 非嚴格 `int`，JSON 布林值 `true` 會被轉成 `1`（與既有 `SeasonCreate` 相同）；前端 `NumberInput` 不會送布林，不影響實際使用。
+
+### 執行方式與環境
+- 暫存資料庫 `statscenter_rvt41_pytest_20261220` 與 `statscenter_rvt41_live_20261220` 建前皆確認不存在，結束均已刪除（未碰任何既有或他任務資料庫）；本機服務（uvicorn `18841`、Vite `15841`）已終止無殘留；`fixtures/golden/` 無改動；未讀 `backend/.env`、未連正式環境、未做 git 寫入。
+
+
+## T43 — 審查 1
+
+- **審查結論**：**FAIL**
+- **發現**：嚴重 0、重要 1、細節 2
+- **審查範圍**（基準 commit `f77e733`）：
+  - 後端：`backend/app/schemas/invitation.py`、`backend/app/api/invitations.py`、`backend/tests/test_invitation_records.py`
+  - 前端：`frontend/src/components/TeamInvitationsCard.tsx`、`frontend/src/components/TeamInvitationsCard.test.tsx`、`frontend/src/pages/TeamRosterPage.tsx`（僅 T43 區塊；同檔 `flex-wrap` 屬 T42）、`frontend/src/api/types.ts`、`frontend/src/api/client.ts`、`frontend/src/components/StatusBadge.tsx`（`expired: "已過期"`；同檔 `GameStatusBadge` 屬 T42）、`frontend/src/api/errorMessages.ts`
+  - 不在本次範圍：已通過的 T41、審查中的 T42、進行中的 T44 與 T45。
+
+### 實跑指令與結果
+1. **後端靜態檢查**：`cd backend && .venv/bin/ruff check app tests` → **All checks passed!**（0 錯誤）
+2. **後端完整測試**：於本次新建之專屬暫存庫 `statscenter_rvt43_pytest_20261220`（`STORAGE_BACKEND=local` + 暫存 `MEDIA_LOCAL_DIR`）執行 `.venv/bin/pytest -q` → **950 passed, 2 failed**（含 `test_invitation_records.py` 全部與 `test_invitations.py` 全部通過；完畢已 `DROP DATABASE`）。
+   - **2 項失敗歸屬判定（非 T43）**：`tests/test_db_gate.py::test_env_reaches_gate_in_fresh_process` 與 `test_gate_disabled_restores_original_middleware_stack`，失敗原因皆為 `At index 2 diff: 'RejectInvalidTextMiddleware' != 'DbGateMiddleware'`，係並行進行中的 **T44** 新增 `RejectInvalidTextMiddleware` 尚未同步更新 `test_db_gate.py` 中介層斷言所致，與 T43 無關。
+   - **Golden PNG 狀態（未執行 `git checkout`）**：跑完後端測試後，`git status --short fixtures/` 顯示 2 個檔案被改寫（因 T45 進行中，依限制未還原）：
+     - `fixtures/golden/01_standard_7inning_game/scoreboard.png`
+     - `fixtures/golden/06_walkoff_game/scoreboard.png`
+3. **前端檢查（全數通過）**：
+   - `cd frontend && npx tsc --noEmit` → **0 錯誤**
+   - `cd frontend && npm run lint` → **0 錯誤**（8 個既有 warnings）
+   - `cd frontend && npm test` → **51 test files / 477 passed, 0 failed**（含 `TeamInvitationsCard.test.tsx` 4 項與 `MyTeamPage.test.tsx`）
+   - `cd frontend && npx vite build` → **成功**（`built in 2.50s`）
+4. **獨立實驗與實機瀏覽器走查**（暫存庫 `statscenter_rvt43_live_20261220`，uvicorn `18843` + Vite `15843`，跑畢已停機並刪除暫存庫）：
+   - **EXP 1a／1b（撤銷與接受並發實測）**：以兩條獨立 Postgres 連線重現兩種競態，**皆確認觸發資料不一致**（詳見必修 1）。
+   - **EXP 2（權限與資料外洩補充驗證）**：重複 `DELETE /invitations/{id}` 回 `204`（冪等）；同聯盟他隊球隊管理員（`power`）呼叫 `GET /teams/{team1}/invitations` 與 `DELETE /invitations/{id}` 皆回 `403`；列表 4 筆回傳皆無 `token` 欄位、無建立者 Email（`created_by_name` 只取 `User.display_name`）。
+   - **EXP 3（Playwright 實機操作與目視截圖，桌機 1280px 與手機 375px）**：
+     - 桌機 1280px 聯盟管理員 `/teams/1`：四種狀態（待接受、已接受、已過期、已撤銷）、日期格式 `2026-03-07`、建立者顯示姓名 `林聯盟` 全部正確；產生新球員邀請後列表自動重新整理出現新列；按「撤銷」開確認視窗（列出身分與綁定球員姓名），確認後顯示中文成功訊息「已撤銷邀請，這個連結無法再使用。」。
+     - 實機 409 中文錯誤：背景透過 API 接受尚顯示於畫面上的待接受邀請後，於畫面點擊「撤銷 → 確認撤銷」，畫面正確顯示中文錯誤「這個邀請已經被使用，無法撤銷。」。
+     - 手機 375px 聯盟管理員 `/teams/1`（目視截圖確認）：整頁無水平捲動（`scrollWidth=375, clientWidth=375`）；`邀請紀錄` 卡片於手機寬度正常顯示（未受桌機限定名單表單影響），表格在 `.data-table-wrap` 內水平捲動（`tblW=416, wrapW=327`），與上方 `球員名單` 一致；確認對話框在 375px 內完整無裁切。
+     - `super_admin` 唯讀檢視 `/teams/1`：不顯示「邀請紀錄」卡片，且網路攔截確認發送 **0 次** `/invitations` 請求。
+     - 球隊管理員（`power`）手機 375px `/my-team`：頁面與型別正常運作、日期顯示 `2026-03-07`，無破版或回歸。
+
+### 必修項目（重要 1）
+1. **[重要] 撤銷邀請與接受邀請缺少列鎖，並發時會出現「已撤銷仍成功接受」與「已接受又被覆寫成已撤銷」兩種資料損毀**
+   - **位置**：`backend/app/api/invitations.py:146-155`（`revoke_invitation`）與 `backend/app/api/invitations.py:194-276`（`accept_invitation`）。
+   - **原因**：`revoke_invitation` 用 `db.get(Invitation, invitation_id)` 讀取後檢查 `invitation.status == "accepted"` 再設為 `"revoked"`；`accept_invitation` 用 `db.query(Invitation).filter(Invitation.token == token).one_or_none()` 讀取，且中間執行 `hash_password`／`verify_password`（bcrypt 約 150–300ms），全程未對 `invitations` 列加 `FOR UPDATE` 鎖，也未使用條件式原子更新。
+   - **獨立重現證據（兩條真實 Postgres 連線）**：
+     - **EXP 1a**（`accept_invitation` 讀到 `pending` 並在 bcrypt 階段暫停 → `revoke_invitation` 提交 `204` → `accept_invitation` 繼續完成提交）：結果 `revoke=204`、`accept=200`，資料庫最終 `status='accepted'`、`accepted_at IS NOT NULL`、`player.user_id=5`。管理員收到撤銷成功，但邀請仍被接受並綁定帳號。
+     - **EXP 1b**（`revoke_invitation` 讀到 `pending` 並暫停 → `accept_invitation` 完整提交 `200` → `revoke_invitation` 執行 `UPDATE invitations SET status='revoked'` 並提交）：結果 `accept=200`、`revoke=204`，資料庫最終出現矛盾狀態：**`status='revoked'` 且同時 `accepted_at IS NOT NULL`、`accepted_by_user_id=6`、`player.user_id=6`**（已被接受建帳綁定的邀請竟被標記為已撤銷）。
+   - **建議修法**：
+     - 在 `revoke_invitation`（`invitations.py:146`）與 `accept_invitation`（`invitations.py:194`）讀取 `Invitation` 時皆加列鎖：`db.get(Invitation, invitation_id, with_for_update=True)` 與 `db.query(Invitation).filter(Invitation.token == token).with_for_update().one_or_none()`（鎖順序分析：`accept_invitation` 為 `invitations (FOR UPDATE) → users (FOR SHARE) → refresh_tokens`，`revoke_invitation` 僅鎖 `invitations (FOR UPDATE)`，`change_password` 為 `users (FOR UPDATE) → refresh_tokens`，無循環死結風險）。
+     - 於 `backend/tests/test_invitation_records.py` 補上兩條獨立連線的並發回歸測試，驗證撤銷與接受同時發生時必為嚴格二選一（要嘛 `204 + 409` 且未建帳未綁定，要嘛 `200 + 409` 且 `status == "accepted"`）。
+
+### 驗收條件逐項確認
+- **Token 不再外洩**：`InvitationRecord`（`backend/app/schemas/invitation.py:30-45`）不含 `token`；`list_team_invitations` 顯式組裝欄位並以 `response_model=list[InvitationRecord]` 序列化；僅建立邀請當下（`POST /teams/{id}/captain-invitation`、`POST /players/{id}/invitation`）回傳 `InvitationOut` 含 `token`。通過。
+- **權限與跨聯盟隔離**：`list_team_invitations` 與 `revoke_invitation` 皆驗證 `league_id`、`_get_team_or_404` 與 `_require_admin_or_own_captain`；跨聯盟管理員 `404`、`super_admin` `403`、球員 `403`、同聯盟他隊球隊管理員 `403`（EXP 2b 實測）。通過。
+- **狀態與撤銷行為**：已使用撤銷回 `409`（`"invitation has already been used"`）、過期未使用可撤銷回 `204`、重複撤銷冪等回 `204`（EXP 2a）。通過。
+- **並發（撤銷與接受同時發生）**：**未通過**（詳見必修 1）。
+- **`MyTeamPage` 既有行為與型別**：`frontend/src/pages/MyTeamPage.tsx` 已切至 `InvitationRecord`，Vitest 與 375px 實機操作皆正常（EXP 3f）。通過。
+- **建立者名稱隱私**：`list_team_invitations` 以 `outerjoin(User, User.id == Invitation.created_by_user_id)` 只取 `User.display_name`（無 Email）；建立者無名稱或為空時前端顯示 `—`。通過。
+- **前端桌機與 375px 手機畫面與互動**：桌機與 375px 目視確認無破版、確認視窗與中文錯誤訊息正確、產生邀請後自動刷新、`YYYY-MM-DD` 日期格式正確、`super_admin` 唯讀不顯示且不發請求（EXP 3a–3g）。通過。
+
+### 細節（非必修）
+1. **`frontend/src/pages/MyTeamPage.tsx:171, 177`**：球隊管理員的「我的球隊」頁仍直接將原始 `inv.status` 傳給 `InvitationStatusBadge`，對「過期但尚未撤銷」的邀請顯示「待接受」而非「已過期」，且保留「撤銷」按鈕（與 `TeamInvitationsCard.tsx:101, 111` 行為略有落差；屬既有頁面未在 T43 改動範圍，功能與型別未壞）。
+2. **`frontend/src/components/TeamInvitationsCard.tsx:111`**：對已過期邀請（`displayStatus === "expired"`）隱藏「撤銷」按鈕，與後端允許 `DELETE` 過期邀請的寬容行為有設計分工（已過期連結本就無法使用，隱藏撤銷按鈕符合使用直覺，記錄備查）。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvt43_pytest_20261220`、`statscenter_rvt43_live_20261220` 結束均已刪除（`psql -lqt` 確認無殘留）；測試伺服器（`18843`、`15843`）已終止無殘留；未讀 `backend/.env`、未連正式環境、未做任何 git 寫入或 `git checkout`。
+
+## T42 — 審查 1
+
+**結果：FAIL。必修 1 項，細節 7 項。**
+
+用詞、日期、MVP、進行中狀態與 Boxscore 重開確認視窗都正確，檢查全過。唯一的必修是版面第 (7) 項中 Kris 回報的「賽程頁主隊選單超出」：**修改後與 HEAD 完全相同，沒有修好**，手機與平板上仍選不到先攻／後攻球隊。
+
+基準 `f77e733`。工作目錄同時有 T41、T43 的改動，我以檔案與差異內容區分，只審 T42；沒有發現 T42 與 T41、T43 互相弄壞。
+
+### 必修
+1. **賽程頁「手動新增賽程」的欄位仍被裁掉，主隊選單超出的問題沒有修好**（`SchedulePage.tsx` 手動新增賽程卡片）。
+   - **改了什麼**：表格加了 `density="compact"`、各欄 `w-20`／`w-36`／`min-w-36` 與 `whitespace-nowrap`、外層 `min-w-0`。但表格內的輸入框和選單有固定寬度，表格總寬仍約 1060px，而外層 `astryx-table-scroll-wrapper` 與卡片都是 `overflow-x: clip`，**沒有可以橫向捲動的容器**。
+   - **實測**（本機 Playwright，HEAD 版前端用 `git archive` 解到 scratch 另開一組連接埠對照）：
+
+| 寬度 | 被裁掉、無法操作的欄位 | HEAD |
+|---|---|---|
+| 375px | 日期（部分）、時間、場地、先攻（客隊）、後攻（主隊），以及刪除列按鈕 | 完全相同 |
+| 768px | 場地、先攻（客隊）、後攻（主隊），以及刪除列按鈕 | 完全相同 |
+| 1320px | 後攻（主隊）選單右半被裁（仍點得到） | 完全相同 |
+
+   - **影響**：手機與平板上無法選擇兩隊，手動新增賽程完全無法使用；桌機上主隊選單仍超出卡片，也就是 Kris 回報的原問題（`BASEBALL_LIFE_TASKS.md` T42 列：「賽程頁主隊選單超出」）。
+   - **建議**：讓表格外層可以橫向捲動（例如包一層 `overflow-x-auto` 的容器），或在窄螢幕改成每列一張卡片的直式排版；同時把輸入框改成 `width="100%"`，讓欄寬設定真正生效。
+
+### 逐項檢查
+
+**(1) Boxscore「重新開放修訂」改用 ConfirmDialog**（本機實測，390px，攔截 `/reopen` 請求並監聽原生對話框）
+- 對話框顯示標題、說明（「比賽會改為『修訂中』，並暫時從排行榜與戰績移除…」）與必填的原因欄。
+- 原因空白時按確認：顯示「請填寫重開修訂原因。」，**沒有送出請求**。
+- 按取消會關閉；再開一次時原因欄已清空。
+- **版本衝突**：頁面開著時用 API 讓比賽重開並再完賽（`data_version` 10 → 11），再從畫面送出，對話框顯示「資料已被其他人更新，請重新載入最新資料後再試。」，留在原頁。另外，若比賽已不是已完賽，顯示「只有已完賽的比賽可以重新開放修訂。」。
+- **成功時**：送出內容為 `{"reason":"補登四壞","data_version":11}`，原因去掉前後空白，格式與修改前 `window.prompt` 版相同；比賽變成 `reopened`，`reopen_reason` 正確；**沒有任何原生對話框**。
+- **與計分表一致**：計分表的重開也用 `ConfirmDialog`（固定原因「於計分表重新開放修訂」），兩邊都是確認後才送出、處理中不能關閉。
+- **手機上的導向**：成功後導向計分表，手機寬度會再轉回 `/games`。這是計分表本來就只支援桌機的設計，HEAD 相同。
+
+**(2)(4)(5) 用詞**
+- **前端**：全站搜尋 `保送`、`盜壘刺`、`盜壘出局`、`尚未設定`，畫面字串都已改掉（「故意四壞」不變）。
+  - 改掉的範圍：計分輸入格、用語說明、交叉檢查訊息、Boxscore、排行榜、球員頁、公開頁、野球人生（賽後卡欄位、挑戰「選到四壞」、徽章、能力開關說明、管理頁欄位）。
+  - 剩下的只有程式註解（`cardCodes.ts`、`fakeLifeServer.ts`、`api/life.ts`，以及後端 `life/engine.py`、`challenge_engine.py`、`schemas_cards.py`）。
+- **後端**：Excel 匯出的「盜壘刺」→「盜壘失敗」（`test_exports.py` 有斷言）。戰報模板本來就是「四壞」，沒有用到盜壘失敗與 MVP 未設定，所以 golden 不需要變。
+- **錯誤訊息**：`errorMessages.ts` 沒有這些舊詞。
+- **MVP**：Boxscore 改為「未設定」。
+
+**(3) 日期**
+- **殘留檢查**：前端已沒有 `toLocaleDateString`、`toLocaleString`、`Intl.DateTimeFormat`（除了工具本身）或自組 `/` 日期的地方。原本 `2026/4/5`、`2026年12月19日` 格式的野球人生各處都改用 `dateFormat.ts`。後端匯出與戰報模板一律用 ISO `YYYY-MM-DD`。
+- **工具實測**（`npx tsx` 執行實際模組，`TZ` 分別設為 Asia/Taipei、UTC、America/Los_Angeles，結果相同）：
+  - `formatTaipeiDateTime("2026-12-20T16:30:00Z")` → `2026-12-21 00:30`（台北跨日正確）；`15:59:59Z` → 當日 23:59；帶 `+08:00` 的輸入正確。
+  - 純日期字串 `2026-4-5` → `2026-04-05`，不受時區影響。
+  - 無效輸入：`formatDateTime` 回 `—`；`formatDate` 回原字串（見細節 4）。
+
+**(6) 進行中**
+- **後端狀態**：`in_progress` 從第一版 schema 就有（`models/enums.py`），可經 `PATCH status` 設定，但一般流程不會自動設；存計分資料只增加 `data_version`，狀態仍是 `scheduled`。所以前端以 `status==scheduled && data_version>0` 判斷是合理的作法。
+- **哪些動作會增加 `data_version`**：查過 `games.py`，只有打序、逐局、團隊合計、打擊、投球五個寫入端點與 finalize。**只改賽程（`PATCH` 場地、時間）不會增加**，實測仍為 0，顯示「未開賽」。
+- **實測各情況**（列表 375／768／1320px 截圖）：
+
+| 比賽 | 顯示 |
+|---|---|
+| 純賽程、只改賽程 | 未開賽 |
+| 有逐局比分 | 進行中 |
+| 明確 `in_progress` | 進行中 |
+| 有資料後改延賽 | 延賽 |
+| 取消 | 取消 |
+| 已完賽 | 已完成 |
+| 修訂中 | 修訂中 |
+| 作廢 | 已作廢 |
+| 有資料後再清空 | 進行中（細節 2） |
+
+- **一致性**：只有比賽列表與 Boxscore 顯示比賽狀態，兩處都傳 `data_version`。公開頁不顯示比賽狀態，沒有不一致。
+
+**(7) 其他版面項目**
+- **戰績排名頁**：375px 時隊名欄 sticky 有效。表格容器 `overflow-x: auto`，捲動時隊名欄背景為 `bg-card`（不透明，截圖確認不透底），`whitespace-nowrap` 讓欄位不折行。
+- **我的球隊**：手機邀請表不折行，375px 無溢出。
+- **球員名單頁**：按鈕加了 `flex-wrap`；375／768／1320px 沒有被裁掉的欄位或按鈕。
+- **公開頁**：賽季選單加寬到 220／260px，完整顯示「2026 球季（本季）」。但整頁溢出與 sticky 的問題見細節 1。
+
+**計分輸入格**：1320px 下 HEAD 與 T42 的計分表格，原生 `input`／`select` 數量逐表相同（16、162+9、22、162+9、22），沒有自訂下拉。
+
+**golden**：T42 沒有改戰報模板或計算，`expected.json` 與圖片都不需要變。
+
+### 測試與檢查
+- **測試**：
+  - 新增 `dateFormat.test.ts`；`BoxscorePage.test.tsx` 新增重開對話框測試；`GamesListPage.test.tsx` 新增進行中判斷；`test_exports.py` 斷言「盜壘失敗」且不含「盜壘刺」。
+  - 野球人生測試的期望值從舊詞、舊日期格式改成新的。其中三處「不可出現『失敗』等負面字」的防護，改成只排除「盜壘失敗」這四個字後再檢查，並另外對挑戰區塊做原樣檢查，**防護沒有被拿掉**。
+- **結果**：
+
+| 項目 | 結果 |
+|---|---|
+| 後端 `ruff check` | 通過 |
+| 後端全套 | **952 passed**（含 T41、T43 在工作目錄中的改動） |
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與前幾輪相同，都不在 T42 檔案） |
+| 前端 `vitest` | 51 檔、477 項全過 |
+| 前端 `npm run build` | 成功 |
+
+### 細節（不阻擋）
+1. **公開頁在手機上整頁橫向溢出，隊名欄 sticky 在這裡沒有作用**：375px 溢出 614px，768px 溢出 221px，HEAD 也一樣（618／225）。公開頁的表格外層是 `clip`，沒有可捲動的容器，所以 sticky 是相對整個頁面；個人排行榜的寬表格把整頁撐寬。這不是 T42 造成的，但第 (7) 項的「手機戰績表」在公開頁沒有達到效果。
+2. **「進行中」只看 `data_version`**：計分資料存過再全部清空，仍顯示「進行中」；只存打序也算。另外野球人生封季檢查的未完成比賽清單（`seasonCodes.ts`）仍依後端狀態顯示「未開賽」，同一場比賽在列表顯示「進行中」、在封季清單顯示「未開賽」。
+3. **邀請到期日用瀏覽器時區**：`MyTeamPage`、`InvitationLinkDialog`、`TeamInvitationsCard` 用 `formatDate(expires_at)`，沒有指定台北時區；其他時間都用台北時間。例如 `2026-12-27T16:30Z` 在 UTC 瀏覽器顯示 12-27、在台北顯示 12-28。修改前也是用瀏覽器時區。
+4. **`formatDate` 遇無效字串回原字串**，`formatDateTime` 則回 `—`，兩者不一致；純日期字串也不檢查是否真的存在（`2026-02-30` 原樣輸出）。後端只會給合法日期，實際影響很小。
+5. **非畫面處的舊詞**：`fixtures/cross_checks/cases.json` 的測試案例標題「保送加觸身」；`docs/manual/manual.html` 仍有「保送」「選到保送」。使用手冊已排入 M03。
+6. **野球人生頁面現在會出現「失敗」二字**（「盜壘失敗」）。這是 Kris 指定的統一用詞，測試防護已精確排除這四個字；記錄下來，供設計上「不出現負面字」的原則參考。
+7. **重開修訂成功後在手機上回到比賽列表**：因為計分表只支援桌機，HEAD 相同。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t42/withdb.sh` 建立 2 個 `statscenter_rvt42_` 開頭的資料庫（實機一個、全套一個），建立前確認不存在，結束都已刪除；在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+- **本機服務**：uvicorn 18942、Vite 15942；HEAD 對照版前端 Vite 15943，搭配第二個 uvicorn 18943（同一個暫存庫）。都已關閉，沒有殘留行程或在聽的連接埠；HEAD 前端的 scratch 副本已刪除。
+- **其他限制**：未碰其他資料庫；沒有 git 寫入。唯一的例外是依授權，用 `git checkout` 還原 `fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png`：它們在審查開始時未修改，是被我跑的後端全套（`test_golden_dataset.py`）重寫的，現已還原，`fixtures` 無改動。handoff 沒有新的 `__pycache__`。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t42/shots/`（`games_*`、`standings_*`、`sched_card_*`、`cmp_sched_*`、`public_*`、`myteam_*`、`roster_*`、`reopen_*`）。
+
+
+## T45 — 審查 1
+
+- **審查結論**：**FAIL**（版面調整本身完全通過，但追加的範本版本號升版 `"2" → "3"` 漏改既有測試 `test_report_image.py:16`，導致後端測試直接失敗）
+- **發現**：嚴重 0、重要 1、細節 2
+- **審查範圍**（基準 commit `f77e733`）：
+  - `backend/app/services/report_template.py`（版面 CSS／HTML 與追加的 `TEMPLATE_VERSION = "3"`）
+  - `fixtures/golden/01_standard_7inning_game/scoreboard.png`、`fixtures/golden/06_walkoff_game/scoreboard.png`
+  - `fixtures/golden/10_reopen_correction_refinalize/expected.json`（追加的 `"template_version": "3"`）
+  - 相關快取與呈現對照：`backend/app/services/report_image.py`、`backend/app/services/report_render.py`、`backend/app/api/public.py`、`backend/tests/test_golden_dataset.py`、`backend/tests/test_report_image.py`、`frontend/src/pages/BoxscorePage.tsx`、`frontend/src/pages/public/PublicReportPage.tsx`
+
+### 實跑指令與結果
+1. **後端靜態檢查**：`cd backend && .venv/bin/ruff check app tests` → **All checks passed!**（0 錯誤；含 `TEMPLATE_VERSION = "3"` 落地後複跑通過）
+2. **後端完整測試（`TEMPLATE_VERSION = "3"` 落地前啟動）**：於暫存庫 `statscenter_rvt45_pytest_20261220` 執行 `.venv/bin/pytest -q` → **973 passed, 0 failed**（完畢已 `DROP DATABASE`；註：本次啟動於 `00:06`、`report_template.py` 升版寫入於 `00:07:31`，因此程序內載入的是升版前的 `"2"`）。
+3. **針對 `TEMPLATE_VERSION = "3"` 落地後之獨立複跑**：於暫存庫 `statscenter_rvt45_ver3_20261220` 執行 `.venv/bin/pytest -q tests/test_report_image.py tests/test_report_image_pregen.py tests/test_public_api.py tests/test_golden_dataset.py` → **37 passed, 1 failed**（完畢已 `DROP DATABASE`）：
+   - **失敗項目（T45 造成）**：`tests/test_report_image.py::test_report_image_generates_and_caches` — `AssertionError: assert '3' == '2'`（`backend/tests/test_report_image.py:16`）。
+   - **Golden PNG 狀態（未執行 `git checkout`）**：
+     - 審查期間 `test_golden_dataset.py` 重寫 `fixtures/golden/01_standard_7inning_game/scoreboard.png`（sha1 `180885a4626c9f68505008d8a8edc2cf5c3451b7`）與 `fixtures/golden/06_walkoff_game/scoreboard.png`（sha1 `be57c630c7ff9b567f2a295c2f34062a9172dd45`），與審查開始前 T45 交付版本**位元組完全一致**；`fixtures/golden/10_reopen_correction_refinalize/expected.json` 僅 `template_version` 由 `"2"` 變 `"3"`，無其他檔案被改寫。
+4. **獨立渲染、DOM 幾何與逐像素比對（29 組：14 組 Golden 比賽 + 15 組自製極端情境）**：
+   - 輸出目錄：`/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t45_cmp_2oa4h0qj/`（`report.json` 與 29 張 `cmp_*.png`；建於暫存庫 `statscenter_rvt45_render_20261220`，結束已刪）。
+   - 全部 29 組以 `git show f77e733:backend/app/services/report_template.py`（改前）對照工作樹（改後）並以 Chromium 2048×1280 實拍與逐張目視檢查：
+     - **畫布與差異邊界**：29/29 尺寸皆為 `2048×1280`；29/29 `outside_panels=False`（逐像素證明頁首、計分板、背景、外距 **0 像素變動**，差異 100% 限於下方兩張卡片內部）。
+     - **零回歸驗證**：29/29 `overlap=0`；溢出狀態 29/29 與改前完全相同（`p1_ov`: 僅 `ex07_p4x4_overflow`、`ex10_p6x6_max` 為 `1→1`；`p2_ov` 與 `mvp_clip`: 僅 `ex11_hl_overflow_mvp` 為 `1→1`）。
+       - 實測 `ex07_p4x4_overflow`、`ex10_p6x6_max` 左卡（投手滿版）與改前 **0 像素差異**；`ex11_hl_overflow_mvp` 右卡（亮點滿版＋MVP）與改前 **0 像素差異**，證明 `margin: auto 0`／`margin-top: auto` 在無多餘空間時退回 `0px`，塞滿時不會把 MVP 擠出更遠。
+     - **涵蓋極端案例**：投手 0×0（棄權）、1×0、1×1（無/有 MVP）、2×2、3×3、4×4、5×1 與 1×5 懸殊人數、6×6 上限；亮點 0 到爆量、臨界滿版＋MVP；12 局延長和局；5 局扣殺提前結束＋MVP；超長聯盟／場地／隊名／球員名＋複合勝敗救標記＋Ghost #1/#2。
+     - **視覺自然度**：1v1／2v2 投手與 0～中量亮點不再留下卡片下半部大片空白，兩隊分組與三個亮點群組均勻分散，有 MVP 時深色 MVP 條穩貼卡片底部，視覺自然且不顯突兀；長隊名、Ghost、12 局皆無裁切或破版。
+     - **Golden 01 與 06 比對**：自產 `golden_01_standard_7inn`、`golden_06_walkoff` 與 `fixtures/golden/01`、`06` 的 `scoreboard.png` 逐像素差異皆為 `0`。
+     - **外部資源與前端相容**：HTML 掃描確認無 `http(s)://`、`@font-face`、`@import`，未引入新字型或外部資源（背景仍為本機內嵌 base64 `dawn-field.jpg`）；`BoxscorePage.tsx:336` 與 `PublicReportPage.tsx:78` 皆以 `w-full` 顯示靜態 PNG，手機與公開頁版面不受影響。
+
+### 必修項目（重要 1）
+1. **[重要] `TEMPLATE_VERSION` 升為 `"3"` 後漏改既有測試斷言，造成 `test_report_image.py` 失敗**
+   - **位置**：`backend/tests/test_report_image.py:16`
+   - **現象**：`assert body["template_version"] == "2"` 寫死舊版號，在 `report_template.py:36` 改為 `TEMPLATE_VERSION = "3"` 後，實跑 `pytest tests/test_report_image.py` 直接失敗（`AssertionError: assert '3' == '2'`）。
+   - **建議修法**：更新 `backend/tests/test_report_image.py:16` 為 `"3"`（或直接 import 並比對 `TEMPLATE_VERSION`，與 `test_report_image_pregen.py:140`、`test_public_api.py:414` 一致），並重跑後端測試確認全綠。
+
+### 驗收條件與追加升版確認
+- **版面只改兩張卡片、不動資料／文字／字型／畫布尺寸**：`report_template.py` diff 僅改 `.pitcher-cards`、新增 `.team-group`／`.team-label`、`.highlight-section` 加 `margin: auto 0`、`.mvp-box` 加 `margin-top: auto`，以及將兩隊投手分別包進 `.team-group`。逐像素驗證外部零差異。通過。
+- **`test_golden_dataset.py` 比對方式與 01／06 足夠性**：13 個 golden 測試中僅 `01`（`test_golden_dataset.py:79-104`）與 `06`（`387-406`）呼叫 `_render_png()` 並輸出 `scoreboard.png`，其餘 11 個案例不產圖（`expected.json` 註明 `not_applicable`）；該測試以 `write_golden_fixture` 直接覆寫夾具檔，不於測試內做像素 diff，因此只更新 `01`、`06` 的 `scoreboard.png`（加上升版後的 `10/expected.json`）完全正確且足夠。通過。
+- **追加項目（範本版本號升版 `"2" → "3"`）**：已落地並一併審查。
+  - `report_template.py:36` 只改 `TEMPLATE_VERSION = "3"` 與註解；`10/expected.json` 只改兩處 `"template_version": "3"`；無 migration，部署當下不會批次重算。
+  - 經讀 `report_image.py:39-91` 確認：已登入端點 `GET /games/{id}/report/image` 與完賽背景工作皆透過 `ensure_report_image` 比對 `row.template_version == TEMPLATE_VERSION`，不符時於**下次檢視時才惰性重產**並取代快取列、刪除舊檔（見下方細節 1 關於公開頁的連動行為）。
+  - 惟因漏改 `test_report_image.py:16`（必修 1），升版尚未完整收尾。
+
+### 細節（非必修 2）
+1. **升版 `"2" → "3"` 對已發布公開戰報頁的影響（建議 Kris／planner 知悉）**：`backend/app/api/public.py:378-387` 查詢公開戰報圖時有條件 `ReportImage.template_version == TEMPLATE_VERSION` 且依設計絕不觸發 Playwright。因此 `TEMPLATE_VERSION = "3"` 上線後，**既有的公開戰報頁會暫時回傳 `image_url: null`（頁面上不顯示戰報圖）**，直到有登入使用者開啟該場比賽的比賽紀錄表（觸發 `GET /games/{id}/report/image` 重產並寫回 `template_version="3"`）才會重新顯示。若正式環境已有對外分享的舊公開戰報，上線後可視需要由管理員開一次既有場次暖機，或另行評估公開頁是否允許回退顯示同 `data_version` 的舊版快取圖。
+2. **極端 0 投手場次（如棄權 `ex01_p0x0_forfeit`、`ex02_p1x0_missing`）**：某隊無任何投手資料時，原本就會印出空隊名標籤；改為 `margin: auto 0` 後，孤立的隊名會浮在卡片中段／下段（無溢出或重疊，屬極少見資料狀態，可接受）。
+
+### 最值得 Kris 親自看的 3 張並排比對圖
+1. `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t45_cmp_2oa4h0qj/cmp_golden_01_standard_7inn.png` — 標準 7 局 1v1 投手完賽（Golden 01），最直觀呈現改前下半部大片空白與改後平均分散的對比。
+2. `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t45_cmp_2oa4h0qj/cmp_ex05_p2x2_mid_mvp.png` — 實戰常見的 2v2 投手、中量亮點加上 MVP，呈現 MVP 條貼底、三個亮點區均勻呼吸的整體視覺平衡。
+3. `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t45_cmp_2oa4h0qj/cmp_ex11_hl_overflow_mvp.png` — 亮點爆量＋MVP 滿版壓力測試，直觀驗證右卡塞滿時與改前 0 像素差異（MVP 不被多擠出），同時左卡有餘裕時照常均勻分散。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvt45_pytest_20261220`、`statscenter_rvt45_render_20261220`、`statscenter_rvt45_ver3_20261220` 結束皆已刪除（`psql -lqt` 確認無殘留）；預覽與比對圖置於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/rv_t45_cmp_2oa4h0qj`；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T44 — 審查 1
+
+**結果：PASS。無必修，細節 7 項。**
+
+這個全域 middleware 經實測沒有破壞既有請求：
+- 分段 body 重播正確，client 中途斷線也不會出錯。
+- multipart 上傳不經過它。
+- CORS、`/api/v1/life` 的 no-store、401、404 都照常。
+- 每個請求增加的成本只有毫秒等級。
+
+常見的 JSON 寫法（大小寫、巢狀、鍵名、陣列、原始位元組）都會被擋成 422；合法輸入（emoji、代理對、反斜線文字、換行與 Tab）不會被誤擋。
+
+仍有三條路徑會回 500：multipart 文字欄位、超過 2 MiB 的 JSON、UTF-16LE 編碼的 JSON。都需要刻意構造，而且修改前就是 500，所以列細節，並建議加一層資料庫錯誤的兜底處理。
+
+NBSP 等 Unicode 空白開頭或結尾的舊帳號：照常登入，也不會被去空白後的同名新帳號頂替；限流鍵沒有改變。
+
+### 範圍
+基準 `f77e733`。T44 的檔案：`backend/app/core/text_validation.py`（新）、`main.py`（掛 middleware）、`api/auth.py`（登入 Email 檢查）、`services/users.py`（29 個空白與共用檢查）、`tests/test_input_sanitization.py`（新）、`tests/test_db_gate.py`（middleware 順序斷言），以及 `frontend/src/api/errorMessages.ts` 的 `invalid_characters` 一行（同檔另一行「invitation has already been used」屬 T43）。
+
+工作目錄同時有 T41、T42、T43、T45 的改動，不在審查範圍。
+
+### 實測（本機暫存庫，uvicorn 18944，以原始 HTTP／socket 送出）
+
+**JSON 會被擋的寫法**（`PATCH /teams/2` 的 `name`）：
+
+| 輸入 | 結果 |
+|---|---|
+| `\u0000`、`\ud800`、`\uD800`（大寫）、孤立低位 `\uDC00` | 422 `invalid_characters` |
+| 巢狀物件的鍵名 `{"x":{"\u0000":1}}`、陣列元素 | 422 |
+| 原始孤立代理位元組 `ED A0 80` | 422（非合法 UTF-8） |
+| 原始 NUL 位元組 | 422（FastAPI 的 JSON 解析錯誤，修改前相同） |
+| NUL 跳脫被拆在三個 chunked 片段之間 | 422 |
+| Content-Type 為 `APPLICATION/JSON`、帶 `charset`、`+json`、沒有 Content-Type | 422 |
+| Content-Type 偽造成 `text/plain`、`multipart/form-data`、`x-www-form-urlencoded`，內容仍是 JSON | FastAPI 不會當 JSON 解析，回 422 model 驗證錯誤，**不會繞到端點** |
+
+**合法輸入不被誤擋**：代理對 `\ud83d\ude00`、原始 emoji、含反斜線的文字（`C:\\users\\u0000x`、`a\\u0000` 這類雙重跳脫，存成字面文字）、換行與 Tab 都回 200，存入的內容正確。
+
+**其他欄位與路徑**：
+- query `?status=%00` → 422；path `/players/%00` → 422；urlencoded 表單含 `%00` → 422。
+- 登入：Email 含 NUL 或孤立代理字元 → 401 並計入限流；密碼含孤立代理字元 → 401。不在最上層的 `email`（例如 `meta.email`）照樣檢查，回 422。路徑多一個斜線 `/auth/login/` 時 Email 改由 middleware 擋（422），無害。
+- 邀請的姓名欄含孤立代理字元 → 422（T37 審查 3 細節 3 已修好）。
+- **密碼欄位放行**：其他端點帶同名欄位（例如 `PATCH /teams/2` 加 `"password":"\u0000"`），Pydantic 會忽略多餘欄位，回 200，不會寫入資料庫；目前只有登入、修改密碼、接受邀請、建立隊長／球員／聯盟管理員帳號這些 schema 有密碼欄位，都已有自己的檢查（見細節 4）。
+
+**body 緩衝、重播與斷線**：
+- 用 chunked 傳輸分 3 段送出合法 JSON → 200，內容完整。
+- 2.4 MB 的合法 JSON 分 10 段送出 → 200（超過 2 MiB 時只緩衝前段，其餘從原始 receive 繼續讀，`more_body` 正確）。
+- 3 MB 一次送出 → 200。
+- 送一半就關閉連線：伺服器日誌沒有例外，之後的請求正常。
+- 程式碼：收到 `http.disconnect` 時改用原始 receive 交給 app，app 會再收到 disconnect，與修改前的行為一致。
+
+**multipart 與上傳**：`multipart/*` 直接略過（不讀 body），媒體上傳與 Excel 匯入的串流與大小行為不變（後端全套的上傳與匯入測試都通過）。
+
+**記憶體、限制與逾時**：只對 JSON／urlencoded 緩衝，最多 2 MiB 加一個片段；沒有新增大小限制或逾時。修改前 Starlette 解析 JSON 時本來就會把整個 body 讀進記憶體，所以這裡最多多一份 2 MiB 的副本，相對 512 MB 可忽略。
+
+**middleware 順序**（`test_db_gate.py` 已斷言）：LifeNoStore → CORS → RejectInvalidText → DbGate。
+- 422 回應帶 `Access-Control-Allow-Origin`；`/api/v1/life` 的 422 帶 `private, no-store`。
+- 壞字元請求在進 DbGate 前就被擋，不佔資料庫名額；JSON body 也是在進 DbGate 前讀完，慢速上傳不會佔住名額。
+- 401（未登入）、404 與修改前相同。
+
+**效能**：一份 570 KB、不含 `\u` 的 JSON，走快速路徑（UTF-8 解碼加子字串檢查）約 0.56 ms；1 MB 全是 `\u` 跳脫、要完整解析加走訪的最壞情況約 2.7 ms。
+
+**限流鍵與 NBSP 等舊帳號**：
+- `LoginRateLimiter._normalize_email` **這次沒有修改**（`git diff` 為空），仍是 `strip().lower()`。Python 的 `strip()` 去掉的正好就是這 29 個空白（我掃描整個 Unicode 範圍比對，`users._STRIP_CHARS` 與 `str.isspace()` 完全相同），所以**既有的鎖定鍵沒有改變**。
+- 用目前的雜湊直接寫入 3 個舊帳號：`"\u00a0nbsp@…"`、`"\u2003em@…"`、`"x1c@…\x1c"`。
+  - 用原字串登入都是 200；去空白後登入 401，與修改前相同。
+  - 用去空白的同名 Email 建立隊長帳號（`NBSP@…`）或球員帳號（`" em@…"`）→ 409，**不會建立雙胞胎帳號**（T37 審查 3 細節 1 已修好）。
+  - 用 `x1c@…` 接受邀請時找到原帳號（回 409 `already_member`，因為原帳號已在該聯盟）。
+  - 對 `"\u00a0nbsp@…"` 錯 10 次後，原字串與去空白的 Email 都回 429，兩者共用同一個鍵。
+- **Postgres `btrim`**：在暫存庫直接執行 `btrim(E'\u00a0 x\u3000\u2028', 29 個字元)` = `'x'`，多位元組字元集正常。這個 fallback 查詢沿用 T37，只在完全比對找不到時才執行，會全表掃描、用不到索引；users 表很小，可接受。
+
+### 是否有更小、更安全的做法
+- **只在 Pydantic 層處理**：需要在每個 schema 的字串欄位加自訂型別，改動面更大，也容易漏掉新欄位，不比 middleware 好。
+- **只在資料庫錯誤處理層處理**：攔截 `sqlalchemy.exc.DataError`（NUL）與 `UnicodeEncodeError`（孤立代理字元）轉成 422。這樣最小，而且能涵蓋所有來源，包括下面三條 middleware 漏掉的路徑。但壞請求會先進 DbGate、開交易才失敗，也不能讓登入維持 401 並計入限流。
+- **我的評估**：這個 middleware 實作正確、沒有破壞既有行為，風險不高於效益，**不需要退回**。建議再加上資料庫錯誤處理層作為兜底（細節 1），兩者互補。
+
+### 測試與檢查
+- **新測試在修改前會失敗**：在 scratch 複本拿掉 middleware、登入 Email 檢查、`ensure_valid_text`，並把空白集合改回 T37 的 7 個字元後，`test_input_sanitization.py` 與 `test_db_gate.py` 共 49 項中 **15 項失敗**。
+- **既有斷言沒有弱化**：`test_db_gate.py` 只在 middleware 清單中加入新的一項。
+- **結果**：
+
+| 項目 | 結果 |
+|---|---|
+| 後端 `ruff check` | 通過 |
+| 後端全套 | **972 passed、1 failed** |
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與前幾輪相同） |
+| 前端 `vitest` | 51 檔、479 項全過 |
+| 前端 `npm run build` | 成功 |
+
+- **那 1 項失敗屬於 T45**：失敗的是 `test_report_image.py::test_report_image_generates_and_caches`（期望 `template_version` 為 `"2"`，實際為 `"3"`）。當時 T45 正在修改 `report_template.py`；稍後我單獨重跑 `test_report_image.py` 與 `test_input_sanitization.py`，**24 項全過**。與 T44 無關。
+
+### 細節（不阻擋）
+1. **三條路徑仍會回 500**（修改前也是 500，都要刻意構造）：
+   - multipart 文字欄位：`POST /media` 的 `url` 含 NUL，因為 multipart 整個略過。
+   - 超過 2 MiB 的 JSON：超出上限就不檢查。
+   - UTF-16LE 編碼的 JSON 含 `\u0000`：沒有 BOM 時，UTF-16 的 NUL 位元組本身也是合法 UTF-8，middleware 解析失敗就放行；FastAPI 卻能辨識 UTF-16 並解析成功。
+
+   建議加一個全域 exception handler，把 `sqlalchemy.exc.DataError`（NUL）與 `UnicodeEncodeError` 轉成 422 `invalid_characters` 作為兜底。
+2. **UTF-16、UTF-32 編碼的合法 JSON 現在回 422**：修改前 FastAPI 會自動辨識並接受。瀏覽器與前端都送 UTF-8，實際不受影響。
+3. **測試沒有涵蓋 middleware 的串流行為**：分段重播、超過 2 MiB 的直通、client 斷線、multipart 略過，以及 Content-Type 偽造。我以實測補上，建議補成測試。
+4. **密碼欄位的放行不分路徑與深度**：任何端點、任何層級的 `password`／`current_password`／`new_password` 字串都不檢查。目前無害（只有上述 auth schema 有這些欄位，而且都自行檢查），但將來若有非帳號用途的同名欄位會漏掉。可考慮限定在最上層與相關路徑。
+5. **query 中的無效 UTF-8 百分比編碼**（例如 `%ED%A0%80`）會被 `parse_qsl` 換成 U+FFFD 後放行，不是孤立代理字元，不會造成 500。但 `GET /games?status=任何非法值`（例如 `foo`）會因 Postgres enum 轉型失敗回 500，修改前就是如此，與 T44 無關。
+6. **派工說明與實作不符**：派工寫「`LoginRateLimiter._normalize_email` 一致」，實際沒有修改。因為 Python `strip()` 本來就去掉這 29 個字元，結果仍一致，不需要修改；記錄下來避免誤會。
+7. **`find_user_by_email` 的 fallback 查詢會全表掃描**（沿用 T37），users 表小，可接受。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t44/withdb.sh` 建立 4 個 `statscenter_rvt44_` 開頭的資料庫（實機、全套、「修改前會失敗」、單獨重跑各一），建立前確認不存在，結束都已刪除；在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+- **本機服務**：uvicorn 18944、Vite 15944，已關閉，沒有殘留行程或在聽的連接埠；scratch 複本已刪除。
+- **其他限制**：沒有任何 git 寫入（也沒有 checkout golden），handoff 沒有新的 `__pycache__`。
+- **golden 圖片**：結束時 `fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改；我跑的後端全套中的 `test_golden_dataset.py` 會重寫這兩張，T45 也有意更新它們，依指示只列出檔名、不還原。審查開始時 `fixtures/golden/10_reopen_correction_refinalize/expected.json` 為已修改，結束時已不在修改清單（推測是 T45 所為，與我無關）。
+
+
+## T43 — 審查 2
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 1（純記錄備查，不阻擋）
+- **複審範圍**：
+  - 必修 1 修正：`backend/app/api/invitations.py`（`revoke_invitation:148`、`accept_invitation:201`）、`backend/tests/test_invitation_records.py`（新增 2 項雙連線並發回歸測試）
+  - 細節 1 修正：`frontend/src/utils/invitationStatus.ts`（新）、`frontend/src/components/TeamInvitationsCard.tsx`、`frontend/src/pages/MyTeamPage.tsx`、`frontend/src/pages/MyTeamPage.test.tsx`
+  - 附註（T41 細節 1 修正）：`frontend/src/components/SeasonSettingsDialog.tsx`、`frontend/src/components/SeasonSettingsDialog.test.tsx`
+
+### 複審項目逐項確認
+1. **必修 1（撤銷與接受並發列鎖）— 通過**：
+   - `revoke_invitation`（`backend/app/api/invitations.py:148`）已改為 `db.get(Invitation, invitation_id, with_for_update=True, populate_existing=True)`；`accept_invitation`（`invitations.py:201`）已改為 `.with_for_update().one_or_none()`。
+   - **重跑 EXP 1a／1b（獨立雙連線腳本，暫存庫 `statscenter_rvt43b_race_20261220`，跑畢已刪）**：
+     - **EXP 1a**（接受暫停於 `hash_password` → 撤銷到達）：`revoke_waited=True`、`accept=200`、`revoke=409`，最終資料庫 `status='accepted'`、`accepted_at IS NOT NULL`、`player.user_id == accepted_by_user_id`、`users=1`。嚴格二選一。
+     - **EXP 1b**（撤銷取鎖後暫停 → 接受到達）：`accept_waited=True`、`revoke=204`、`accept=409`，最終資料庫 `status='revoked'`、`accepted_at IS NULL`、`accepted_by_user_id IS NULL`、`player.user_id IS NULL`、`users=0`。不再出現矛盾狀態。
+   - **鎖順序與死結分析（涵蓋 `change_password`、`login`、`refresh`、`switch_league`）**：
+     - 全域所有認證／邀請端點遵守單一嚴格有向無環順序：**`invitations (FOR UPDATE)` → `users (FOR SHARE / FOR UPDATE)` → `refresh_tokens`**。
+       - `revoke_invitation`：僅鎖 `invitations (FOR UPDATE)`（不改 FK、不鎖 `users`）。
+       - `accept_invitation`：`invitations (FOR UPDATE)` →（既有帳號）`users (FOR SHARE)`（`invitations.py:252`）→ `refresh_tokens (INSERT)`。
+       - `login`（`auth.py:119`）、`refresh`（`auth.py:206` `_lock_token_owner`）、`switch_league`（`auth.py:264`）：`users (FOR SHARE)` → `refresh_tokens`。
+       - `change_password`（`auth.py:321`）：`users (FOR UPDATE)` → `refresh_tokens (UPDATE)`，絕不碰 `invitations`。
+     - **EXP 2（三方同時間並發實測：`accept_invitation`（既有跨聯盟帳號）＋ `revoke_invitation`（同邀請）＋ `change_password`（同帳號））**：三條執行緒以 `Barrier(3)` 同時送出，全數於時限內完成無死結，`statuses={'accept': 200, 'revoke': 409, 'chg_pw': 200}`，無 500、無雙勝。
+   - **T38 先組回應再 `commit` 的順序未被破壞**：`invitations.py:278-286` 仍於 `db.commit()` 前呼叫 `create_access_token(..., token_version=account.token_version)` 組完 `body`，`commit` 後才 `set_refresh_cookie` 與回傳。
+   - **拿掉鎖時新測試必敗驗證（EXP 3，記憶體內暫時 monkeypatch 關閉 `with_for_update`，未動 repo 檔）**：
+     - `test_revoke_during_an_accept_waits_and_is_refused` 實測失敗（撤銷未等待直接回 `204` 而非 `409`）。
+     - `test_accept_during_a_revoke_waits_and_is_refused` 實測失敗（接受未等待直接回 `200` 並簽發 token 而非 `409`）。
+     - 證明 `test_invitation_records.py:250-283` 兩項新測試確實能抓到缺鎖回歸，且 `finally` 完整清理測試聯盟資料。
+2. **細節 1（`MyTeamPage` 已過期顯示與共用函式）— 通過**：
+   - `frontend/src/utils/invitationStatus.ts:4-6` 抽成共用函式 `invitationDisplayStatus(inv, now)`，當 `inv.status === "pending" && Date.parse(inv.expires_at) < now` 回傳 `"expired"`；`TeamInvitationsCard.tsx:45, 94` 與 `MyTeamPage.tsx:170` 均共用此函式，過期未撤銷顯示「已過期」且隱藏「撤銷」鈕。
+   - `MyTeamPage.test.tsx:131-175` 新增回歸測試驗證過期列顯示「已過期」且無撤銷鈕、未過期列顯示「待接受」且可撤銷。
+   - **時間基準確認**：兩處皆傳入 `invitationsQuery.dataUpdatedAt`（TanStack Query 資料更新當下的瀏覽器 UTC epoch 毫秒），與後端回傳的 UTC ISO 字串 `Date.parse(inv.expires_at)` 同為 UTC epoch 毫秒，無時區偏移問題且保持 React render 純粹性（細節記錄：以瀏覽器時鐘且固定於抓資料時間點判定，頁面久留跨過到期秒數須重新整理才會切換，屬合理設計取捨）。
+3. **附註（T41 細節 1：`SeasonSettingsDialog` 小數位檢查）— 通過**：
+   - `frontend/src/components/SeasonSettingsDialog.tsx:23-25, 78-85` 以 `hasMoreThanTwoDecimals(value)`（`Math.abs(value * 100 - Math.round(value * 100)) > 1e-9`）在呼叫 `updateSeason` 前阻擋超過兩位小數的輸入，分別提示「打擊門檻係數最多兩位小數。」、「投手門檻係數最多兩位小數。」且不發送 API；二位小數如 `0.29`、`1.15`、`2.15`、`99.99` 不受 IEEE-754 浮點誤差誤判。
+   - `SeasonSettingsDialog.test.tsx:122-144` 新增測試涵蓋兩欄逾兩位小數被擋且未呼叫 API，修正為兩位小數後正常送出。
+
+### 實跑指令與結果
+- 後端 `cd backend && .venv/bin/ruff check app tests`：**All checks passed!**（0 錯誤）
+- 後端全套 `pytest -q`（暫存庫 `statscenter_rvt43b_pytest_20261220`，結束已刪）：**972 passed, 1 failed**（`test_invitation_records.py` 全部通過）
+  - 唯一失敗為 `tests/test_life_bl14.py::test_season_close_all_four_exceptions_unfinished_details_and_closed_reason`（`data_version: 1 != 0`），係並行進行中之 **T42 修正 1** 所致，非 T43／T45／T41。
+- 前端檢查（全數通過）：
+  - `cd frontend && npx tsc --noEmit`：**0 錯誤**
+  - `cd frontend && npm run lint`：**0 錯誤**（6 warnings）
+  - `cd frontend && npm test`：**51 test files / 481 passed, 0 failed**（含 `MyTeamPage.test.tsx` 2 項、`TeamInvitationsCard.test.tsx` 4 項、`SeasonSettingsDialog.test.tsx` 6 項）
+  - `cd frontend && npx vite build`：**通過（2.63s）**
+- 獨立並發與鎖驗證（`statscenter_rvt43b_race_20261220`，結束已刪）：EXP 1a、1b、EXP 2 三方並發、EXP 3 關鎖必敗全數通過。
+
+### 細節（非必修 1）
+1. **`frontend/src/utils/invitationStatus.ts:4-6`**：到期判斷以 `invitationsQuery.dataUpdatedAt`（瀏覽器 UTC 時間、抓取資料當下）為準；若使用者本機時鐘嚴重偏差，或頁面停開跨過到期瞬間未重抓，畫面狀態可能與伺服器有些許時間差（實際按撤銷或接受仍由後端裁決，無安全或資料風險）。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvt43b_pytest_20261220`、`statscenter_rvt43b_race_20261220` 結束均已刪除（`psql -lqt` 確認無殘留）；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T45 — 審查 2
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 0
+- **複審範圍**：確認撤回範本版本號升版後之差異乾淨度與既有測試回復。
+
+### 複審項目逐項確認
+1. **三處撤回版本號升版與 `f77e733` 完全一致 — 通過**：
+   - `backend/app/services/report_template.py:33`：`TEMPLATE_VERSION = "2"` 已還原，整檔對 `f77e733` 的 `git diff` 物件雜湊為 `c3dd68a`，與審查 1 通過之版面改動逐行完全一致（僅 `.pitcher-cards`、`.team-group`、`.team-label`、`.highlight-section`、`.mvp-box` 及 HTML 兩隊分組，無任何版本號或額外改動）。
+   - `git diff f77e733 -- fixtures/golden/10_reopen_correction_refinalize/expected.json`：**空**（完全與 `f77e733` 相同）。
+   - `git diff f77e733 -- backend/tests/test_report_image.py`：**空**（完全與 `f77e733` 相同）。
+2. **`fixtures/` 狀態與新版面確認 — 通過**：
+   - `git status --short fixtures/` 僅剩 2 檔修改：
+     - `fixtures/golden/01_standard_7inning_game/scoreboard.png`（sha1 `180885a4626c9f68505008d8a8edc2cf5c3451b7`）
+     - `fixtures/golden/06_walkoff_game/scoreboard.png`（sha1 `be57c630c7ff9b567f2a295c2f34062a9172dd45`）
+   - 兩張圖之雜湊與審查 1 逐像素驗證通過（`diffPx=0`）之 T45 新版面完全一致，本次 `pytest` 重跑 `test_golden_dataset.py` 後仍維持相同位元組（未執行 `git checkout`）。
+
+### 實跑指令與結果
+- 後端 `cd backend && .venv/bin/ruff check app tests`：**All checks passed!**（0 錯誤）
+- 後端全套 `pytest -q`（同上方 `statscenter_rvt43b_pytest_20261220`，結束已刪）：**972 passed, 1 failed** — `tests/test_report_image.py`（5 項）、`tests/test_report_image_pregen.py`、`tests/test_public_api.py`、`tests/test_golden_dataset.py`（13 項）**全數通過**；唯一失敗 `tests/test_life_bl14.py::test_season_close_all_four_exceptions_unfinished_details_and_closed_reason` 屬並行進行中之 **T42 修正 1**，非 T45。
+- 審查 1 所列公開戰報頁快取副作用因撤回升版已一併消除；無新增必修或細節。
+
+## T42 — 審查 2
+
+**結果：PASS。無必修，細節 4 項（都是修改前就存在，或非常輕微）。**
+
+第一輪的必修已修好：「手動新增賽程」在 375、768、1320px 都能看到並操作所有欄位，實際新增、填寫、選兩隊、移除中間列並送出，賽程都正確建立。細節 1 到 4 也都修好；第一輪通過的項目（重開修訂流程、進行中狀態）重測沒有被改壞。
+
+本輪沒有參考 coder 自述的截圖，全部自行實測。工作目錄同時有 T41、T43、T44、T45（已通過）與進行中的 T46，不在範圍。
+
+### 必修複審：手動新增賽程（本機 Playwright，三種寬度）
+- **版面**：
+  - 375px 每列一欄、768px 兩欄、1320px 三欄，每個欄位都有看得見的標籤。
+  - 三種寬度整頁都沒有溢出；第一輪被裁掉的先攻／後攻選單都完整顯示。
+- **操作流程**（每種寬度各做一次）：
+  - 按兩次「+ 新增一列」，三列逐欄填寫：場次、日期（輸入後按 Enter）、時間、場地、先攻、後攻（從下拉選隊）。
+  - 按「移除第 2 列」後，原第 3 列的六個欄位完整移到第 2 列（包括日期、時間與兩個隊伍下拉的顯示），沒有錯位；剩兩列時沒有「移除第 3 列」。
+  - 按「全部建立」，畫面顯示「已建立 2 場比賽。」。用 API 確認建立的 6 場（每種寬度 2 場）日期、時間、場地、客隊、主隊都與輸入一致，被移除的那列沒有建立。
+- **標籤關聯與鍵盤**：
+  - 每個 `<label>` 的 `for` 都指向對應欄位；無障礙名稱為「第 N 列場次」「第 N 列先攻（客隊）」等，多列時不會混淆，而且名稱包含畫面上的標籤文字。
+  - Tab 順序依序為：場次 → 行事曆按鈕 → 日期 → 時間 → 場地 → 先攻 → 後攻 → 下一列的「移除」→ 下一列場次，符合畫面順序。
+- **錯誤訊息**：第 1 列合法、第 2 列主客同隊、第 3 列只填場次。實際送出兩個請求（201、422），畫面顯示「主隊與客隊不能是同一隊。（已成功建立 1 場）」。這段送出邏輯與 HEAD 完全相同（本輪只改版面），所以錯誤一直都不標示是哪一列（細節 1）。
+- **原有功能**：場次、日期、時間、場地、先攻、後攻六欄，以及新增列、全部建立、跳過未填完的列，都與原本的橫表相同；新增的只有每列的「移除」按鈕。
+
+### 細節複審
+- **細節 1：公開頁**。375、768、1320px 的 `/p/<slug>` 與 `/p/<slug>/reports` 整頁溢出都是 0（第一輪 375px 溢出 614px）。戰績表與個人排行榜各自在 `overflow-x: auto` 的容器內捲動（375px：508/341、858/341）。把戰績表往右捲 170px 後，隊名欄仍固定在卡片左側，背景為不透明白色，截圖確認不透底。
+- **細節 2：「進行中」判斷**。
+  - 新增 `utils/gameStatus.ts` 的 `effectiveGameStatus`，`StatusBadge` 與 `seasonCodes.unfinishedGameStatus` 共用。
+  - 後端 `CloseUnfinishedGameOut` 新增 `data_version: int = 0`，`seasons.py`／`admin.py` 會填入。這是新增欄位，不影響既有的 API 使用者；內容只是版本號，不含私人資料。
+  - `test_life_bl14.py` 的明細斷言把 `data_version` 加進比對的 dict，並新增「`data_version=2` 時會帶出」的斷言，**原有斷言都保留**。`SeasonCloseSection.test.tsx` 新增「scheduled 且 `data_version>0` 顯示進行中」的測試。
+  - 野球人生測試中「不可出現負面字」的防護沒有變動。
+  - 實測：有逐局比分的未開賽比賽在列表和 Boxscore 都顯示「進行中」，純賽程顯示「未開賽」。
+- **細節 3：到期日**。`MyTeamPage`、`InvitationLinkDialog`、`TeamInvitationsCard` 都改用 `formatTaipeiDate`。第一輪已實測 `2026-12-27T16:30Z` 會顯示 `2026-12-28`，在任何瀏覽器時區都一樣。
+- **細節 4：`formatDate`**。
+  - 無效輸入改回「—」，並檢查純日期是否真的存在（`2026-02-30` 回「—」）；合法的純日期仍直接補零，不經過時區轉換。
+  - **回歸檢查**：只有 `cardCodes.gameDateText` 直接呼叫 `formatDate`，它的輸入都來自後端的 `game_date`。唯一可能傳入非日期的是成長曲線最右端的 `gameDateText(last.label)`：只有創角點時 label 會是「創角時」，但那種情況整張圖不會顯示（`games === 0` 時改顯示說明文字），所以不會出現「—」。其他地方都是 `formatTaipeiDate`／`formatTaipeiDateTime`，傳入的是 ISO 時間。
+
+### 第一輪通過的項目沒有被改壞（重測）
+- **Boxscore 重開修訂**：
+  - 空白原因時顯示錯誤，0 次請求；按取消會關閉；再開時原因欄已清空。
+  - 版本衝突時顯示「資料已被其他人更新…」。
+  - 成功時送出 `{"reason":"補登四壞","data_version":10}`，比賽變成 `reopened`；全程沒有原生對話框。
+- **用詞、日期、計分輸入格**：本輪沒有改動這些檔案的相關部分。前端 vitest 全過，涵蓋第一輪的字詞與日期斷言。
+
+### 測試與檢查
+- `SchedulePage.test.tsx` 新增「新增與移除列、每欄都可用標籤找到」的測試，沒有刪除任何既有斷言。
+
+| 項目 | 結果 |
+|---|---|
+| 後端 `ruff check` | 通過 |
+| 後端全套 | **984 passed** |
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與前幾輪相同） |
+| 前端 `vitest` | 51 檔、481 項全過 |
+| 前端 `npm run build` | 成功 |
+
+### 細節（不阻擋）
+1. **手動新增賽程送出失敗時**（邏輯與 HEAD 相同）：錯誤不標示是哪一列；已成功建立的列仍留在表單中，直接再按一次「全部建立」會重複建立那幾場。可以在失敗時移除已建立的列，或在訊息中寫出第幾列。
+2. **沒填完的列會被靜默跳過**（與 HEAD 相同）：例如只填場次的列，不會有任何提示。
+3. **用詞不一致**：每列標題寫「第 N 場」，移除按鈕與欄位的無障礙名稱寫「第 N 列」。
+4. **公開頁的個人排行榜**可以在容器內橫向捲動，但球員欄沒有 sticky（不在這次要求內）。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t42b/withdb.sh` 建立 2 個 `statscenter_rvt42b_` 開頭的資料庫（實機、全套各一），建立前確認不存在，結束都已刪除。產生腳本時曾因字串替換多出一個字母（`rvt42bb`），**在建立任何資料庫之前**就已更正。在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+- **本機服務**：uvicorn 18946、Vite 15946，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫這兩張），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t42b/shots/`（`manual_*`、`manual_error_375`、`public_*`、`reopen_*`）。
+
+
+## T46 — 審查 1
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 2（非必修，記錄備查）
+- **審查範圍**（基準 commit `f77e733`，建立於已 PASS 的 T44 之上）：
+  - `backend/app/core/text_validation.py`（新增檔尾第 217–264 行全域 exception handler；原 T44 middleware 程式第 1–215 行未改）
+  - `backend/app/main.py`（第 69–70 行註冊 `DataError` 與 `UnicodeEncodeError` handler）
+  - `backend/app/api/games.py`（第 96、104 行：`GET /games` `status` 查詢參數於驗證層檢查）
+  - `backend/tests/test_invalid_text_fallback.py`（新檔，11 項測試）
+  - 無 migration（`git status --short backend/app/migrations/` 為空）。
+
+### 實跑指令與結果
+1. **後端靜態檢查**：`cd backend && .venv/bin/ruff check app tests` → **All checks passed!**（0 錯誤）
+2. **後端完整測試**：於本次新建之專屬暫存庫 `statscenter_rvt46_pytest_20261220`（`STORAGE_BACKEND=local` + 暫存 `MEDIA_LOCAL_DIR`）執行 `.venv/bin/pytest -q` → **984 passed, 0 failed**（含 `test_invalid_text_fallback.py` 11 項全過；完畢已 `DROP DATABASE`）。
+   - **Golden PNG 狀態（未執行 `git checkout`）**：`git status --short fixtures/` 仍為 T45 有意更新的 2 檔（`fixtures/golden/01_standard_7inning_game/scoreboard.png`、`fixtures/golden/06_walkoff_game/scoreboard.png`，sha1 與測試前完全一致）。
+3. **獨立實驗驗證（暫存庫 `statscenter_rvt46_exp_20261220`，使用真實 `SessionLocal`/`engine`/`DbGate`，結束已刪）**：
+   - **EXP 1（三條路徑改前 500 vs 改後 422、資料未寫入、CORS 與日誌）**：
+     - 記憶體內移除兩支 T46 handler 對照實測：multipart 文字欄位含 NUL（`POST /api/v1/media`）、超過 2 MiB JSON 含 `\u0000`／`\ud800`（`PATCH /api/v1/teams/{id}`）、UTF-16LE JSON 含 `\u0000`／`\ud800` → **5 項改前全為 `500`**。
+     - 啟用 T46 handler 後重跑：**5 項改後全為 `422`** 且回應一致為 `{"detail": "input contains invalid characters", "code": "invalid_characters"}`；帶允許來源 `Origin` 時正確回傳 `access-control-allow-origin`；資料庫 `media_cnt=0`、`team.name='原始隊名'`（未寫入）；`app.core.text_validation` 記錄 5 筆 `WARNING`（含 method 與 path，不外洩輸入內容／PII）；結束時 `idle in transaction=0`、`engine.pool.checkedout()=0`、`db_gate.in_use=0`。
+   - **EXP 2（多寫入交易 rollback、真實 PG `22021`/`22003`、`StreamingResponse`、`BackgroundTasks`）**：
+     - **EXP 2a（多筆寫入 rollback）**：先 `flush` 一筆合法球隊再寫入含 NUL 球隊觸發 422 → 兩筆全數回滾（`leaked=0`），`pool.checkedout()=0`、`db_gate.in_use=0`。
+     - **EXP 2b（真實 PG 伺服器端 SQLSTATE `22021`）**：`SELECT convert_from(E'\\xff'::bytea, 'UTF8')` → 正確轉為 `422 invalid_characters`。
+     - **EXP 2c（真實 PG 非字元 `DataError`，SQLSTATE `22003` 整數溢位）**：`SELECT (99999999999999999999999::integer)` → 維持 `500`（未被誤轉 422），且 `pool.checkedout()=0`、`db_gate.in_use=0`。
+     - **EXP 2d（`StreamingResponse` 中途失敗）**：已送出 `chunk1`（`response_started=True`）後拋出 NUL `DataError` → Starlette 不會把已開始的 `200` 串流硬改寫成 422 JSON，例外正常中斷串流，結束後 `pool.checkedout()=0`、`db_gate.in_use=0`。（另盤點全站 4 處 `StreamingResponse` — `exports.py`、`games.py`、`schedule_import.py`、`roster_import.py` — 皆先於記憶體組完整個 `BytesIO` 才建立串流，實際不會在串流中查詢資料庫。）
+     - **EXP 2e（`BackgroundTasks` 失敗）**：回應 `200` 後背景工作拋出 NUL `DataError` → 不影響已送出之 `200`、不被誤裝成 422，例外照常紀錄／上拋（既有唯一背景工作 `generate_report_image_job` 本身亦已 `try/except` 紀錄），結束後 `pool.checkedout()=0`、`db_gate.in_use=0`。
+   - **EXP 3（`GET /games?status=` 與資料庫 `pg_enum` 比對及邊界值）**：
+     - 直接查詢遷移後資料庫 `pg_enum`（`typname='game_status'`），與 `game_status_enum.enums` 集合完全相等（7 值：`scheduled`, `in_progress`, `final`, `reopened`, `postponed`, `cancelled`, `void`）。
+     - 邊界值實測：`"foo"`、`""`、`"FINAL"`、**`"final\n"`**（確認 Pydantic v2 Rust regex 不會被 Python `re` 的 `$` 容忍尾換行坑到）、`"final "`、`" final"`、`"final\x00"` 全數回 `422`；7 個合法值與不帶 `status` 全數回 `200`。
+     - 前端盤點：`frontend/src/api/client.ts:388-395`（`fetchGames`）與 `GamesListPage.tsx:39` 目前呼叫不傳 `status` 或只傳合法狀態，不受影響。
+
+### 驗收條件與關鍵風險評估
+1. **分類精準度（不遮蔽 bug、不過窄）**：
+   - `is_invalid_text_db_error`（`text_validation.py:235-244`）只放行兩類：(a) SQLSTATE `22021`（`character_not_in_repertoire`）與 `22P05`（`untranslatable_character`），(b) `sqlstate is None and isinstance(orig, psycopg.DataError) and "cannot contain NUL (0x00) bytes" in str(orig)`。其他所有 `DataError`（如 enum `22P02`、整數溢位 `22003`、字串過長 `22001`、日期格式 `22007`、除以零 `22012`）皆 re-raise 維持 500。
+   - `is_invalid_text_encode_error`（`text_validation.py:247-250`）只放行 UTF-8 編碼遇 `surrogates not allowed`（孤立代理字元）；`latin-1`／其他編碼或不同 reason 皆 re-raise 維持 500。
+2. **版本與語系相依性（含 Supabase 正式環境）**：
+   - SQLSTATE `22021`/`22P05` 為 PostgreSQL 標準碼，不受 Postgres／Supabase 版本或 `lc_messages` 語系影響。
+   - `_PSYCOPG_NUL_MESSAGE` 來自 `psycopg` 3.3.4 客戶端 `_StrDumper.dump`（`psycopg/types/string.py:52`，本環境 `psycopg.pq.__impl__ == "binary"` 實測相同訊息），在送往伺服器前即於 Python/C 驅動層拋出，不受 Postgres／Supabase 伺服器版本或語系影響；即便未來 psycopg 改寫該英文訊息，條件回 `False` 後 re-raise **安全退回 500**，絕不誤把無關錯誤偽裝成 422。
+   - `UnicodeEncodeError` 的 `"surrogates not allowed"` 為 CPython 內建 UTF-8 編碼器固定字串，不受語系影響。
+3. **交易、連線池、`DbGate`、CORS、`LifeNoStoreMiddleware`**：
+   - `main.py` 疊層順序由外到內為 `ServerErrorMiddleware → LifeNoStoreMiddleware → CORSMiddleware → RejectInvalidTextMiddleware → DbGateMiddleware → ExceptionMiddleware → Router`。
+   - 請求失敗時 FastAPI 先透過 `get_db()` 的 `finally: db.close()` 回滾交易並歸還連線，再進 `ExceptionMiddleware` 產生 422 回應，往外依序經過 `DbGateMiddleware`（`finally: gate.release()`）、`CORSMiddleware`（補 CORS 標頭）、`LifeNoStoreMiddleware`（`/api/v1/life` 補 `Cache-Control: private, no-store`）。全數實測驗證無洩漏。
+4. **日誌除錯能力**：
+   - 轉為 422 時以 `_log.warning("invalid characters reached the database: %s %s", request.method, request.url.path)` 記錄，足供追蹤端點且不記錄惡意／敏感內容；未辨識的錯誤 re-raise 由伺服器照常記錄完整 traceback。
+
+### 細節（非必修 2）
+1. **`backend/tests/test_invalid_text_fallback.py:115`**：`test_other_data_errors_stay_500` 目前用 `PATCH /api/v1/teams/{id}` 帶 `{"status": "foo"}` 觸發非字元 `DataError` 驗證維持 500；並行進行中的 T47 若將 `TeamUpdate.status` 改於 schema 層驗證 422，此測試需改用其他非字元 `DataError`（例如整數溢位或改打單元／暫時路由）以免被 T47 影響（提醒備查，不屬 T46 問題）。
+2. **`backend/app/api/games.py:96, 104`**：`_GAME_STATUS_PATTERN` 用 `pattern=f"^({'|'.join(game_status_enum.enums)})$"`；目前 Pydantic v2 預設 Rust `regex` 實測可安全拒絕 `"final\n"`，且 7 個 enum 值皆無 regex 特殊字元，運作正確。日後若新增含特殊字元的 enum 值或切 `regex_engine="python-re"`，改用 `Literal[...]` 或 `re.escape` + `\Z` 會更免疫（現況安全，不需為此修改）。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvt46_pytest_20261220`、`statscenter_rvt46_exp_20261220` 結束均已刪除（`psql -lqt` 確認無殘留）；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T48 — 審查 1
+
+**結果：FAIL。必修 2 項，細節 4 項。**
+
+改動的大方向正確，以下都實測過：
+- 正常情況下部分失敗後再按一次，不會重複建立。
+- 只填一部分的列會提示缺少哪些欄位；全空白時提示至少填一列。
+- `key` 改用 id 後，各輸入元件的狀態正確。
+- 401 會自動更新 token 後重送。
+- 送出中無法重複按鈕。
+
+但有兩個錯誤行為：
+- **錯誤訊息的列號，與成功列移除後畫面上重新編號的列號對不上**，會讓使用者改錯列。
+- **送出期間表單仍可編輯**：送出中移除的列仍會被建立，送出中做的修改會被丟掉。
+
+範圍：只有 `frontend/src/pages/SchedulePage.tsx` 與 `SchedulePage.test.tsx`（`git status` 確認），後端未改。工作目錄同時有 T46（審查中）與 T47（進行中），不在範圍。
+
+### 必修
+1. **錯誤訊息的列號是送出前的編號，成功的列移除後畫面重新編號，兩者對不上**（`handleSubmitManual`：`rowNumber = i + 1` 依送出時的位置產生，之後 `setRows` 濾掉成功的列，卡片標題與欄位名稱用新的 `i + 1`）。
+   - **實測 1**（375、1320px 結果相同）：第 1 列合法、第 2 列主客同隊、第 3 列合法、第 4 列只填場次、第 5 列空白。送出後畫面剩 3 列：原第 2 列變成**第 1 列**，原第 4 列變成**第 2 列**，外加空白列。錯誤區塊卻寫：
+     - 「第 2 列：主隊與客隊不能是同一隊。」——現在的第 2 列是只填場次的那列。
+     - 「第 4 列：尚未填完…」——畫面上沒有第 4 列。
+   - **實測 2**：三列中第 2 列失敗，畫面只剩一列（標題「第 1 列」），錯誤仍寫「第 2 列：主隊與客隊不能是同一隊。」（截圖 `single_error_375.png`）。網路錯誤的情況也一樣。
+   - **影響**：這正是 T48 要解決的「錯誤要對應到正確的列」，現在反而會引導使用者去改錯的列。`SchedulePage.test.tsx` 第 297–300、346–348 行斷言的正是這個不一致的結果（成功列移除後仍寫原列號）。
+   - **建議**：以列的 `id` 記錄錯誤，在對應的列卡片內直接顯示（例如卡片標題旁），或在設定新的列清單後依 `id` 換算成新列號再組訊息；同時更新測試斷言。
+
+2. **送出期間表單仍可編輯，移除的列照樣建立、修改被丟棄**（迴圈用的是送出當下的 `rows`，按鈕與輸入框在送出中沒有停用）。
+   - **實測**（每個 `POST /games` 延遲 1.5 秒，模擬慢速網路）：4 列送出後，在「建立中…」期間把第 4 列場次改成「E-4改過」、按「移除第 3 列」、再新增一列。
+     - 結果送出的仍是 `E-1`～`E-4`，**被移除的 E-3 也建立了**。
+     - E-4 用的是修改前的值，使用者的修改隨著該列被移除而消失。
+     - 新增的空白列有保留。
+   - **影響**：使用者以為已移除或已修改，實際建立的是另一份資料。正式環境每個請求約數百毫秒，列數多時送出會持續好幾秒，這種操作並不罕見。
+   - **建議**：送出中停用整個表單（例如用 `<fieldset disabled>` 包住各列，以及新增、移除按鈕），送出結束再開放。
+
+### 其他驗證項目
+- **部分失敗後再送一次**：修正同隊那列、移除只填場次的列後再送，只建立那一列，**沒有重複**（375、1320px 各一次）。
+- **網路錯誤**（請求未到伺服器，用 `route.abort` 模擬）：該列保留，訊息「建立賽程失敗，請檢查網路連線後再試。」，其他列照常建立。
+- **回應遺失但後端已建立**（用 `route.fetch()` 送到伺服器後中斷連線）：該列保留並顯示同樣的網路錯誤訊息，再按一次就**重複建立**（`C2-2` 出現兩次）。後端建立比賽沒有冪等鍵，`code` 也沒有唯一限制，前端無法分辨（細節 1）。
+- **401 過期**：前端自動呼叫 `/auth/refresh` 後重送，三列都建立，沒有重複、沒有錯誤訊息。
+- **送出中重複點擊**：按鈕變成「建立中…」且無法點擊，不會重複送出；`handleSubmitManual` 開頭也有 `manualSubmitting` 檢查。
+- **一列失敗後繼續送其餘列**：各列互相獨立，繼續送出是合理的，成功的列也會明確列出；但必須先修好必修 1，否則剩餘列的對應會錯。
+- **成功與錯誤同時顯示**：錯誤區塊在上（兩則以上用 Banner，標題「以下 N 列尚未建立，請修正後再送出：」，逐列列出），成功訊息「已建立 N 場比賽，已自表單移除。」在下，兩者都看得到。
+- **key 改用 id**：部分成功後剩下的列，六個欄位（包括日期、時間元件與兩個隊伍下拉的顯示）都是該列原本的值，沒有錯位。
+- **無障礙**：多則錯誤的外層是 `role="alert"`，單則錯誤用 `FormError`（也是 alert），會被報讀。送出後焦點留在「全部建立」按鈕（見細節 3）。
+- **T42 審查 2 通過的版面**：375px 一欄、1320px 三欄，所有欄位可操作，整頁不溢出；標籤與 Tab 順序不變。
+
+### 測試與檢查
+- 新增的測試涵蓋部分成功、只填一部分的列、全部空白等情況，但如必修 1 所述，列號的斷言鎖住了錯誤的行為。
+
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與前幾輪相同） |
+| 前端 `vitest` | 51 檔、483 項全過 |
+| 前端 `npm run build` | 成功 |
+| 後端全套 | **990 passed、1 failed** |
+
+- **後端那 1 項失敗屬於 T46**：失敗的是 `test_invalid_text_fallback.py::test_other_data_errors_stay_500`（期望 500，實際 422）。這是 T46 的測試檔，在我執行期間被修改（mtime 00:57）；稍後單獨重跑該檔 **11 項全過**。T48 沒有改後端。
+
+### 細節（不阻擋）
+1. **回應遺失時重送會重複建立**：這需要後端支援（冪等鍵或唯一的 `code`）才能根本解決。前端至少可以在網路錯誤時改寫訊息，例如「連線中斷，這場可能已經建立，請先到比賽列表確認再重送」，避免使用者直接重按。
+2. **錯誤訊息在下一次送出時才清除**：修改欄位時不會清除，可能看到已修正列的舊錯誤。
+3. **送出後焦點留在按鈕上**：可以把焦點移到錯誤區塊（或第一個出錯的列），鍵盤使用者比較好找到要修正的地方。
+4. **列 id 用模組層級的遞增計數器**（`nextManualRowId`）：單頁使用沒有問題；若同頁出現多個表單實例也不會衝突，記錄即可。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t48/withdb.sh` 建立 3 個 `statscenter_rvt48_` 開頭的資料庫（實機、全套、單獨重跑各一），建立前確認不存在，結束都已刪除；在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+- **本機服務**：uvicorn 18948、Vite 15948，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t48/shots/`（`partial_375`、`partial_1320`、`single_error_375`）。
+
+
+## T47 — 審查 1
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 1（純記錄備查，不屬 T47 範圍）
+- **審查範圍**（基準 commit `f77e733`）：
+  - 新增：`backend/app/schemas/enum_fields.py`、`backend/tests/test_enum_body_fields.py`
+  - 修改：`backend/app/schemas/team.py`、`media.py`、`league.py`、`position.py`、`game.py`、`player.py`（僅 6 個請求輸入欄位）；`backend/tests/test_invalid_text_fallback.py`（更新 `test_other_data_errors_stay_500`）
+  - 確認未改端點、未改 T46 handler、無 migration（`git status --short backend/app/migrations/` 為空）。
+
+### 實跑指令與結果
+1. **後端靜態檢查**：`cd backend && .venv/bin/ruff check app tests` → **All checks passed!**（0 錯誤）
+2. **後端完整測試**：於本次新建之專屬暫存庫 `statscenter_rvt47_pytest_20261220`（`STORAGE_BACKEND=local` + 暫存 `MEDIA_LOCAL_DIR`）執行 `.venv/bin/pytest -q` → **991 passed, 0 failed**（含 `test_enum_body_fields.py` 7 項與更新後的 `test_invalid_text_fallback.py` 11 項全過；完畢已 `DROP DATABASE`）。
+   - **Golden PNG 狀態（未執行 `git checkout`）**：`git status --short fixtures/` 仍為 T45 有意更新之 `01` 與 `06` `scoreboard.png`（sha1 與測試前完全一致）。
+3. **前端測試**：`cd frontend && npm test` → **51 test files / 483 passed, 0 failed**。
+4. **獨立盤點與實測（暫存庫 `statscenter_rvt47_exp_20261220`，結束已刪）**：
+   - **全站 PostgreSQL ENUM 欄位盤點（9 個 ENUM 型別／15 個資料表欄位，對照 OpenAPI 全部 91 條路由、174 個 schema）— 零遺漏**：
+     - `entity_status_enum`（`active`/`inactive`）：`League.status`、`Team.status`、`Position.status`、`Media.status` 四處 JSON 輸入全由 T47 收斂；`User.status`、`LeagueMembership.status`、`RosterChangeRequest.status` 無 JSON 輸入點。
+     - `sport_type_enum`（`baseball`/`softball`）：`LeagueCreate.sport` 原本已為 `Literal["baseball", "softball"]`；`LeagueUpdate` 不可改 `sport`。
+     - `game_status_enum`（7 值）：`PATCH /games/{id}` 由 T47 收斂、`GET /games?status=` 已由 T46 收斂；`schedule_import` 不寫入 `status`（用預設 `scheduled`）。
+     - `player_title_enum`（4 值）：`POST /teams/{id}/players` 由 T47 收斂；`roster_import` 已於 `services/roster_import.py:162-171` 驗證。
+     - `media_type_enum`（3 值）：`POST /media`（multipart）已於 `api/media.py:76-77` 驗證回 422。
+     - `player_status_enum`、`user_role_enum`、`invitation_status_enum`：皆僅由伺服器端設定，無 JSON 輸入點；`pitch_decision_enum` 未於任何模型使用。
+     - 野球人生（`app/life/models.py`）全用 `TEXT` 加 `CHECK`（無 PG ENUM）；公開端點全為 `GET`；`batting`/`pitching`/`innings`/`lineups`/`team-totals` 批次寫入皆無 ENUM 欄位。
+   - **DB `pg_enum` 一致性**：直接查詢遷移後資料庫 `pg_enum`，`entity_status`、`game_status`、`player_title` 三組值與 `EntityStatus`、`GameStatus`、`PlayerTitle` 集合完全一致。
+   - **既有邊界行為與非字串輸入實測**：
+     - 4 個可選 PATCH 省略 `status` 維持 200；`MediaStatusUpdate`（非空）省略或傳 `null` 回 422。
+     - `POST /teams/{id}/players`：`title` 省略／`null`／`""` 全數 201 且為 `"member"`；`" "`、`"MEMBER"`、`"coach "`、`123`、`true`、`[]` 全數 422。
+     - `PATCH /games/{id}`：送 `status="final"` 仍進端點回 `422 invalid_input`（`"use POST /games/{id}/finalize to mark a game final"`）；對 `postponed` 比賽送 `status="scheduled"` 仍回 `409 conflict`（既有鎖定規則未變）。
+     - 其餘 5 端點傳 `123`/`true`/`[]` 全數 422。
+   - **回應 schema（輸出）未收緊**：`TeamOut`、`MediaOut`、`LeagueOut`、`PositionOut`、`GameOut`、`PlayerOut` 之 `status`/`title` 均維持 `str`，既有資料序列化不受影響。
+   - **前端相容與 422 中文訊息**：盤點前端全部呼叫點（`MediaWall.tsx:77` 送 `"active"`/`"inactive"`、`TeamRosterPage.tsx:49-56, 219` 送四種合法職稱、`LeaguesPage.tsx:105` 送 `public_enabled`、`BoxscorePage.tsx:166` 送 `mvp_roster_id`）皆合法；Pydantic 422 陣列經 `frontend/src/api/errorMessages.ts:163, 182`（`errorMessages.test.ts:46-50` 已涵蓋）統一顯示中文「輸入的資料格式不正確，請檢查後再試。」；`PATCH /games` 的 `final` 錯誤亦對應中文「請用「完賽」按鈕完成比賽。」（`errorMessages.ts:75`）。
+   - **T46 測試調整確認**：`test_invalid_text_fallback.py:113-128`（`test_other_data_errors_stay_500`）改用暫時路由對真實資料庫執行 `SELECT 'foo'::game_status`，確實觸發真實 PG `InvalidTextRepresentation`（`22P02`）`DataError` 並走完整 FastAPI handler 堆疊驗證維持 `500`，有效且未弱化原驗證。
+
+### 細節（非必修 1）
+1. **既有非空欄位顯式傳 `null` 與 `CHECK` 欄位（非 T47 範圍，純記錄備查）**：
+   - 本次刻意維持 `TeamUpdate`/`LeagueUpdate`/`PositionUpdate`/`GameUpdate` 的 `| None = None` 以保既有行為；其中 `LeagueUpdate` 與 `PositionUpdate` 的端點若收到顯式 `{"status": null}` 仍會觸發 NOT NULL `IntegrityError`（500，既有行為未變）。
+   - `PlayerCreate.bats`／`throws` 對應資料表 `CHECK` 約束（非 PG ENUM），端點已有 `except IntegrityError` 轉為 409（`teams.py:233-237`），不會 500。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvt47_pytest_20261220`、`statscenter_rvt47_exp_20261220` 結束均已刪除（`psql -lqt` 確認無殘留）；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T48 — 審查 2
+
+**結果：PASS。無必修，細節 4 項。**
+
+第一輪的兩項必修都已修好：
+- 錯誤改以列 id 記錄，直接顯示在對應的列卡片內；彙總訊息的列號與畫面上重新編號後的列號一致。
+- 送出期間 `fieldset` 停用，輸入、移除、新增都被擋下；即使用程式強制觸發事件，處理函式也會直接返回，列不會改變。
+
+細節 1 到 3（連線錯誤訊息、修改時清除錯誤、焦點移動）也都做到了。
+
+範圍：`git status` 確認 T48 只改 `SchedulePage.tsx` 與 `SchedulePage.test.tsx`。
+
+### 必修 1 複審：列號（重做實測 1、實測 2）
+- **實測 1**（375、1320px 結果相同）：第 1 列合法、第 2 列主客同隊、第 3 列合法、第 4 列只填場次、第 5 列空白。送出後建立 2 場，畫面剩 3 列：
+  - **第 1 列**（同隊）卡片內顯示「主隊與客隊不能是同一隊。」。
+  - **第 2 列**（只填場次）卡片內顯示「尚未填完（缺少日期、先攻（客隊）、後攻（主隊）），未建立。」。
+  - 彙總寫「以下 2 列尚未建立…｜第 1 列：主隊與客隊不能是同一隊。｜第 2 列：尚未填完…」，**與畫面一致**。
+  - 焦點移到第 1 列卡片（`role="group"`，名稱「第 1 列」）。
+  - 每列的六個欄位都以 `aria-describedby` 指向該列的錯誤。
+- **修改時清除錯誤**：改第 2 列場次後，該列錯誤消失，彙總只剩第 1 列。
+- **移除列時清除錯誤**：再移除第 1 列，剩下的列重新編號，畫面上已沒有任何錯誤或彙總殘留。
+- **實測 2 加網路與伺服器錯誤**（375px，六列：合法、同隊、回應遺失、500、502、逾時）：建立後畫面剩 5 列，第 1 到第 5 列卡片內各自顯示對應的錯誤，彙總列號一致：
+
+| 情況 | 訊息 | 後端實際 |
+|---|---|---|
+| 同隊 | 主隊與客隊不能是同一隊。 | 未建立 |
+| 回應遺失（`route.fetch` 後中斷） | 連線中斷，這一場可能已經建立，請先到比賽列表確認後再重送。 | **已建立** |
+| 500 | 建立賽程失敗，請稍後再試。 | 已建立（模擬） |
+| 502 | 建立賽程失敗，請稍後再試。 | 已建立（模擬） |
+| 逾時（`route.abort("timedout")`） | 連線中斷，這一場可能已經建立… | 未送到 |
+
+  連線類錯誤（回應遺失、逾時）都歸到新的提醒訊息；5xx 則見細節 1。
+
+### 必修 2 複審：送出中的操作（慢速網路）
+- **測法說明**：第一輪我在 Playwright 的 route handler 裡用 `time.sleep` 延遲，同步 API 會因此暫停其他操作，所以我的動作其實落在兩個請求之間（仍在送出中，第一輪的結論不受影響）。這輪改在瀏覽器端包一層 `fetch`，讓每個 `POST /games` 延遲 1.5 秒，確保動作發生在請求進行中。
+- **結果**（4 列，在第一個請求進行中操作）：
+  - `fieldset.disabled` 為 true。
+  - 填寫第 4 列、點「移除第 3 列」：Playwright 判定元件停用，無法操作。
+  - 以 `dispatch_event` 強制觸發「移除第 3 列」與「+ 新增一列」：事件有送出，但處理函式直接返回，列數仍是 4。「+ 新增一列」用的是 `aria-disabled="true"`，加上 `addRow` 開頭的檢查。
+  - 用鍵盤在第 4 列打字：值沒有改變。
+  - 送出的是 `S-1`～`S-4` 共 4 次，沒有重複；全部成功後表單只剩一列空白。
+- **回應遺失**：該列保留，並顯示「這一場可能已經建立，請先到比賽列表確認」，使用者被明確提醒不要直接重送。冪等性本身仍需後端支援，屬已知限制。
+
+### 其他確認
+- **切換目標賽季**：先產生兩列的錯誤，再切到 2027 賽季，列內錯誤與彙總都清除，填寫的內容保留。
+- **多個 `role="alert"`**：見細節 2。
+- **第一輪通過的項目**：部分失敗後再送一次不重複；401 自動更新 token 後重送；重複點擊被擋；key 改用 id 後欄位狀態正確。本輪的實測流程都重新走過，結果相同。
+- **T42 版面**：375px 一欄、1320px 三欄，整頁不溢出，所有欄位可操作（上述實測皆在這兩種寬度完成）。
+
+### 測試與檢查
+- `SchedulePage.test.tsx` 共 10 項：第一輪鎖住錯誤列號的斷言已改成新列號，並新增列內錯誤、送出中停用、焦點、修改後清除錯誤等測試。
+
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 **9** 警告（多出的 1 個在 T48，見細節 3） |
+| 前端 `vitest` | 51 檔、485 項全過 |
+| 前端 `npm run build` | 成功 |
+| 後端全套 | **991 passed**（後端未改；含 T47 在工作目錄中的改動） |
+
+### 細節（不阻擋）
+1. **5xx 的訊息可能誤導**：500、502、504 顯示「建立賽程失敗，請稍後再試。」，暗示可以直接重送。但 Render 代理逾時回 502／504 時，後端可能已經完成建立；照訊息重送就會重複。建議 `status >= 500` 也用「可能已經建立，請先確認」的訊息。
+2. **讀屏會重複報讀**：每列的錯誤是 `role="alert"`，彙總外層也是 `role="alert"`，同一則錯誤會被報讀兩次；焦點移到列卡片時，又會透過 `aria-describedby` 再讀一次。建議只保留其中一處用 `alert`（例如列內錯誤改成一般文字，靠焦點與 `aria-describedby` 帶出）。表單裡另有日期／時間元件內部的空白 `role="alert"`，內容是空的，不會報讀。
+3. **新增一個 eslint 警告**：`SchedulePage.tsx:245` `react-hooks/set-state-in-effect`（focus effect 裡呼叫 `setPendingFocus(null)`）。不影響功能；可以改用 ref 記錄待聚焦目標，避免在 effect 中 setState。
+4. **回應遺失後重送仍可能重複建立**：現在有明確提醒，根本解決需要後端的冪等鍵或唯一的 `code`。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t48b/withdb.sh` 建立 2 個 `statscenter_rvt48b_` 開頭的資料庫（實機、全套各一），建立前確認不存在，結束都已刪除；在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+- **本機服務**：uvicorn 18950、Vite 15950，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t48b/shots/`（`r2_partial_375`、`r2_partial_1320`、`r2_errors_375`）。
+
+
+## M03 — 審查 1
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 3
+- **必修項目**：無
+- **審查範圍**：`docs/manual/`（`StatsCenter使用手冊.pdf` 49 頁、`manual.html`、`manual.css`、`README.md`、`images/` 60 張截圖、`tools/`）。確認 M03 只更動 `docs/manual/`（工作樹其餘變更均屬已通過之 T41–T48 與先前 pytest 重寫之 golden PNG）。
+
+### 實跑指令與結果
+| 驗證項目 | 結果 |
+|---|---|
+| `swift docs/manual/tools/pdftool.swift render docs/manual/StatsCenter使用手冊.pdf <mktemp -d> all 1.5` | 退出碼 0，產出 **49 張** `page-001.png`～`page-049.png`（於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.OFxox5j3Sp`） |
+| `pdftool.swift text`＋Python 自動化掃描（安全／舊用詞／目錄頁碼／截圖引用） | 8 組敏感／內部字串 **0 筆**、14 組舊用詞與半形中文括號 **0 筆**、`README.md` 舊用詞 **0 筆**、目錄 53 條目頁碼 **0 誤差**、60 張截圖 100% 對應（0 缺檔 0 孤檔） |
+| 逐頁目視檢查全部 **49 頁** PDF＋逐張目視檢查全部 **60 張**截圖 | 0 安全洩漏、0 舊用語、0 缺字／亂碼、0 孤立表頭／孤立標題、0 文字重疊或裁切 |
+| README 重產指令乾跑（暫存副本執行 `backend/.venv/bin/python <tmp>/manual/tools/build_pdf.py`） | 退出碼 0，重產 PDF 為 **49 頁**（與交付版一致，未改動 repo 檔案） |
+| 本機 4 種身分實機瀏覽器走查（暫存庫 `statscenter_rvm03_live_20261220`、uvicorn `18849`、Vite `15849`，結束已關服刪庫） | **9 大項目全數通過**，涵蓋系統管理員、聯盟管理員、球隊管理員、球員、公開頁與 T41–T48／M02 全部更新 |
+
+### 逐項審查結果
+1. **PDF 49 頁逐頁目視檢查**：
+   - p.1 封面與 p.2–3 目錄無頁碼，p.4–49 頁碼連續且頁首一致為 `StatsCenter 使用手冊`；目錄全部 53 個條目起頁與內文 100% 吻合。
+   - **M02 孤立表頭已修正**：原 M02 p.16 的 3.4 節表格已完整移至 p.17 頁首，不再有表頭落單；全書無孤立標題、無缺字亂碼、無圖片被切斷。
+   - 僅 p.43 底部因 p.44 整頁高手機截圖（`選擇出身`）推頁而留白約 70%（p.43 含 8.2 節步驟 4–9 共 6 條完整步驟，列為細節 1）。
+2. **安全、隱私與舊用詞掃描（全文＋60 張截圖）**：
+   - **安全／隱私 0 筆外洩**：無 `localhost`、`127.0.0.1`、內部埠號、真實邀請 token（`invite_link_dialog.jpg` 為 `https://stats.example.com/invite/範例連結代碼`）、`/api/v1`、內部代號（T41–T48、BLxx、M03）、資料庫名稱、真實人名或職棒球員名（`seed.py` 示範信箱皆為 `example.test`）。
+   - **舊用詞 0 筆殘留**：`保送`、`盜壘刺`、`盜壘出局`、`尚未設定`、`YYYY/MM/DD` 斜線日期、`球季`、`Boxscore`、`隊長帳號`、`阻殺`、`發佈`、`進階使用者`、`一般使用者`、未冠前綴的裸 `管理員`、中文半形括號皆為 **0**（全文與 60 張截圖全數確認）。
+3. **新內容實機四種身分逐項核對（全部與實際畫面一字不差）**：
+   - **T41（3.1 節，p.13–14）**：實測只有聯盟管理員能開「編輯賽季設定」，門檻係數隨時可改且小數逾兩位顯示「打擊門檻係數最多兩位小數。」；已有比賽成績時改局數顯示「這個賽季已有比賽輸入過比分或投手成績，無法修改每場局數。門檻係數仍可修改。」；儲存成功顯示「已更新「2026 年度聯賽」的賽季設定。」— 與手冊及 `season_edit_dialog.jpg` 完全一致。
+   - **T42（1.6、3.6、3.7、3.9、3.10、5.1、6.1 節）**：實測比賽紀錄表「重新開放修訂」確認視窗「確定要重新開放修訂這場比賽？」與空白原因「請填寫重開修訂原因。」（`boxscore_reopen_dialog.jpg`）、四壞、盜壘失敗（計分表與 Excel 匯出）、MVP「未設定」、日期 `2026-03-07`、賽程狀態「進行中」（`games_status_mobile.jpg`）、手動新增賽程 375px 手機卡片（`schedule_manual_mobile.jpg`，`scrollWidth=375`）、公開頁 375px 手機版（`public_home_mobile.jpg`，戰績排名省略得分與失分、個人排行可橫滑、`scrollWidth=375`）— 全部一致。
+   - **T43（1.6、3.4、4.1、4.2 節）**：實測名單頁下方「邀請紀錄」卡片（`roster_invitations.jpg`）於桌機與手機皆對聯盟管理員顯示、四種狀態齊備、僅待接受有撤銷鈕、確認視窗（`invite_revoke_dialog.jpg`）與系統管理員唯讀不顯示；「我的球隊」（`my_team_mobile.jpg`）已過期邀請顯示「已過期」且無撤銷鈕、球隊管理員不折行— 全部一致。
+   - **T45（3.9、6.2 節）**：實測戰報計分板圖 2048×1280 呈現新版面（`boxscore_admin_2.jpg`、`public_report.jpg` 皆為 T45 均勻分散版面），且 3.9 節（`manual.html:447`）已清楚註明更新前已產生的舊戰報圖沿用舊版面、之後新完賽才用新版面。
+   - **T48（3.6 節，p.20–21）**：實測全空提示、部分成功自動移除並顯示「已建立 1 場比賽，已自表單移除。」、列內缺欄與同隊錯誤、底部紅框「以下 2 列尚未建立，請修正後再送出：」與重編列號、送出中表單停用、模擬斷線顯示「連線中斷，這一場可能已經建立，請先到比賽列表確認後再重送。」— 與手冊及 `schedule_manual_errors.jpg` 逐字一致。
+   - **T44／T46 無效字元（7.7 節，p.40）**：實測送含 NUL 字元時畫面顯示「輸入內容包含無效字元，請重新輸入。」與手冊一字不差。
+   - **M02 審查 1 全部 6 項細節皆已修妥**：
+     - (1) p.16 孤立表頭已消除（3.4 移至 p.17 完整呈現）；
+     - (2) **8.1 節**（`manual.html:686`）已改寫為「用另一個 Email 建立球員帳號」，並經實機確認同 Email 走球員邀請確實回「你已經是這個聯盟的成員。」；
+     - (3) 3.13 與 7.7 節已改全形「（未達門檻）」；
+     - (4) 8.4 節（`manual.html:728`）已改為精確描述「封季後角色首頁也會出現『本季已封季，角色已封存』的說明，以及『看本季的年度球探報告』與『歷代角色』兩個連結」，與 `LifeHomePage.tsx:67-76` 一字不差；
+     - (5) 6.2 節（`manual.html:603`）已改為「右上方的賽季選單預設是『全部賽季』」，不再提隱藏標籤「篩選賽季」；
+     - (6) `README.md:3` 已改為「球隊管理員」且 `life_admin_overview.jpg` 底部不再露半截「能力開關」標題、`my_team_mobile.jpg`「球隊管理員」已不折行、`public_home.jpg` 賽季選單已完整顯示。
+
+### 細節（非必修 3）
+1. **p.43 底部留白較多（約 70%）**：8.2 節步驟 4–9 佔頁頂約 30%，下一組手機截圖（`選擇出身`）因單張高度接近整頁 A4 被整組推至 p.44（屬第 8 章試辦功能，閱讀流暢無破版，可接受）。
+2. **p.46（`life_home`）、p.48（`life_challenge`）等高並排外框灰底**：左右分段截圖高度不同時，較短的左段框內下方有灰底留白，不影響閱讀。
+3. **截圖內原網站既有前端／戰報排版觀察（非 M03 手冊問題，記錄供產品參考）**：`schedule_no_season.jpg`（p.12）窄卡片中門檻係數標籤與「· 必填」折行交錯（同 M02 備註）；`boxscore_admin_2.jpg`／`public_report.jpg` 戰報圖中深綠計分板上排 `得分 安打 四壞 三振 失誤` 欄標與下方格線略有微偏移；手機版 `boxscore_mobile_1/2`、`leaderboards_mobile` 窄表有若干中文字折行。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvm03_live_20261220` 結束已刪除（`psql -lqt` 確認無殘留）；本機服務（`18849`、`15849`）已終止（`lsof` 確認無殘留）；PDF 轉圖輸出於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.OFxox5j3Sp`；`build_pdf.py` 乾跑於獨立暫存副本並已刪除；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T49 — 審查 1
+
+**結果：PASS。無必修，細節 5 項，另附畫面文字變動清單（手冊要跟著改）。**
+
+各項都實測過：
+- **作廢比賽**：改為站內對話框，必填、空白阻擋、取消、Esc、版本衝突、成功後狀態都正確；送出格式與改前相同。
+- **計分表重開**：原因必填，原因確實寫入後端 `audit_logs`。
+- **我的球隊撤銷**：有確認視窗，取消、確認、錯誤訊息都正確；已過期的邀請不顯示撤銷按鈕。
+- **第一次建立賽季**：375、768、1320px 標籤不再折行交錯。
+- **T48 三個細節**：都修好，T48 審查 2 通過的行為沒有退步。
+- **原生對話框**：全站已沒有 `window.prompt`／`confirm`／`alert`。
+- **eslint**：回到 8 個警告（全是既有的）。
+
+### 範圍
+- 工作目錄有多個未提交任務，以 mtime（01:27–01:29）與 `git diff` 判定 T49 實際改的檔案：
+  - 新增：`components/GameLifecycleDialogs.tsx`、`components/RevokeInvitationDialog.tsx`。
+  - 修改：`BoxscorePage.tsx`／`.test.tsx`、`ScoreEntryPage.tsx`／`.test.tsx`、`MyTeamPage.tsx`／`.test.tsx`、`TeamInvitationsCard.tsx`、`SchedulePage.tsx`／`.test.tsx`。
+- 後端沒有改動。
+- `ScoreEntryPage.tsx` 對 HEAD 的 diff 只有重開相關的 25 行：拿掉固定原因與 ConfirmDialog，改用 `ReopenGameDialog`。計分表格與原生 `input`／`select` 都沒動（實測 `INPUT type=number` 385 個、`select` 18 個）。
+- `SeasonSettingsDialog.tsx`（T41 的編輯對話框）沒有被 T49 修改（mtime 00:07）。
+
+### 作廢比賽（比賽紀錄表，375、1320px 結果相同）
+- **對話框內容**：「確定要作廢這場比賽？」，說明「作廢後這場比賽的資料仍會保留，但不會列入排行榜與戰績統計。」，欄位「作廢原因・必填」，按鈕「取消」「作廢比賽」。
+- **阻擋與取消**：
+  - 空白或只填空格送出時，顯示「請填寫作廢原因。」，沒有送出請求。
+  - 按「取消」或 Esc 會關閉；再打開時原因欄已清空。
+- **版本衝突**：開著對話框時，在背景 reopen 再 finalize 讓 `data_version` 變成 2，此時送出回 409。對話框保持開啟，顯示「資料已被其他人更新，請重新載入最新資料後再試。」，比賽仍是 final。
+- **成功**：重新載入後送出，對話框關閉，停留在比賽紀錄表；狀態變為「已作廢」，作廢與重開按鈕消失。
+- **送出格式**：`POST /games/{id}/void`，內容 `{"reason":"雨天沒打完","data_version":N}`，前後空白已去掉。和改前 `voidGame(game.id, reason.trim(), game.data_version)` 一致。
+- **權限**：仍是 `role === "admin"` 且 `status === "final"` 才顯示。
+- **比賽紀錄表的重開**（改用共用元件）：原因「補登盜壘」送到 `/reopen`。1320px 導向計分表；375px 依既有設計被帶回 `/games`。
+- 整個流程中 `page.on("dialog")` 沒有捕捉到任何原生對話框。
+
+### 計分表重開（完賽衝突入口，1320px）
+- **觸發**：在計分表輸入時，於背景 finalize；按「儲存」後出現「這場比賽已完賽，無法直接儲存。」，再按「重新開放修訂」。
+- **對話框**：文字與比賽紀錄表相同，多了「重開修訂原因・必填」。空白送出顯示「請填寫重開修訂原因。」，沒有發出請求；按「取消」後狀態不變，橫幅仍在。
+- **衝突**：背景先 bump 一次，再送出回 409。對話框保持開啟，顯示同樣的「資料已被其他人更新…」，比賽未被重開。
+- **成功**：原因填「  記錄員漏記  」後送出。
+  - 送出內容 `{"reason":"記錄員漏記","data_version":1}`；`audit_logs` 出現 `reopen｜記錄員漏記`，不再是固定的「於計分表重新開放修訂」。
+  - 狀態變成 reopened，橫幅消失，欄位可以編輯；之後儲存成功。
+  - 重開前未儲存的輸入不會保留（重新載入最新資料），和改前相同。
+
+### 撤銷邀請
+- **「我的球隊」**（用隊長帳號實測，經邀請建立）：
+  - 共 5 筆邀請：1 筆已接受、3 筆待接受，另 1 筆把到期日改成昨天。
+  - 已過期那筆顯示「已過期」，沒有撤銷按鈕；只有 3 筆待接受有按鈕。
+  - 按「撤銷」後跳出「確定要撤銷這個邀請？」，說明「撤銷後，這個球員邀請連結（林智勝）就不能再使用；需要時可以重新產生。」，按鈕「取消」「確認撤銷」。
+  - 按「取消」不會送出請求；按「確認撤銷」送出 `DELETE /invitations/4`，該列變成「已撤銷」。
+  - **錯誤訊息**：用 route 模擬 403，頁面頂端顯示「你沒有權限進行這項操作。」；模擬網路中斷，顯示「撤銷邀請失敗，請檢查網路連線後再試。」，視窗關閉。若背景先撤銷同一筆，後端回 204（冪等），畫面只會更新成已撤銷，不會出錯。
+  - 375、1320px 整頁不溢出。
+- **管理員的球隊頁**（`TeamInvitationsCard`）：共用的視窗文字相同；確認後顯示「已撤銷邀請，這個連結無法再使用。」。
+
+### 第一次建立賽季表單
+- **測法**：攔截 `GET /seasons` 回傳空陣列，模擬尚無賽季。
+- **量測結果**：
+
+| 寬度 | 尚無賽季 | 已有賽季（「+ 建立新賽季」） |
+|---|---|---|
+| 375px | 五欄各占一行 | 五欄各占一行 |
+| 768px | 年度、名稱一行兩欄；其餘三欄各占一行 | 同左 |
+| 1320px | 第一行兩欄，第二行三欄 | 同左 |
+
+  - 同一行的標籤 y 值都相同、高度都是 20px（單行，沒有折行交錯），整頁都不溢出。
+  - 已有賽季時，表單下方的「設為目前賽季」與「取消」都在。
+- **截圖**：`season_first_*`、`season_new_*`。
+
+### T48 三個細節與退步檢查
+- **細節 1（5xx 訊息）**：500、502、503 都顯示「伺服器暫時發生錯誤，這一場可能已經建立，請先到比賽列表確認後再重送。」；回應遺失仍是「連線中斷…」。
+- **細節 2（只留一處 alert）**：列內錯誤改成一般 `<p>`，透過 `aria-describedby` 關聯。表單裡唯一有內容的 `role="alert"` 是彙總（多則時用外層 div，單則時用 `FormError`）。
+- **細節 3（eslint）**：焦點改用 ref 記錄，`set-state-in-effect` 警告消失。
+- **退步檢查**（375、1320px）：
+  - **實測 1**：列號對應正確，焦點移到「第 1 列」，修改後清除該列錯誤，移除列後沒有殘留。
+  - **實測 2**：每列錯誤顯示在自己的卡片。
+  - **送出中**：在瀏覽器端延遲請求，欄位、移除、新增都被擋下；強制觸發事件也不會改變列；只送出 4 次。
+
+### 原生對話框搜尋
+- `grep -rnE "\b(window\.)?(prompt|confirm|alert)\("`：非測試程式碼只剩 `LifeCreatePage.tsx:249` 的區域函式 `function confirm()`，不是瀏覽器 API。
+- 沒有 `beforeunload`。剩下的 `window.print()`（比賽紀錄表、報導頁）是列印，不是對話框。
+- 以上實測流程中都沒有出現原生對話框。
+
+### 測試與檢查
+
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 **8** 警告（T48 新增的那個已消除；T49 相關檔案只剩 `ScoreEntryPage.tsx:184` 既有的 seeding effect） |
+| 前端 `vitest` | 51 檔、489 項全過 |
+| 前端 `npm run build` | 成功 |
+| 後端全套 | **991 passed**，沒有失敗，無需分辨歸屬（工作目錄含 T47 的後端改動；M03 只改 docs） |
+
+### 細節（不阻擋）
+1. **「我的球隊」撤銷成功沒有任何訊息**，只是狀態變成已撤銷；管理員卡片則會顯示「已撤銷邀請，這個連結無法再使用。」，兩邊不一致。另外，錯誤顯示在頁面頂端，名單長時可能在畫面外（仍會被報讀）；邀請紀錄表也沒有姓名欄，幾筆待接受的列看起來一樣，只能靠視窗裡的姓名辨認。
+2. **503「伺服器忙碌」也套用「可能已經建立」**：T32 的資料庫閘門回 503 時請求還沒被處理，比賽一定沒建立。訊息過度保守，也蓋掉了原本的「伺服器忙碌中，請稍後再試。」。可以讓 503 保留原訊息。
+3. **計分表重開時遇到 409**：使用者照提示關掉視窗並重新載入後，比賽是 final 唯讀、衝突橫幅也消失，要改成績只能到比賽紀錄表重開。這是既有行為，手冊可以補一句。
+4. **`handleConfirmReopen` 的提前返回**：若正好有其他動作進行中（`busyRef`），或衝突狀態已改變，函式會直接 return，視窗會像成功一樣關閉，但其實沒有重開。實務上很難遇到。
+5. **焦點**：對話框打開時焦點在標題，不是原因欄，要多按一次 Tab 才能輸入。另外，已有賽季時的建立表單在 768px 從三欄變成一欄（`sm:` 改 `lg:` 的副作用），版面更寬鬆，但手冊截圖可能要重拍。
+
+### 畫面文字變動清單（手冊要跟著改）
+
+**1. 比賽紀錄表「作廢比賽」**（手冊 3.10「作廢比賽」第 461–466 行，目前寫的是瀏覽器輸入框與再次確認，要整段改）
+- 刪除：「作廢原因（必填，資料仍會保留但不列入排行榜）：」（瀏覽器輸入框）、「確定要將這場比賽作廢嗎？」（瀏覽器確認）。
+- 新增：
+  - 視窗標題「確定要作廢這場比賽？」。
+  - 說明「作廢後這場比賽的資料仍會保留，但不會列入排行榜與戰績統計。」。
+  - 欄位「作廢原因」（必填）。
+  - 按鈕「取消」「作廢比賽」。
+  - 空白時「請填寫作廢原因。」；失敗時的預設訊息「作廢失敗，請稍後再試。」，衝突時「資料已被其他人更新，請重新載入最新資料後再試。」，顯示在視窗內。
+- 原本作廢失敗時顯示在按鈕旁的錯誤，改為顯示在視窗內。
+
+**2. 計分表「重新開放修訂」**（手冊第 423 行與圖 `score_reopen_dialog.jpg`）
+- 視窗多了欄位「重開修訂原因」（必填），空白時「請填寫重開修訂原因。」。
+- 失敗訊息改為顯示在視窗內（原本是關閉視窗後顯示在頁面）。
+- 稽核紀錄的原因改成使用者填的內容，不再是「於計分表重新開放修訂」。
+- 比賽紀錄表的重開視窗文字沒變（手冊第 454–455 行已正確）。
+
+**3. 「我的球隊」撤銷邀請**（手冊 4.2 第 521 行目前寫「按下後會立即撤銷，不會再詢問」，要改）
+- 新增確認視窗：
+  - 標題「確定要撤銷這個邀請？」。
+  - 說明「撤銷後，這個球員邀請連結（姓名）就不能再使用；需要時可以重新產生。」。
+  - 按鈕「取消」「確認撤銷」。
+- 成功時沒有訊息，只有狀態變成「已撤銷」（不要照抄第 349 行管理員卡片的成功訊息）。
+- 管理員卡片的視窗文字沒變。
+
+**4. 手動新增賽程**
+- 新增訊息「伺服器暫時發生錯誤，這一場可能已經建立，請先到比賽列表確認後再重送。」（伺服器 5xx 時）。
+
+**5. 建立賽季表單**
+- 文字沒有變動，但版面改了：
+  - 尚無賽季時容器變寬。
+  - 欄位改為第一行年度、名稱兩欄，第二行三欄（寬螢幕）；768px 只有年度、名稱並排。
+- 手冊第 255 行附近若有截圖需要重拍。
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t49/withdb.sh` 建立 2 個 `statscenter_rvt49_` 開頭的資料庫（實機、全套各一），建立前確認不存在，結束都已刪除；在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+  - 實機庫內做過的手動資料調整：把一筆邀請的到期日改成昨天；兩筆被撤銷的邀請改回 pending 以便重跑；試圖刪除 league B 的賽季時因外鍵失敗而回滾（league B 的 3 場比賽已刪除）。都只發生在自己的暫存庫，已隨暫存庫刪除。
+- **本機服務**：uvicorn 18952、Vite 15952，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`，沒有連正式環境。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t49/shots/`（作廢對話框與衝突、計分表重開、我的球隊與錯誤、賽季表單 3 種寬度、T48 回歸）。
+
+
+## M03 — 審查 2
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 2（純視覺字級微註記，不阻擋）
+- **必修項目**：無
+- **審查範圍**：M03 補充 2（配合 T49 更新並重拍全部 61 張截圖），僅改動 `docs/manual/`（`StatsCenter使用手冊.pdf` 49 頁、`manual.html`、`images/` 61 張截圖、`tools/`）。確認未改動任何 `backend/` 或 `frontend/src/` 程式碼。
+
+### 實跑指令與結果
+| 驗證項目 | 結果 |
+|---|---|
+| `swift docs/manual/tools/pdftool.swift render docs/manual/StatsCenter使用手冊.pdf <mktemp -d> all 1.5` | 退出碼 0，輸出 **49 張** `page-001.png`～`page-049.png`（於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.M7lpnRARVW`） |
+| `pdftool.swift text`＋Python 自動化掃描 | 8 組敏感／內部字串 **0 筆**、14 組舊用詞與半形中文括號 **0 筆**、目錄 53 條目頁碼 **0 誤差**、61 張截圖 100% 對應（0 缺檔 0 孤檔） |
+| 逐頁目視檢查全部 **49 頁** PDF＋逐張目視檢查全部 **61 張**重拍截圖 | 0 安全外洩、0 舊用詞、0 缺字／亂碼、0 孤立標題／表頭、0 重疊或裁切；原 p.43 留白已完全消除 |
+| 本機實機瀏覽器核對 5 項 T49 更新（暫存庫 `statscenter_rvm03b_live_20261220`、uvicorn `18850`、Vite `15850`，結束已關服刪庫） | **5 / 5 全數通過**，與手冊文字逐字一致 |
+
+### 複審項目逐項確認
+1. **PDF 49 頁與 61 張截圖品質**：
+   - 封面（p.1）與目錄（p.2–3）無頁碼；p.4–49 頁碼連續、頁首一致；目錄 53 個條目起頁與實際頁碼 100% 吻合。
+   - **審查 1 細節 1（p.43 留白）已完全改善**：將 `life_identity_mobile` 與 `life_origin_mobile` 調為 `42mm` 後，p.43（約 88% 滿）與 p.44（約 88% 滿，步驟 4–9 加雙圖同頁呈現）完全消除大片空白；兩張圖文字與表格仍清晰可辨（列輕微字級註記於細節 2）。
+   - `schedule_manual_errors.jpg`（p.21，縮為 75% 寬）無模糊或裁切，列內紅字、紅框彙總與綠框提示皆逐字可讀（列細節 1 註記）。
+   - 審查 1 通過的所有內容（T41–T48、M02 6 項細節、安全與舊用詞為 0）均完整保留無回歸。
+2. **五處 T49 更新本機實機逐字核對（全數通過）**：
+   - **3.10 節 作廢比賽**（`manual.html:461-469`，p.27–28，`boxscore_void_dialog.jpg`）：實測站內對話框標題「確定要作廢這場比賽？」、說明「作廢後這場比賽的資料仍會保留，但不會列入排行榜與戰績統計。」、欄位「作廢原因」（空白提示「請填寫作廢原因。」）、409 衝突顯示「資料已被其他人更新，請重新載入最新資料後再試。」、作廢後狀態變「已作廢」且兩顆按鈕消失，全程 **0 次**瀏覽器原生 `prompt`/`confirm`。
+   - **3.7 節 計分表完賽衝突重開**（`manual.html:424-426`，p.24，`score_reopen_dialog.jpg`）：實測「這場比賽已完賽，無法直接儲存。」→「重新開放修訂」站內對話框含必填「重開修訂原因」（空白提示「請填寫重開修訂原因。」）；確認重開後畫面載入最新資料，重開前輸入未儲存的 `7` 確實**不保留**（恢復為伺服器值 `0`）。
+   - **4.2 節 我的球隊撤銷邀請**（`manual.html:524`，p.32）：實測球隊管理員按「撤銷」開啟「確定要撤銷這個邀請？」視窗並顯示球員姓名「邱信叡」，按「取消」維持「待接受」，按「確認撤銷」後狀態變「已撤銷」且撤銷鈕消失。
+   - **3.1 節 第一次建立賽季表單**（`schedule_no_season.jpg` p.12、`season_new_form.jpg` p.13）：實機 DOM 量測五個欄位標籤高度皆為 `20px`（單行對齊，`打擊門檻係數（每場打席） ∙ 必填` 與 `投手門檻係數（每場局數） ∙ 必填` 不再異常折行），與重拍截圖一致。
+   - **3.6 節 手動新增賽程伺服器錯誤訊息**（`manual.html:386`，p.21）：實機模擬 `POST /api/v1/games` 回 `500`，該列顯示「伺服器暫時發生錯誤，這一場可能已經建立，請先到比賽列表確認後再重送。」與手冊一字不差。
+
+### 細節（非必修 2）
+1. **p.21 `schedule_manual_errors.jpg`（75% 寬度）**：螢幕檢視全部紅／綠字皆清晰可讀，實體列印 100% 檢視時最小號紅字略偏小，屬取捨範圍內，可接受。
+2. **p.44 `life_origin_mobile.jpg`（42mm 寬度）**：螢幕放大閱讀清晰無模糊，因原圖較長縮至 42mm 後副標小字略小（換得 p.43 留白徹底消除，整體排版明顯更好）。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvm03b_live_20261220` 結束已刪除（`psql -lqt` 確認無殘留）；本機服務（`18850`、`15850`）已終止（`lsof` 確認無殘留）；PDF 轉圖輸出於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.M7lpnRARVW`；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+## T50 — 審查 1
+
+**結果：FAIL。必修 1 項，細節 4 項。**
+
+對話框本身做得完整：
+- 確認、取消、Esc、處理中鎖定都正常，403 與網路中斷的錯誤也正確。
+- 超長網址在 375px 不溢出，預覽圖載入失敗時有替代文字。
+- 權限、隱藏與顯示切換、上傳都沒有被動到，全站沒有原生對話框。
+
+但「已被他人刪除（404）」之後，畫面列表仍留著那筆，而且無法再刪除（必修 1）。
+
+### 範圍
+- `git diff` 與 mtime（03:05–03:06）確認 T50 只改 `frontend/src/components/MediaWall.tsx`（+84／−5），並新增 `MediaWall.test.tsx`（4 項）。後端沒有改動。
+- **媒體牆出現的頁面**：`grep` 結果只有比賽紀錄表（`BoxscorePage`）使用 `MediaWall`，加上 `ViewMode.test.tsx` 這個測試檔。計分表與公開頁（`/p/:slug`）都沒有媒體牆，公開報導頁只顯示報導圖片，所以只有一處，不存在不一致的問題。
+
+### 必修
+1. **404（已被他人刪除）之後，列表仍顯示那筆，再刪除只會一直出現同樣的錯誤**（`handleConfirmDelete` 的 `catch` 只設定錯誤，沒有呼叫 `refresh()`）。
+   - **實測**（375、1320px 結果相同）：
+     - 開啟影片連結的刪除視窗後，在背景用 API 刪掉同一筆（204）。
+     - 再按「確認刪除」，視窗保持開啟，顯示「找不到這則照片或影片，可能已被刪除。」。
+     - 後端只剩 2 筆，關閉視窗後畫面卻仍是 **3 張卡片**；那筆影片連結還在，按「刪除」再確認，只會重複出現同一個 404 錯誤，要重新整理頁面才會消失。
+   - **影響**：planner 指定要驗證的「404 已被他人刪除後的畫面與列表狀態」不正確；錯誤訊息說「可能已被刪除」，畫面卻還留著。
+   - **建議**：失敗時也呼叫 `refresh()`，至少 404 時要刷新列表。404 時也可以直接關閉視窗，並提示「這則內容已被刪除」。同時補一項 404 測試。
+
+### 實測（375、1320px，管理員帳號）
+- **對話框文字**（三種類型）：
+  - **照片**：標題「確定要刪除這張照片？」；說明「刪除後會永久移除這張照片與檔案，無法復原。」；顯示縮圖預覽（`alt="即將刪除的照片預覽"`，載入成功，`naturalWidth` 為 320）。
+  - **影片連結**：標題「確定要刪除這個影片連結？」；說明「刪除後會從媒體牆永久移除這個影片連結，無法復原。」；顯示完整網址。
+  - **其他連結**：標題「確定要刪除這個連結？」；說明「刪除後會從媒體牆永久移除這個連結，無法復原。」；顯示完整網址。
+  - 按鈕「取消」「確認刪除」（處理中變成「處理中…」）。
+- **取消與 Esc**：視窗關閉，沒有送出任何 DELETE，媒體數不變。
+- **處理中**（瀏覽器端讓 DELETE 延遲 1.5 秒）：
+  - 「取消」與「處理中…」按鈕都停用。
+  - 強制觸發確認、取消的 click 事件，或按 Esc，視窗都不會關閉。
+  - 只送出 **1 次** DELETE；成功後視窗關閉，列表更新，後端也已刪除。
+  - 右上角 × 沒有停用，但 `onOpenChange` 在處理中會直接返回，所以不會關閉。
+- **失敗**：以下兩種情況，視窗都保持開啟並顯示錯誤，列表不變（正確）：
+  - **403**（用 route 模擬）：「只有上傳者或聯盟管理員可以刪除這則內容。」
+  - **網路中斷**：「刪除失敗，請檢查網路連線後再試。」
+  - 404 見必修 1。
+- **超長網址**（約 400 字元）在 375px：網址折行顯示（`break-all`），對話框左右邊界為 16／359，在 375 以內；對話框與整頁都沒有水平溢出（截圖 `del_link_375.png`）。
+- **預覽圖載入失敗**（照片網址被攔成 404）：顯示瀏覽器的破圖圖示與替代文字「即將刪除的照片預覽」，高度約 22px，版面不會壞，仍可確認或取消（截圖 `broken_preview_375.png`）。
+- **無障礙**：開啟時焦點在標題（`H2`，例如「確定要刪除這張照片？」）；對話框以 `aria-labelledby` 指向標題；錯誤是 `role="alert"`。
+- **隱藏與顯示切換**：仍是按下立即生效、不跳確認；卡片會顯示「（已隱藏）」，切回後恢復。
+- **權限**：
+  - **隊長**（上傳者，以邀請建立的 power 帳號）：可以上傳照片，只有自己上傳的那筆有「刪除」，管理員的連結沒有；看不到「隱藏」按鈕。刪除自己的照片成功。
+  - **管理員**：每筆都有「隱藏」與「刪除」。
+  - 判斷式和改前相同（`!isSuperAdmin && (isAdmin || uploader_id === myUserId)`）。
+- **上傳**：照片、影片連結、其他連結都能新增。
+- 整個流程中 `page.on("dialog")` 沒有捕捉到任何原生對話框。
+
+### 原生對話框與「按下即執行」清單
+- `grep -rnE "\b(window\.)?(prompt|confirm|alert)\("`：非測試程式碼只剩 `LifeCreatePage.tsx:249` 的區域函式 `function confirm()`，不是瀏覽器 API。
+- 我沒有拿到 coder 列的清單原文，所以改從 API 層盤點。列出所有會寫入的 API 函式（POST／PATCH／PUT／DELETE），再檢查不可復原或影響大的動作的呼叫處：
+  - **DELETE** 只有 `deleteMedia`（本次）與 `revokeInvitation`（T49 已加確認）。
+  - **有確認視窗或確認步驟的**：
+    - `voidGame`、`reopenGame`：T49 的對話框。
+    - `finalizeGame`：「完賽前確認」alertdialog。
+    - `publishReport`：`confirmPublishOpen`。
+    - `setCurrentSeason`：切換目前賽季的確認。
+    - `transferPlayer`：TransferPlayerDialog。
+    - `promoteLeagueAdmin`：在 Dialog 表單內。
+    - `closeSeason`（Baseball Life）：SeasonCloseSection 的 ConfirmDialog。
+    - `importRoster`、`importSchedule`：先預覽再確認。
+    - `confirmLifeCharacter`：在獨立的確認頁步驟按下。
+  - **按下即執行、但可復原或屬一般編輯的**：`updateMediaStatus`（隱藏與顯示）、`setTeamDivision`、`patchCard`（釘選與已讀）、`rollLifeDice`（擲骰屬遊戲流程）。
+  - **結論**：沒有發現遺漏的不可復原操作。
+
+### 測試與檢查
+- `MediaWall.test.tsx` 共 4 項，涵蓋：照片預覽與取消、網址顯示與防重複並在成功後刷新、失敗後保留視窗並可重試（使用一般錯誤）、隱藏切換不跳確認。**沒有 404 的情境**。
+
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與 T49 相同；`MediaWall` 兩個檔案 0 警告） |
+| 前端 `vitest` | 52 檔、493 項全過（`MediaWall` 4 項） |
+| 前端 `npm run build` | 成功 |
+| 後端全套 | **991 passed**，沒有失敗 |
+
+### 細節（不阻擋）
+1. **預覽圖失敗時是瀏覽器的破圖樣式**：可以加 `onError` 改顯示「無法載入預覽」的文字框，比較一致。
+2. **焦點在標題**：對於破壞性操作，這比把焦點放在「確認刪除」安全，維持現狀即可。
+3. **既有問題（非 T50）**：`handleToggleHide` 沒有 try/catch，隱藏或顯示失敗時沒有任何訊息（會出現未處理的 rejection）；媒體牆的照片卡片在圖片失敗時只剩按鈕。
+4. **刪除失敗時不會刷新列表**：403 時保留列表是合理的；但如必修 1 所述，404 應該刷新。
+
+### 最終畫面文字（媒體牆刪除）
+
+| 項目 | 文字 |
+|---|---|
+| 卡片按鈕 | 「刪除」（不變） |
+| 照片：標題 | 確定要刪除這張照片？ |
+| 照片：說明 | 刪除後會永久移除這張照片與檔案，無法復原。 |
+| 照片：預覽圖替代文字 | 即將刪除的照片預覽 |
+| 影片連結：標題 | 確定要刪除這個影片連結？ |
+| 影片連結：說明 | 刪除後會從媒體牆永久移除這個影片連結，無法復原。（下方顯示完整網址） |
+| 其他連結：標題 | 確定要刪除這個連結？ |
+| 其他連結：說明 | 刪除後會從媒體牆永久移除這個連結，無法復原。（下方顯示完整網址） |
+| 按鈕 | 「取消」「確認刪除」；處理中為「處理中…」 |
+| 錯誤（顯示在視窗內） | 預設「刪除失敗，請稍後再試。」；網路「刪除失敗，請檢查網路連線後再試。」；403「只有上傳者或聯盟管理員可以刪除這則內容。」；404「找不到這則照片或影片，可能已被刪除。」 |
+
+### 執行方式與環境
+- **暫存庫**：由 `scratchpad/t50/withdb.sh` 建立 2 個 `statscenter_rvt50_` 開頭的資料庫（實機、全套各一），建立前確認不存在，結束都已刪除；媒體檔放在 mktemp 目錄，一併刪除。在沒有 `.env` 的暫存目錄執行，不讀 `backend/.env`。
+  - 實機庫中為了重跑，清空過自己上傳的 media 資料列。
+- **本機服務**：uvicorn 18954、Vite 15954，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`，沒有連正式環境。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t50/shots/`（`del_photo|video|link_375|1320`、`del_404_*`、`broken_preview_375`）。
+
+## T50 — 審查 2
+
+**結果：PASS。無必修，細節 3 項。**
+
+必修 1 已修好：
+- 404（已被他人刪除）時會關閉視窗、刷新列表，並在媒體牆顯示「這則內容已被刪除。」；下一次操作時清除。
+- 403 後重新讀取列表期間沒有閃動，視窗內容維持一致。
+
+細節 1 也已修好：預覽圖失敗時改為顯示「無法載入預覽」。
+
+審查 1 通過的行為都重跑過，沒有退步。只有「回應遺失但後端已刪除」時，視窗會短暫指向列表中已不存在的項目（細節 1），但再按一次就會得到正確的 404 提示，不會造成資料錯誤。
+
+範圍：`MediaWall.tsx`（mtime 03:17）與 `MediaWall.test.tsx`（03:19，現有 6 項）。後端沒有改動。
+
+### 必修 1 複審：404（375、1320px 結果相同）
+- **實測**：開啟影片連結的刪除視窗後，在背景用 API 刪掉同一筆，再按「確認刪除」。
+  - 視窗關閉。
+  - 卡片從 3 張變成 **2 張**，與後端一致（審查 1 時仍是 3 張）。
+  - 媒體牆上方出現 `role="status"` 的 Banner「這則內容已被刪除。」（截圖 `notice_375.png`）。
+- **下次操作時清除**：分別做四種操作，Banner 都會消失：
+  - 開啟另一筆的刪除視窗；
+  - 按隱藏或顯示；
+  - 新增連結；
+  - 上傳照片。
+
+  （操作後 `role="status"` 只剩下載入中的 spinner 與 FileInput 自己的「已選取 1 個檔案」，都和這個提示無關。）
+
+### 失敗後 refresh 會不會不同步
+- **403**：我在瀏覽器端讓 `GET /media` 延遲 1.2 秒、DELETE 回 403，並在這段期間每 20ms 取樣卡片數。
+  - 卡片數始終是 3（最小 3、最大 3）。react-query 重新讀取時保留舊資料，所以沒有閃動，也沒有出現空白。
+  - 視窗保持開啟，顯示「只有上傳者或聯盟管理員可以刪除這則內容。」，預覽圖正常。
+- **網路中斷**：用 abort 模擬、請求沒有到伺服器時，視窗保持開啟並顯示「刪除失敗，請檢查網路連線後再試。」，列表不變（沿用審查 1 的結果）。
+- **回應遺失**（DELETE 已送到伺服器，回應途中中斷）：
+  - 視窗保持開啟，顯示「刪除失敗，請檢查網路連線後再試。」。
+  - 但因為 refresh，背後列表已少了那張照片（卡片從 3 張變成 2 張）。視窗仍顯示那張照片的預覽（瀏覽器快取的圖），也就是視窗指向已不存在的項目。
+  - 再按「確認刪除」會得到 404，視窗關閉並顯示「這則內容已被刪除。」，最後狀態正確。見細節 1。
+
+### 細節 1 複審：預覽圖載入失敗
+- 把照片網址攔成 404 後，視窗中不再顯示破圖，改為文字框「無法載入預覽」（沒有 `<img>`）。
+- 之後重新整理並開啟另一張正常的照片，預覽恢復正常（`naturalWidth` 320），表示 `previewFailed` 在每次開啟時都會重設。
+
+### 審查 1 通過項目重跑（375、1320px）
+- 三種類型的標題、說明、預覽或完整網址都和審查 1 相同。
+- 取消、Esc 都不會送出 DELETE。
+- 處理中按鈕停用，Esc 不會關閉，只送出 1 次；成功後列表更新。
+- 403、網路中斷時保留視窗並顯示中文錯誤。
+- 超長網址不溢出；隱藏與顯示切換正常。
+- 整個流程中 `page.on("dialog")` 沒有捕捉到任何原生對話框。
+- 權限判斷式與 `role` 相關程式沒有變動（diff 只動到刪除、提示與預覽）。
+
+### 測試與檢查
+- `MediaWall.test.tsx` 新增兩項：404 時關閉、刷新並顯示提示；預覽失敗時顯示替代文字。
+
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | 通過 |
+| 前端 `eslint` | 0 錯 8 警告（與之前相同；`MediaWall` 兩個檔案 0 警告） |
+| 前端 `vitest` | 52 檔、495 項全過 |
+| 前端 `npm run build` | 成功 |
+| 後端全套 | **991 passed**，沒有失敗 |
+
+### 細節（不阻擋）
+1. **回應遺失時，視窗會指向已不存在的項目**（見上）。可以在 refresh 完成後檢查 `pendingDelete` 是否還在列表中，不在就比照 404 的處理：關閉視窗，並顯示「這則內容已被刪除。」。目前要多按一次才會得到正確提示，資料不會出錯。
+2. **404 關閉視窗後，焦點落到 `BODY`**：觸發的那張卡片已經消失，所以焦點沒有地方可以回去。建議把焦點移到提示 Banner，或媒體牆的標題，讓鍵盤和讀屏使用者知道發生了什麼事。
+3. **提示的 `role="status"` 容器與內容同時插入**：部分讀屏軟體可能不會報讀。較穩的做法是讓 `role="status"` 的容器常駐，只替換裡面的內容。
+
+### 執行方式與環境
+- **暫存庫**：
+  - 第一次準備腳本時，sed 又重複替換，暫存庫前綴變成 `statscenter_rvt50bb_`，在任何實測之前就已執行：
+    - 啟動服務的那次被 hold.sh 的安全檢查擋下（`unsafe`）。
+    - 全套測試那次由我中止。
+    - 兩個 `rvt50bb` 資料庫都已由腳本自行刪除（log 有「dropped own」）。
+  - 修正後，由 `scratchpad/t50b/withdb.sh` 建立 2 個 `statscenter_rvt50b_` 開頭的資料庫（實機、全套各一），建立前確認不存在，結束都已刪除；媒體檔放在 mktemp 目錄，一併刪除。
+  - 結束時查詢 `statscenter_rvt50%` 已沒有任何資料庫。
+- **中止全套測試的方式要說明**：我用了 `pkill -f "pytest /Users/kris/statscenter/backend/tests"`，這個模式也會比對到其他審查者同時在跑的同一套 pytest。執行後立刻查 `pgrep`，沒有任何 pytest 或 `withdb.sh` 行程，但無法排除當下有其他人的 pytest 被一起中止。**若 sc-reviewer-agy 在 03:21 左右（本機時間）有 pytest 異常中斷，可能是我造成的，請重跑。**
+- **本機服務**：uvicorn 18956、Vite 15956，已關閉，沒有殘留行程或在聽的連接埠。
+- **其他限制**：沒有任何 git 寫入，handoff 沒有新的 `__pycache__`，不讀 `backend/.env`，沒有連正式環境。
+- **golden 圖片**：`fixtures/golden/01_standard_7inning_game/scoreboard.png` 與 `06_walkoff_game/scoreboard.png` 為已修改（T45 有意修改；我跑的後端全套也會重寫），依指示不還原。
+- **截圖**：`/private/tmp/claude-501/s/169030549867/scratchpad/t50b/shots/`（`notice_375`、`lost_375|1320`、`preview_fail_375|1320`、`del_*`）。
+
+
+## M03 — 審查 3
+
+- **審查結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 0
+- **必修項目**：無
+- **審查範圍**：M03 補充 3（配合已通過之 T50 媒體牆刪除確認視窗），僅改動 `docs/manual/`（`StatsCenter使用手冊.pdf` 49 頁、`manual.html` 3.12 與 5.4 節、`images/` 62 張截圖含新增 `media_delete_dialog.jpg` 與重拍圖、`tools/`）。確認未改動任何 `backend/` 或 `frontend/src/` 程式碼（工作樹內 `MediaWall.tsx`/`MediaWall.test.tsx` 屬 T50）。
+
+### 實跑指令與結果
+| 驗證項目 | 結果 |
+|---|---|
+| `swift docs/manual/tools/pdftool.swift render docs/manual/StatsCenter使用手冊.pdf <mktemp -d> all 1.5` | 退出碼 0，輸出 **49 張** `page-001.png`～`page-049.png`（於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.FcfNAVph0M`） |
+| `pdftool.swift text`＋Python 自動化掃描 | 8 組敏感／內部字串 **0 筆**、15 組舊用詞（含「不會再詢問」）與半形中文括號 **0 筆**、目錄 53 條目頁碼 **0 誤差**、62 張截圖 100% 對應（0 缺檔 0 孤檔） |
+| 目視檢查 PDF **p.25–40**＋封面／目錄（p.1–3）＋抽查（p.12、21、41、44、49，共 24 頁）＋全部 11 張新增／重拍截圖 | 0 安全洩漏、0 舊用語、0 孤立標題／表頭、0 缺字或裁切；`media_delete_dialog.jpg`（p.30）與 10 張重拍圖清晰無異常 |
+| 本機實機瀏覽器核對 3.12 與 5.4 節（暫存庫 `statscenter_rvm03c_live_20261220`、uvicorn `18851`、Vite `15851`，結束已關服刪庫） | **4 / 4 全數通過**，三種類型確認視窗、取消／確認、已被他人刪除提示、球隊管理員權限與手冊逐字一致 |
+
+### 複審項目逐項確認
+1. **PDF 版面與目錄（p.25–40、p.1–3、抽查頁）**：
+   - 目錄全部 53 條目起頁與實際頁碼 100% 吻合（含 `3.12` p.29、`3.13` p.30、`4` p.32、`5.4` p.36、`6` p.37、`7` p.40）。
+   - p.29–30（3.12 節）完整說明照片、影片連結與其他連結確認視窗，p.30 頂部 `media_delete_dialog.jpg` 清楚呈現標題「確定要刪除這張照片？」、說明「刪除後會永久移除這張照片與檔案，無法復原。」、置中縮圖預覽與「取消」「確認刪除」按鈕；p.36（5.4 節）已移除「不會再詢問」並改為引用確認視窗與「確認刪除」。
+   - 全書無空白頁、無孤立標題／表頭、無安全外洩、無舊用詞；62 張截圖檔名與 `manual.html` 一一對應。
+2. **本機實機核對（3.12 與 5.4 節）**：
+   - **照片刪除（聯盟管理員）**：跳出「確定要刪除這張照片？」、「刪除後會永久移除這張照片與檔案，無法復原。」並附縮圖預覽；按「取消」保留、按「確認刪除」移除（0 原生 `confirm`）。
+   - **影片連結刪除（聯盟管理員）**：跳出「確定要刪除這個影片連結？」、「刪除後會從媒體牆永久移除這個影片連結，無法復原。」並顯示完整網址，按「確認刪除」移除。
+   - **其他連結與已被他人刪除（聯盟管理員）**：跳出「確定要刪除這個連結？」並顯示完整網址；視窗開啟期間由背景 API 先刪除該則媒體後再按「確認刪除」，視窗關閉並顯示「這則內容已被刪除。」。
+   - **球隊管理員權限（5.4 節）**：於含 4 則媒體（3 則聯盟管理員上傳、1 則自己上傳）的媒體牆僅對自己上傳那 1 則顯示「刪除」按鈕；確認視窗顯示完整網址，取消保留、確認刪除移除。
+
+### 執行方式與環境
+- 暫存庫 `statscenter_rvm03c_live_20261220` 結束已刪除（`psql -lqt` 確認無殘留）；本機服務（`18851`、`15851`）已終止（`lsof` 確認無殘留）；PDF 轉圖輸出於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.FcfNAVph0M`；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。

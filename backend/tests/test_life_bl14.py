@@ -1455,8 +1455,12 @@ def test_season_close_all_four_exceptions_unfinished_details_and_closed_reason(
     sid = w["season"].id
 
     _make_character(db_session, league_id=w["league"].id, season_id=sid, player_id=w["player_b"].id, status="draft")
-    g_sched = _make_game(db_session, world=w, game_date=date(2026, 4, 21), code="EXC-S", status="scheduled")
-    g_post = _make_game(db_session, world=w, game_date=date(2026, 4, 20), code="EXC-P", status="postponed")
+    g_sched = _make_game(
+        db_session, world=w, game_date=date(2026, 4, 21), code="EXC-S", status="scheduled", data_version=0
+    )
+    g_post = _make_game(
+        db_session, world=w, game_date=date(2026, 4, 20), code="EXC-P", status="postponed", data_version=0
+    )
     t1 = _taipei_utc(2026, 4, 15, 12, 0)
     db_session.add_all(
         [
@@ -1498,7 +1502,7 @@ def test_season_close_all_four_exceptions_unfinished_details_and_closed_reason(
         "needs_review_jobs": 1,
         "draft_characters": 1,
     }
-    # 獨立判斷 a：未完成比賽公開賽程明細（依 game_date, game_id 排序）
+    # 獨立判斷 a：未完成比賽公開賽程明細（依 game_date, game_id 排序，含 data_version）
     assert chk["unfinished_games"] == [
         {
             "game_id": g_post.id,
@@ -1506,6 +1510,7 @@ def test_season_close_all_four_exceptions_unfinished_details_and_closed_reason(
             "home_team_name": w["home"].name,
             "away_team_name": w["away"].name,
             "status": "postponed",
+            "data_version": 0,
         },
         {
             "game_id": g_sched.id,
@@ -1513,8 +1518,18 @@ def test_season_close_all_four_exceptions_unfinished_details_and_closed_reason(
             "home_team_name": w["home"].name,
             "away_team_name": w["away"].name,
             "status": "scheduled",
+            "data_version": 0,
         },
     ]
+
+    # T42 修正 1：已輸入部分計分資料（data_version > 0）但尚未定稿的比賽，close-check 帶出 data_version 供前端顯示「進行中」
+    g_sched.data_version = 2
+    db_session.commit()
+    r_chk_dv = client.get(f"/api/v1/life/admin/seasons/{sid}/close-check", headers=adm_h)
+    assert r_chk_dv.status_code == 200
+    assert r_chk_dv.json()["unfinished_games"][1]["data_version"] == 2
+    g_sched.data_version = 0
+    db_session.commit()
 
     # 例外清單為空、少一項、數量不對 → 皆回 409 close_check_stale
     for idx, bad_excs in enumerate(

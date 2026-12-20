@@ -150,7 +150,7 @@ describe("歷代角色", () => {
     server.history = [historyItem({ character_id: 12, summary_version: 2, summary_generated_at: "2026-12-05T03:00:00Z" })];
     renderAt("/life/seasons");
     const list = await screen.findByRole("list", { name: "歷代角色（新的賽季在前）" });
-    expect(list).toHaveTextContent("年度球探報告：第 2 版，於 2026/12/5 更新。");
+    expect(list).toHaveTextContent("年度球探報告：第 2 版，於 2026-12-05 更新。");
     expect(within(list).getByRole("link", { name: /回顧這一季/ })).toHaveAttribute("href", "/life/seasons/12");
   });
 
@@ -162,7 +162,7 @@ describe("歷代角色", () => {
     renderAt("/life/seasons/12");
     expect(await screen.findByRole("heading", { name: "歷季回顧：2026 合成季" })).toBeInTheDocument();
     expect(screen.getByText("2026 合成季（2026）・已封存")).toBeInTheDocument();
-    expect(screen.getByText(/這一季於 2026\/11\/30 封季/)).toBeInTheDocument();
+    expect(screen.getByText(/這一季於 2026-11-30 封季/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "看這一季的年度球探報告" })).toHaveAttribute("href", "/life/seasons/12/report");
     const growth = await screen.findByRole("list", { name: "賽後卡（新的在前）" });
     expect(within(growth).getByRole("link")).toHaveAttribute("href", "/life/seasons/12/games/24");
@@ -219,7 +219,7 @@ describe("年度球探報告", () => {
     const table = await screen.findByRole("table", { name: "八項屬性：新人時、季末、本季變化與本季高點" });
     const con = within(table).getByRole("row", { name: /接觸/ });
     expect(within(con).getAllByRole("cell").map((c) => c.textContent)).toEqual(["42.00", "51.20", "+9.20", "51.20"]);
-    expect(screen.getByText("於 2026/11/30 產生。")).toBeInTheDocument();
+    expect(screen.getByText("於 2026-11-30 產生。")).toBeInTheDocument();
 
     // 曲線：預設顯示成長最多的屬性（接觸），SVG 有文字說明，另有表格
     expect(screen.getByRole("combobox", { name: "屬性" })).toHaveValue("CON");
@@ -227,8 +227,8 @@ describe("年度球探報告", () => {
     const curveTable = screen.getByRole("table", { name: "接觸逐場數值" });
     expect(within(curveTable).getAllByRole("row")).toHaveLength(5);
     // 有對手時「對某隊」；本人沒出賽的那場（opponent=null）只顯示日期
-    expect(within(curveTable).getByRole("link", { name: "2026/4/5 對 合成藍隊" })).toHaveAttribute("href", "/life/seasons/12/games/501");
-    expect(within(curveTable).getByRole("link", { name: "2026/4/12" })).toHaveAttribute("href", "/life/seasons/12/games/502");
+    expect(within(curveTable).getByRole("link", { name: "2026-04-05 對 合成藍隊" })).toHaveAttribute("href", "/life/seasons/12/games/501");
+    expect(within(curveTable).getByRole("link", { name: "2026-04-12" })).toHaveAttribute("href", "/life/seasons/12/games/502");
     expect(curveTable).toHaveTextContent("不計入成長");
     fireEvent.change(screen.getByRole("combobox", { name: "屬性" }), { target: { value: "STA" } });
     expect(screen.getByRole("table", { name: "續航逐場數值" })).toBeInTheDocument();
@@ -238,10 +238,10 @@ describe("年度球探報告", () => {
     expect(milestones).toHaveTextContent("本季首安");
     expect(within(milestones).getByRole("link")).toHaveAttribute("href", "/life/seasons/12/games/501");
     // 徽章日期用比賽日（awarded_at 是 null），並帶對手
-    expect(within(milestones).getByRole("link")).toHaveTextContent("2026/4/5 對 合成藍隊 的賽後卡");
-    expect(screen.getByRole("list", { name: "挑戰紀念章" })).toHaveTextContent("挑戰達成：敲出安打2026/4/19 對 合成黃隊 的賽後卡");
+    expect(within(milestones).getByRole("link")).toHaveTextContent("2026-04-05 對 合成藍隊 的賽後卡");
+    expect(screen.getByRole("list", { name: "挑戰紀念章" })).toHaveTextContent("挑戰達成：敲出安打2026-04-19 對 合成黃隊 的賽後卡");
     const top = screen.getByRole("list", { name: "單場成長最多的比賽" });
-    expect(top).toHaveTextContent("2026/4/5 對 合成藍隊 的賽後卡");
+    expect(top).toHaveTextContent("2026-04-05 對 合成藍隊 的賽後卡");
     expect(top).toHaveTextContent("八項合計 +4.21，最多的是接觸（+3.51）");
     // MVP 不可觀測：本聯盟未記錄，不是「0 次」
     const mvp = screen.getByRole("heading", { name: "單場 MVP" }).parentElement!;
@@ -261,7 +261,7 @@ describe("年度球探報告", () => {
     expect(batting.querySelector('[data-stat="batting.h"] dd')).toHaveTextContent("14");
     expect(batting.querySelector('[data-stat="batting.bb_hp"] dd')).toHaveTextContent("5");
     expect(within(batting).getByTestId("stat-not-recorded")).toHaveTextContent(
-      "本聯盟未記錄：得分、盜壘、盜壘出局、犧牲觸擊、犧牲高飛、失誤",
+      "本聯盟未記錄：得分、盜壘、盜壘失敗、犧牲觸擊、犧牲高飛、失誤",
     );
     expect(within(batting).queryByText("四壞")).toBeNull();
     expect(within(batting).queryByText("觸身")).toBeNull();
@@ -277,7 +277,7 @@ describe("年度球探報告", () => {
     const { container } = renderAt("/life/seasons/12/report");
     const style = await screen.findByRole("region", { name: "風格" });
     expect(style).toHaveTextContent("這一季的原創風格：接觸與選球（本季成長最多的兩項）");
-    expect(style).toHaveTextContent("對應的球季紀錄：安打 14、打數 32、四死球（保送＋觸身） 5");
+    expect(style).toHaveTextContent("對應的球季紀錄：安打 14、打數 32、四死球（四壞＋觸身） 5");
     expect(container.textContent).not.toMatch(/template_style_comparison_notice|batting\./);
     expect(style).not.toHaveTextContent("模板是");
     expect(screen.queryByTestId("positioning-notice")).toBeNull();
@@ -444,7 +444,7 @@ describe("年度球探報告", () => {
       body: readySummary(12, { version: 2, is_updated: true, trigger_reason: "game_revised", generated_at: "2026-12-05T03:00:00Z" }),
     });
     renderAt("/life/seasons/12/report");
-    expect(await screen.findByText("於 2026/12/5 更新（第 2 版）")).toBeInTheDocument();
+    expect(await screen.findByText("於 2026-12-05 更新（第 2 版）")).toBeInTheDocument();
     expect(screen.getByText(/比賽紀錄修訂或補登後更新。/)).toBeInTheDocument();
   });
 
@@ -460,7 +460,7 @@ describe("年度球探報告", () => {
     });
     renderAt("/life/seasons/12/report");
     const mvp = await screen.findByRole("list", { name: "單場 MVP 的比賽" });
-    expect(within(mvp).getByRole("link", { name: "2026/4/19 對 合成黃隊 的賽後卡" })).toHaveAttribute("href", "/life/seasons/12/games/503");
+    expect(within(mvp).getByRole("link", { name: "2026-04-19 對 合成黃隊 的賽後卡" })).toHaveAttribute("href", "/life/seasons/12/games/503");
     expect(screen.getByRole("region", { name: "風格" })).toHaveTextContent("對應的球季紀錄：出賽 10 場、安打 14、打數 32");
   });
 

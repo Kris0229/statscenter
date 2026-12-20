@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { invitationLinkUrl } from "@/api/client";
 import type { Invitation } from "@/api/types";
+import { formatTaipeiDate } from "@/utils/dateFormat";
 
 /** Shown right after generating an invite link — the one chance to copy it
  * before the dialog closes (the token itself isn't shown again in any list). */
@@ -42,7 +43,7 @@ export function InvitationLinkDialog({
         <DialogHeader title={title} onOpenChange={handleOpenChange} />
         <Text as="p" type="supporting">
           把這個連結傳給對方，對方點開後自己設定帳號密碼即可加入。連結
-          {invitation ? `於 ${new Date(invitation.expires_at).toLocaleDateString()} 前` : ""}
+          {invitation ? `於 ${formatTaipeiDate(invitation.expires_at)} 前` : ""}
           有效。
         </Text>
         <div className="flex items-end gap-2">

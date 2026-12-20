@@ -75,10 +75,10 @@ describe("挑戰頁：試辦預設（只顯示個人目標）", () => {
     expect(screen.getByText(/目前沒有選目標。可以不選/)).toBeInTheDocument();
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(5);
-    for (const label of ["踏上打擊區", "敲出安打", "選到保送", "拿下三振", "一起上場"]) {
+    for (const label of ["踏上打擊區", "敲出安打", "選到四壞", "拿下三振", "一起上場"]) {
       expect(screen.getByRole("radio", { name: new RegExp(label) })).toBeInTheDocument();
     }
-    expect(screen.getByText(/四壞球保送至少 1 次，觸身球不算/)).toBeInTheDocument();
+    expect(screen.getByText(/四壞至少 1 次，觸身球不算/)).toBeInTheDocument();
     expect(screen.getAllByText("不自動判定（原因見上方說明）")).toHaveLength(5);
     // 還沒選目標時，送出按鈕停用（不會自動替玩家選）；沒有「略過」按鈕。
     expect(submitButton()).toHaveAttribute("aria-disabled", "true");
@@ -278,7 +278,7 @@ describe("挑戰頁：狀態與可判定性", () => {
     };
     server.waitingGame = { game_id: 40, game_date: "2026-04-12", opponent: "黃昏測試隊", game_code: "G-40" };
     renderPage();
-    expect(await screen.findByTestId("waiting-for")).toHaveTextContent(/正在等待 2026\/4\/12 對 黃昏測試隊（場次 G-40） ?定稿/);
+    expect(await screen.findByTestId("waiting-for")).toHaveTextContent(/正在等待 2026-04-12 對 黃昏測試隊（場次 G-40） ?定稿/);
   });
 
   it("最近結果：有 last_result 用它；沒有這個欄位時從 recent_results 找最近一筆已結算的", async () => {
@@ -288,9 +288,9 @@ describe("挑戰頁：狀態與可判定性", () => {
     ];
     const first = renderPage();
     const last = await screen.findByTestId("last-result");
-    expect(within(last).getByText("選到保送")).toBeInTheDocument();
+    expect(within(last).getByText("選到四壞")).toBeInTheDocument();
     expect(within(last).getByText(/這場未達成，不影響任何屬性/)).toBeInTheDocument();
-    expect(within(last).getByRole("link", { name: "2026/4/2 的賽後卡" })).toHaveAttribute("href", "/life/games/30");
+    expect(within(last).getByRole("link", { name: "2026-04-02 的賽後卡" })).toHaveAttribute("href", "/life/games/30");
     first.unmount();
 
     server.challenge.last_result = {

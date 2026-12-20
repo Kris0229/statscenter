@@ -30,6 +30,13 @@ def test_export_leaderboards_xlsx_has_batting_and_pitching_sheets(client, db_ses
     header_row = [c.value for c in batting_ws[2]]
     assert "球員" in header_row
     assert "打擊率" in header_row
+    assert "四壞" in header_row
+    assert "盜壘失敗" in header_row
+    assert "保送" not in header_row
+    assert "盜壘刺" not in header_row
+    pitching_header = [c.value for c in wb["投手排行"][2]]
+    assert "四壞" in pitching_header
+    assert "保送" not in pitching_header
     player_names = {row[1].value for row in batting_ws.iter_rows(min_row=3)}
     assert "李耀明" in player_names
 
@@ -65,6 +72,12 @@ def test_export_boxscore_xlsx(client, db_session) -> None:
     assert wb.sheetnames == ["比分", "打擊", "投手"]
 
     batting_ws = wb["打擊"]
+    batting_headers = [c.value for c in batting_ws[1]]
+    assert "四壞" in batting_headers
+    assert "保送" not in batting_headers
+    pitching_headers = [c.value for c in wb["投手"][1]]
+    assert "四壞" in pitching_headers
+    assert "保送" not in pitching_headers
     names = {row[2].value for row in batting_ws.iter_rows(min_row=2)}  # 球隊,打序,姓名,...
     assert "李耀明" in names
     assert "巨人先發" in names

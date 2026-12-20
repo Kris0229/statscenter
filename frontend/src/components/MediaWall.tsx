@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -7,10 +8,11 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2, Play } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
+  ApiError,
   deleteMedia,
   fetchGameMedia,
   resolveMediaUrl,
@@ -20,10 +22,30 @@ import {
 } from "@/api/client";
 import { apiErrorMessage } from "@/api/errorMessages";
 import type { Media } from "@/api/types";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { FormError } from "@/components/FormStatus";
 import { LoadingBlock } from "@/components/Loading";
 import { useMe } from "@/hooks/useMe";
+
+function deleteDialogCopy(media: Media): { title: string; description: string } {
+  if (media.type === "photo") {
+    return {
+      title: "確定要刪除這張照片？",
+      description: "刪除後會永久移除這張照片與檔案，無法復原。",
+    };
+  }
+  if (media.type === "video") {
+    return {
+      title: "確定要刪除這個影片連結？",
+      description: "刪除後會從媒體牆永久移除這個影片連結，無法復原。",
+    };
+  }
+  return {
+    title: "確定要刪除這個連結？",
+    description: "刪除後會從媒體牆永久移除這個連結，無法復原。",
+  };
+}
 
 export function MediaWall({ gameId }: { gameId: number }) {
   const queryClient = useQueryClient();
@@ -37,6 +59,12 @@ export function MediaWall({ gameId }: { gameId: number }) {
   const [linkUrl, setLinkUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Media | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const deletingRef = useRef(false);
 
   function refresh() {
     queryClient.invalidateQueries({ queryKey: ["media", "game", gameId] });
@@ -47,6 +75,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
     if (!file) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await uploadPhoto(gameId, file);
       refresh();
@@ -62,6 +91,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
     if (!linkUrl.trim()) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await uploadMediaLink(gameId, linkType, linkUrl.trim());
       setLinkUrl("");
@@ -74,13 +104,40 @@ export function MediaWall({ gameId }: { gameId: number }) {
   }
 
   async function handleToggleHide(media: Media) {
+    setNotice(null);
     await updateMediaStatus(media.id, media.status === "active" ? "inactive" : "active");
     refresh();
   }
 
-  async function handleDelete(media: Media) {
-    await deleteMedia(media.id);
-    refresh();
+  function openDeleteDialog(media: Media) {
+    setDeleteError(null);
+    setNotice(null);
+    setPreviewFailed(false);
+    setPendingDelete(media);
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDelete || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteMedia(pendingDelete.id);
+      setPendingDelete(null);
+      refresh();
+    } catch (err) {
+      refresh();
+      if (err instanceof ApiError && err.status === 404) {
+        setPendingDelete(null);
+        setDeleteError(null);
+        setNotice("這則內容已被刪除。");
+      } else {
+        setDeleteError(apiErrorMessage(err, "刪除失敗"));
+      }
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
   }
 
   const isAdmin = meQuery.data?.role === "admin";
@@ -93,6 +150,11 @@ export function MediaWall({ gameId }: { gameId: number }) {
       <div className="mb-3">
         <Heading level={2}>媒體牆</Heading>
       </div>
+      {notice && (
+        <div role="status" className="mb-3">
+          <Banner status="info" title={notice} />
+        </div>
+      )}
       {mediaQuery.isLoading && <LoadingBlock />}
       {mediaQuery.data && mediaQuery.data.length === 0 && <EmptyState message="尚無媒體。" />}
 
@@ -136,7 +198,7 @@ export function MediaWall({ gameId }: { gameId: number }) {
                       variant="destructive"
                       size="sm"
                       label="刪除"
-                      onClick={() => handleDelete(m)}
+                      onClick={() => openDeleteDialog(m)}
                     />
                   )}
                 </div>
@@ -185,6 +247,57 @@ export function MediaWall({ gameId }: { gameId: number }) {
         </div>
       )}
       <FormError message={error} />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (deleting) return;
+          if (!open) {
+            setPendingDelete(null);
+            setDeleteError(null);
+            setPreviewFailed(false);
+          }
+        }}
+        title={pendingDelete ? deleteDialogCopy(pendingDelete).title : ""}
+        description={pendingDelete ? deleteDialogCopy(pendingDelete).description : ""}
+        confirmLabel="確認刪除"
+        onConfirm={handleConfirmDelete}
+        busy={deleting}
+        destructive
+      >
+        {pendingDelete && (
+          <div className="grid gap-2">
+            {pendingDelete.type === "photo" ? (
+              previewFailed ? (
+                <Text
+                  as="p"
+                  size="sm"
+                  type="supporting"
+                  className="rounded-md border border-border px-3 py-2"
+                >
+                  無法載入預覽
+                </Text>
+              ) : (
+                <img
+                  src={resolveMediaUrl(pendingDelete.url)}
+                  alt="即將刪除的照片預覽"
+                  onError={() => setPreviewFailed(true)}
+                  className="max-h-40 w-full rounded-md border border-border object-contain"
+                />
+              )
+            ) : (
+              <Text
+                as="p"
+                size="sm"
+                type="supporting"
+                className="break-all rounded-md border border-border px-3 py-2"
+              >
+                {pendingDelete.url}
+              </Text>
+            )}
+            <FormError message={deleteError} />
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

@@ -104,12 +104,12 @@ export const STAT_LABEL: Record<CheckStat, string> = {
   h: "安打",
   r: "得分",
   so: "三振",
-  bb_hp: "保送＋觸身",
+  bb_hp: "四壞＋觸身",
 };
 
 const ROLE_STAT_LABEL: Record<CheckTotal["role"], Record<CheckStat, string>> = {
-  batting: { h: "打者安打合計", r: "打者得分合計", so: "打者三振合計", bb_hp: "打者保送＋觸身合計" },
-  pitching: { h: "投手被安打合計", r: "投手失分合計", so: "投手三振合計", bb_hp: "投手保送＋觸身合計" },
+  batting: { h: "打者安打合計", r: "打者得分合計", so: "打者三振合計", bb_hp: "打者四壞＋觸身合計" },
+  pitching: { h: "投手被安打合計", r: "投手失分合計", so: "投手三振合計", bb_hp: "投手四壞＋觸身合計" },
   innings: { h: "逐局得分合計", r: "逐局得分合計", so: "逐局得分合計", bb_hp: "逐局得分合計" },
 };
 

@@ -314,13 +314,14 @@ class CloseCharacterCountsOut(BaseModel):
 
 
 class CloseUnfinishedGameOut(BaseModel):
-    """未完成比賽的公開賽程摘要（僅含比賽日、主客隊名與狀態，不含私人內容）。"""
+    """未完成比賽的公開賽程摘要（僅含比賽日、主客隊名、狀態與資料版本，不含私人內容）。"""
 
     game_id: int
     game_date: str
     home_team_name: str
     away_team_name: str
     status: str
+    data_version: int = 0
 
 
 class SeasonCloseCheckOut(BaseModel):

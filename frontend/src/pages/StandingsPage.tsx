@@ -65,7 +65,7 @@ export function StandingsPage() {
           value={seasonId !== undefined ? String(seasonId) : "current"}
           onChange={(v) => setSeasonId(v === "current" ? undefined : Number(v))}
           options={seasonOptions}
-          width={160}
+          width={220}
         />
 
         {isAdmin && (
@@ -115,36 +115,46 @@ function StandingsTable({
           <Heading level={2}>{group.division ?? "未分組"}</Heading>
         </div>
       )}
-      <Table hasHover>
+      <Table hasHover density="compact">
         <TableHeader>
           <TableRow isHeaderRow>
-            <TableHeaderCell className="text-center">名次</TableHeaderCell>
-            <TableHeaderCell>球隊</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝</TableHeaderCell>
-            <TableHeaderCell className="text-center">敗</TableHeaderCell>
-            <TableHeaderCell className="text-center">和</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝率</TableHeaderCell>
-            <TableHeaderCell className="text-center">勝差</TableHeaderCell>
-            <TableHeaderCell className="hidden text-center md:table-cell">得分</TableHeaderCell>
-            <TableHeaderCell className="hidden text-center md:table-cell">失分</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">名次</TableHeaderCell>
+            <TableHeaderCell className="sticky left-0 z-10 whitespace-nowrap bg-card md:static">
+              球隊
+            </TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">敗</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">和</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝率</TableHeaderCell>
+            <TableHeaderCell className="whitespace-nowrap text-center">勝差</TableHeaderCell>
+            <TableHeaderCell className="hidden whitespace-nowrap text-center md:table-cell">
+              得分
+            </TableHeaderCell>
+            <TableHeaderCell className="hidden whitespace-nowrap text-center md:table-cell">
+              失分
+            </TableHeaderCell>
           </TableRow>
         </TableHeader>
         <TableBody>
           {group.teams.map((row: StandingsTeamRow) => (
             <TableRow key={row.team_id}>
-              <TableCell className="stat-figure text-center">{row.rank}</TableCell>
-              <TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.rank}</TableCell>
+              <TableCell className="sticky left-0 z-10 whitespace-nowrap bg-card md:static">
                 <Text weight="medium">{row.team_name}</Text>
               </TableCell>
-              <TableCell className="stat-figure text-center">{row.wins}</TableCell>
-              <TableCell className="stat-figure text-center">{row.losses}</TableCell>
-              <TableCell className="stat-figure text-center">{row.ties}</TableCell>
-              <TableCell className="stat-figure text-center">{fmtPct(row.win_pct)}</TableCell>
-              <TableCell className="stat-figure text-center">{fmtGB(row.games_back)}</TableCell>
-              <TableCell className="stat-figure hidden text-center md:table-cell">
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.wins}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.losses}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">{row.ties}</TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">
+                {fmtPct(row.win_pct)}
+              </TableCell>
+              <TableCell className="stat-figure whitespace-nowrap text-center">
+                {fmtGB(row.games_back)}
+              </TableCell>
+              <TableCell className="stat-figure hidden whitespace-nowrap text-center md:table-cell">
                 {row.runs_for}
               </TableCell>
-              <TableCell className="stat-figure hidden text-center md:table-cell">
+              <TableCell className="stat-figure hidden whitespace-nowrap text-center md:table-cell">
                 {row.runs_against}
               </TableCell>
             </TableRow>

@@ -39,7 +39,7 @@ export function PublicReportsPage() {
             value={seasonId !== undefined ? String(seasonId) : "all"}
             onChange={(v) => setSeasonId(v === "all" ? undefined : Number(v))}
             options={seasonOptions}
-            width={180}
+            width={260}
           />
         )}
       </div>

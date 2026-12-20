@@ -99,9 +99,9 @@ describe("挑戰、徽章、修訂代碼對照涵蓋契約的完整值域", () =
 
   it("等待中的場次：有欄位就顯示比賽日、對手、場次；沒有就回 null", () => {
     expect(waitingGameText({ game_id: 9, game_date: "2026-04-12", opponent: "黃昏測試隊", game_code: "G-12" })).toBe(
-      "2026/4/12 對 黃昏測試隊（場次 G-12）",
+      "2026-04-12 對 黃昏測試隊（場次 G-12）",
     );
-    expect(waitingGameText({ game_date: "2026-04-12", opponent: { name: "黃昏測試隊" } })).toBe("2026/4/12 對 黃昏測試隊");
+    expect(waitingGameText({ game_date: "2026-04-12", opponent: { name: "黃昏測試隊" } })).toBe("2026-04-12 對 黃昏測試隊");
     expect(waitingGameText({ opponent_name: "黃昏測試隊" })).toBe("對 黃昏測試隊");
     expect(waitingGameText(null)).toBeNull();
     expect(waitingGameText(undefined)).toBeNull();

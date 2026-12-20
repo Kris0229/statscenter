@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError
 
 from app.api.admin_leagues import router as admin_leagues_router
 from app.api.auth import router as auth_router
@@ -24,6 +25,11 @@ from app.api.standings import router as standings_router
 from app.api.teams import router as teams_router
 from app.core.config import get_settings
 from app.core.db_gate import DbGate, DbGateMiddleware
+from app.core.text_validation import (
+    RejectInvalidTextMiddleware,
+    invalid_text_db_error_handler,
+    invalid_text_encode_error_handler,
+)
 from app.life.api import LifeNoStoreMiddleware
 from app.life.api import router as life_router
 from app.core.errors import ApiError, api_error_handler
@@ -45,6 +51,10 @@ if settings.DB_GATE_ENABLED:
         DbGateMiddleware, gate=app.state.db_gate, exempt_paths=frozenset({"/api/v1/health"})
     )
 
+# 全域拒絕 NUL 與孤立代理字元（T44）：位在 CORS 與 LifeNoStore 內層、DbGate 外層，
+# 壞字元請求不佔資料庫名額，回 422 時仍帶 CORS 與 /api/v1/life 的 no-store 標頭。
+app.add_middleware(RejectInvalidTextMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -54,6 +64,10 @@ app.add_middleware(
 )
 
 app.add_exception_handler(ApiError, api_error_handler)
+# 兜底（T46）：middleware 看不到的路徑（multipart、超過 2 MiB、UTF-16 JSON），
+# 無效字元到資料庫才失敗時轉成同樣的 422；認不出的錯誤照常 500。
+app.add_exception_handler(DataError, invalid_text_db_error_handler)
+app.add_exception_handler(UnicodeEncodeError, invalid_text_encode_error_handler)
 
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")

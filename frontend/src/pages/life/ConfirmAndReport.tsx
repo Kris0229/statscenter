@@ -11,6 +11,7 @@ import { LIFE_HOME_PATH } from "@/life/paths";
 
 import { AttributeTable } from "./AttributeTable";
 import { RadarChart } from "./RadarChart";
+import { formatTaipeiDateTime } from "@/utils/dateFormat";
 
 /** 確認：核對八項合計、流派、開通時間、季內鎖定說明（規格 §13.1）。 */
 export function ConfirmStep({
@@ -79,15 +80,6 @@ export function ConfirmStep({
   );
 }
 
-const TAIPEI = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
 export interface ReportData {
   attributes: Record<AttributeCode, number>;
   total: number;
@@ -138,7 +130,7 @@ export function ScoutReport({
         {data.activatedAt && (
           <p className="flex items-center gap-2">
             <CalendarClock aria-hidden className="size-4 shrink-0" />
-            <Text>開通時間：{TAIPEI.format(new Date(data.activatedAt))}（台北時間）</Text>
+            <Text>開通時間：{formatTaipeiDateTime(data.activatedAt)}（台北時間）</Text>
           </p>
         )}
         <p className="flex items-center gap-2">

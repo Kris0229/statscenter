@@ -4,6 +4,7 @@
 import type { MilestoneProgress, WaitingGame } from "@/api/life";
 
 import { NOT_RECORDED_TEXT, gameDateText } from "./cardCodes";
+import { formatTaipeiDateTime } from "@/utils/dateFormat";
 
 export { NOT_RECORDED_TEXT };
 
@@ -15,7 +16,7 @@ export const BADGE_LABELS: Record<string, { label: string; kind: "milestone" | "
   season_games_10: { label: "本季第 10 場出賽", kind: "milestone" },
   challenge_plate_appearance: { label: "挑戰達成：踏上打擊區", kind: "challenge" },
   challenge_hit: { label: "挑戰達成：敲出安打", kind: "challenge" },
-  challenge_walk: { label: "挑戰達成：選到保送", kind: "challenge" },
+  challenge_walk: { label: "挑戰達成：選到四壞", kind: "challenge" },
   challenge_strikeout: { label: "挑戰達成：拿下三振", kind: "challenge" },
   challenge_appearance: { label: "挑戰達成：一起上場", kind: "challenge" },
 };
@@ -47,9 +48,9 @@ export const CHALLENGE_TARGETS: Record<string, { label: string; condition: strin
   },
   hit: { label: "敲出安打", condition: "安打至少 1 支。", record: "個人打擊紀錄" },
   walk: {
-    label: "選到保送",
-    condition: "四壞球保送至少 1 次，觸身球不算。",
-    record: "需要聯盟把四壞球和觸身球分開記錄",
+    label: "選到四壞",
+    condition: "四壞至少 1 次，觸身球不算。",
+    record: "需要聯盟把四壞和觸身球分開記錄",
   },
   strikeout: {
     label: "拿下三振",
@@ -130,8 +131,7 @@ export function waitingGameText(game: WaitingGame | null | undefined): string | 
           : null;
   const code = typeof game.game_code === "string" && game.game_code ? game.game_code : null;
   if (!date && !opp && !code) return null;
-  const [y, m, d] = (date ?? "").split("-");
-  const dateText = date && y && m && d ? `${y}/${Number(m)}/${Number(d)}` : date;
+  const dateText = date ? gameDateText(date) : null;
   return [dateText, opp ? `對 ${opp}` : null].filter(Boolean).join(" ") + (code ? `（場次 ${code}）` : "");
 }
 
@@ -157,20 +157,10 @@ export function isLater(a: string | null | undefined, b: string | null | undefin
   return Number.isFinite(ta) && Number.isFinite(tb) && ta > tb;
 }
 
-const TAIPEI = new Intl.DateTimeFormat("zh-TW", {
-  timeZone: "Asia/Taipei",
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-/** UTC ISO 時間 → 台北時間文字。 */
+/** UTC ISO 時間 → 台北時間文字（YYYY-MM-DD HH:MM）。 */
 export function taipeiTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? `${TAIPEI.format(new Date(t))}（台北時間）` : "—";
+  const formatted = formatTaipeiDateTime(iso);
+  return formatted === "—" ? "—" : `${formatted}（台北時間）`;
 }
 
 /** 一個里程碑的進度文字。資料不可用時「本聯盟未記錄」，不顯示 0。 */

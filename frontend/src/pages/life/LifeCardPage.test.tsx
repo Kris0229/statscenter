@@ -84,7 +84,7 @@ describe("單張賽後卡", () => {
     renderCard(24);
 
     const first = await screen.findByRole("region", { name: "比賽與個人紀錄" });
-    expect(within(first).getByText("2026/4/5")).toBeInTheDocument();
+    expect(within(first).getByText("2026-04-05")).toBeInTheDocument();
     expect(within(first).getByText("黃昏測試隊")).toBeInTheDocument();
     expect(within(first).getByText(/1：3（敗）/)).toBeInTheDocument();
     const batting = within(first).getByRole("region", { name: "打擊" });
@@ -259,13 +259,13 @@ describe("單張賽後卡", () => {
     expect(within(def).getByText("守備零失誤：本聯盟未記錄，這項不計入")).toBeInTheDocument();
   });
 
-  it("保送、觸身沒有分開記錄（試辦預設）：顯示一格四死球合計，值用後端的 bb_hp；投手被安打顯示本聯盟未記錄", async () => {
+  it("四壞、觸身沒有分開記錄（試辦預設）：顯示一格四死球合計，值用後端的 bb_hp；投手被安打顯示本聯盟未記錄", async () => {
     server = activeServer();
     server.putCard(twoWayCard(30, "2026-04-20"));
     vi.stubGlobal("fetch", server.fetch);
     renderCard(30);
     const batting = await screen.findByRole("region", { name: "打擊" });
-    expect(within(batting).getByText("四死球（保送＋觸身）").nextSibling).toHaveTextContent("1");
+    expect(within(batting).getByText("四死球（四壞＋觸身）").nextSibling).toHaveTextContent("1");
     expect(within(batting).queryByText("四壞")).not.toBeInTheDocument();
     expect(within(batting).queryByText("觸身")).not.toBeInTheDocument();
     expect(within(batting).getByTestId("stat-not-recorded")).toHaveTextContent("得分");
@@ -275,7 +275,7 @@ describe("單張賽後卡", () => {
     expect(within(pitching).getByText("三振").nextSibling).toHaveTextContent("3");
   });
 
-  it("保送、觸身有分開記錄：照原本分開顯示；bb_hp 也未記錄時才顯示本聯盟未記錄", async () => {
+  it("四壞、觸身有分開記錄：照原本分開顯示；bb_hp 也未記錄時才顯示本聯盟未記錄", async () => {
     server = activeServer();
     const separate = specExampleCard(60, "2026-06-01");
     separate.stats!.not_recorded = separate.stats!.not_recorded.filter((f) => f !== "batting.bb" && f !== "batting.hp");
@@ -290,12 +290,12 @@ describe("單張賽後卡", () => {
     const batting = await screen.findByRole("region", { name: "打擊" });
     expect(within(batting).getByText("四壞").nextSibling).toHaveTextContent("1");
     expect(within(batting).getByText("觸身").nextSibling).toHaveTextContent("0");
-    expect(within(batting).queryByText("四死球（保送＋觸身）")).not.toBeInTheDocument();
+    expect(within(batting).queryByText("四死球（四壞＋觸身）")).not.toBeInTheDocument();
     view.unmount();
 
     renderCard(61);
     const batting2 = await screen.findByRole("region", { name: "打擊" });
-    expect(within(batting2).getByTestId("stat-not-recorded")).toHaveTextContent("四死球（保送＋觸身）");
+    expect(within(batting2).getByTestId("stat-not-recorded")).toHaveTextContent("四死球（四壞＋觸身）");
     expect(batting2.querySelector('[data-stat="batting.bb_hp"]')).toBeNull();
   });
 
@@ -316,7 +316,8 @@ describe("單張賽後卡", () => {
     expect(within(spd).getByText("狀態調整期")).toBeInTheDocument();
     expect(within(spd.querySelector(".life-attr-head") as HTMLElement).getByText("-0.30")).toBeInTheDocument();
     expect(spd.querySelector("[data-trend='adjusting'] svg")).not.toBeNull();
-    expect(document.body.textContent).not.toMatch(/下降|退步|懲罰|失敗|排名/);
+    expect(spd.textContent).not.toMatch(/下降|退步|懲罰|失敗|排名/);
+    expect((document.body.textContent ?? "").replaceAll("盜壘失敗", "")).not.toMatch(/下降|退步|懲罰|失敗|排名/);
   });
 
   it("不計成長的場次依原因顯示中性說明；不認得的代碼顯示通用說明、不顯示原始代碼", async () => {

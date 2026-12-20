@@ -575,7 +575,7 @@ describe("ScoreEntryPage save conflicts and reopening (T33)", () => {
     expect(server.status).toBe("final");
   });
 
-  it("finalized meanwhile: confirming reopens with the latest version and reloads as editable", async () => {
+  it("finalized meanwhile: requires reason in shared dialog, then reopens with latest version and reloads as editable", async () => {
     m.reopenGame.mockImplementation(async (_id, _reason, version) => {
       if (server.status !== "final" || version !== server.version) conflict();
       server.status = "reopened";
@@ -589,15 +589,43 @@ describe("ScoreEntryPage save conflicts and reopening (T33)", () => {
 
     fireEvent.click(within(alert).getByRole("button", { name: "重新開放修訂" }));
     const dialog = await screen.findByRole("dialog");
+
+    // 空白原因會被阻擋，不會直接用固定文字送出
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
+    expect(within(dialog).getByText("請填寫重開修訂原因。")).toBeInTheDocument();
+    expect(m.reopenGame).not.toHaveBeenCalled();
+
+    // 填寫原因後送出並以使用者輸入的原因呼叫 API
+    const reasonInput = within(dialog).getByLabelText(/重開修訂原因/);
+    fireEvent.change(reasonInput, { target: { value: "  補登第七局紀錄  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
 
     await waitFor(() => expect(m.reopenGame).toHaveBeenCalledTimes(1));
     const [id, reason, version] = m.reopenGame.mock.calls[0];
     expect(id).toBe(GAME_ID);
-    expect(reason.trim()).not.toBe("");
+    expect(reason).toBe("補登第七局紀錄");
     expect(version).toBe(server.version);
     expect(server.status).toBe("reopened");
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     await waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-disabled", "true"));
+  });
+
+  it("finalized meanwhile: keeps shared reopen dialog open and shows error on version conflict", async () => {
+    m.reopenGame.mockImplementation(async () => {
+      conflict();
+    });
+    await renderPage();
+    server.status = "final";
+    server.version += 1;
+    fireEvent.click(saveButton());
+    const alert = await screen.findByRole("alert");
+
+    fireEvent.click(within(alert).getByRole("button", { name: "重新開放修訂" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/重開修訂原因/), { target: { value: "重算安打" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新開放修訂" }));
+
+    expect(await within(dialog).findByText(/資料已被其他人更新/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

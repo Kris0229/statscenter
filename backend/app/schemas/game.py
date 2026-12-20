@@ -1,6 +1,7 @@
 from datetime import date, datetime, time
 
 from pydantic import BaseModel
+from app.schemas.enum_fields import GameStatus
 
 
 class GameOut(BaseModel):
@@ -41,7 +42,7 @@ class GameCreate(BaseModel):
 
 
 class GameUpdate(BaseModel):
-    status: str | None = None  # 'scheduled'|'in_progress'|'postponed'|'cancelled' — not 'final', use /finalize
+    status: GameStatus | None = None  # not 'final' (rejected in the endpoint) — use /finalize
     venue: str | None = None
     start_time: time | None = None
     game_type: str | None = None
