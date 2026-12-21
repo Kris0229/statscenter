@@ -9221,3 +9221,51 @@ NBSP 等 Unicode 空白開頭或結尾的舊帳號：照常登入，也不會被
 
 ### 執行方式與環境
 - 暫存庫 `statscenter_rvm03c_live_20261220` 結束已刪除（`psql -lqt` 確認無殘留）；本機服務（`18851`、`15851`）已終止（`lsof` 確認無殘留）；PDF 轉圖輸出於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.FcfNAVph0M`；未讀 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`。
+
+
+## T51 — 審查 1
+- **結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 2
+- **必修項目**：無
+- **審查範圍**：T51（`public.invitations` 啟用 RLS）。工作樹內 `backend/` 與 `frontend/` 改動僅限以下 T51 檔案（基準 `025b9f7`）：
+  - 新增：`backend/app/migrations/versions/20261221_0024_enable_rls_invitations.py`、`handoff/t38/migrate_0024.sql`
+  - 修改：`backend/tests/test_migrations.py`、`backend/tests/test_life_settlement.py`（另 `handoff/BASEBALL_LIFE_TASKS.md` 僅新增 T51 追蹤列）
+  - 確認無其他 `backend/` 或 `frontend/` 改動。
+
+### 實跑指令與結果
+| 驗證項目 | 結果 |
+|---|---|
+| `cd backend && .venv/bin/ruff check app tests` | 通過（`All checks passed!`） |
+| 全套 `pytest -q`（專用暫存庫 `statscenter_rvt51_pytest_20261221`、`STORAGE_BACKEND=local`、暫存 `MEDIA_LOCAL_DIR`，結束已刪庫） | **992 passed**, 1 warning（Starlette `httpx` deprecation）in 384.51s |
+| `alembic upgrade 20261220_0023:head --sql` 離線輸出比對 | 與 `handoff/t38/migrate_0024.sql` L22–26 逐字一致，無手改 |
+| 本機暫存庫實測 `migrate_0024.sql`（`statscenter_rvt51_sql_20261221` vs `statscenter_rvt51_alembic_20261221`，含模擬 `backup_20261221` 與 `public.roster_change_requests`） | 從 `20261220_0023` 執行成功；40 個 `public` relation 狀態與 `pg_dump --schema-only`（3,940 行，除隨機 `\restrict` token 外）與 `alembic upgrade head` **完全一致**；第二次重跑於 L18 被擋（exit code 3，維持 `20261221_0024`） |
+| 負面與回滾實測（不開 `ON_ERROR_STOP`，模擬 SQL Editor 執行到 `COMMIT;`） | (a) 版本 `0022` 觸發 L18 `RAISE EXCEPTION` → `ROLLBACK`；(b) 新增 `public.adhoc_no_rls` 觸發 L44 結尾檢查 → `ROLLBACK`，`ver=20261220_0023`、`invitations.relrowsecurity=f`；(c) `public.users` 設 `FORCE` 觸發 L44 結尾檢查 → `ROLLBACK`，`ver=20261220_0023`、`invitations.relrowsecurity=f` |
+| RLS 角色實測（`rvt51_anon_test` 與 `rvt51_owner_test`，皆為 `NOSUPERUSER NOBYPASSRLS`） | 非擁有者 `anon` 具完整表權限仍 `SELECT=0`、`INSERT` 報 RLS 違規（exit 1）、`UPDATE 0`、`DELETE 0`；非 superuser 表擁有者 `owner` 可正常 `SELECT=1`、`UPDATE 1` |
+| 防回歸負面測試（`statscenter_rvt51_neg_20261221`） | 建 `public.future_forgot_rls` 不開 RLS → `_public_tables_without_rls` 立刻抓出 `{'future_forgot_rls'}`；加 `FORCE` → `_public_tables_with_forced_rls` 立刻抓出 `{'future_forgot_rls'}` |
+
+### 逐項審查結果
+1. **Migration `0024` 與 downgrade 正確性**：
+   - `revision = "20261221_0024"`、`down_revision = "20261220_0023"`，銜接正確。
+   - `upgrade()` 僅執行 `ALTER TABLE public.invitations ENABLE ROW LEVEL SECURITY`（不建 policy、不設 `FORCE`），與 `0010`/`0011`/`0014`/`0015`/`0018`–`0022` 完全一致；`downgrade()` 執行 `ALTER TABLE public.invitations DISABLE ROW LEVEL SECURITY`，不動任何資料，升降循環已在 `test_0024_enables_rls_on_invitations_and_downgrades_cleanly` 與獨立實驗驗證通過。
+2. **「後端連線角色不受 RLS 影響」判斷查證**：
+   - 對照 `DEPLOY.md:35`、`backend/.env.example:8`、`handoff/t38/ROLLOUT.md:96`，後端透過 `DATABASE_URL` 以 Supabase `postgres`（`postgres.<project_ref>`）連線；`backend/app/db/session.py` 走純 SQLAlchemy 連線，`backend/app/services/storage.py` 僅於圖片儲存使用 `SUPABASE_URL`/`SUPABASE_SERVICE_KEY`，全後端未經 PostgREST 查資料表。
+   - 既有 33 張 `public` 資料表（`0010`、`0014`、`0015`、`0018`–`0022`）皆採相同「開啟 RLS、無 policy、無 `FORCE`」模型並在正式環境正常運作；獨立實測亦驗證即使非 superuser 且 `NOBYPASSRLS`，只要為表擁有者且未設 `FORCE`，讀寫 `public.invitations` 均不受限，而模擬 PostgREST `anon` 角色完全無法讀寫。此判斷成立。
+   - 附註：此前提仰賴後端持續以表擁有者（或具 `BYPASSRLS` 角色）連線；若未來改用低權限非 owner DB role，將影響全站所有表（不只 `invitations`），需另行設計 policy 或角色屬性。
+3. **`backend/tests/test_life_settlement.py` 改動**：
+   - 僅修改 `_drop_token_version_added_above`（L903–915），由硬編碼 `!= "20261220_0023"` 改為以 `ScriptDirectory.iterate_revisions(current, "base")` 檢查 `"20261220_0023" not in applied`。原因正確：`test_o01_...` 在 `finally` 重複呼叫該輔助函式時，若 `head` 已是 `0024`，舊寫法會誤將 `0023` 正常建立的 `users.token_version` 刪除。測試本體與所有斷言完全未改動、未削弱。
+4. **`backend/tests/test_migrations.py` 新測試防回歸能力**：
+   - `test_upgrade_head_on_empty_db` 與 `test_downgrade_base_then_upgrade_head_is_clean` 皆斷言 `_public_tables_without_rls(conn) == set()`（查詢 `pg_class` 條件為 `n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity`，涵蓋 `alembic_version` 與任何新建一般表／分區表），加上 `test_upgrade_head_on_empty_db` 同時斷言 `_public_tables_with_forced_rls(conn) == set()`。
+   - 負面測試確認未來任何 migration 新增 `public` 資料表漏開 RLS 或誤設 `FORCE` 皆會立即失敗。
+5. **`handoff/t38/migrate_0024.sql` 結尾全表檢查對正式環境非 migration 表的影響與回滾安全性**：
+   - **`backup_*` 與 Supabase 系統 schema（`auth`/`storage`/`realtime`/`extensions` 等）**：結尾檢查限定 `n.nspname = 'public'`，不會掃到其他 schema，已實測 `backup_20261221` 含未開 RLS 表不影響升級。
+   - **Materialized view／view（如 `mv_batting_season`、`mv_pitching_season`）**：`relkind IN ('r', 'p')` 已正確排除非表物件。
+   - **`public.roster_change_requests`**：`20260903_0011` 已於 `0011` 對其 `ENABLE ROW LEVEL SECURITY`（不設 `FORCE`），且 Kris 已在 Supabase 後台確認正式庫除 `invitations` 外其餘表皆已開啟 RLS，實測不會誤擋。
+   - **萬一正式庫 `public` 仍有未知的未開 RLS 表（或手動建表／裝在 `public` 的 extension 表）而觸發結尾檢查**：整份腳本包在 `BEGIN; ... COMMIT;` 單一交易內，實測即使未設 `ON_ERROR_STOP` 一路跑到 `COMMIT;`，Postgres 仍會把已中止的交易轉為 `ROLLBACK`，`alembic_version` 維持 `20261220_0023`、`invitations.relrowsecurity` 維持 `false`，零殘留變更，並直接印出缺漏表名供判斷處理。
+
+### 細節（非必修）
+1. `backend/tests/test_migrations.py:64-68`：`test_downgrade_base_then_upgrade_head_is_clean` 在二次 `upgrade head` 後驗證了 `_public_tables_without_rls(conn) == set()`，可選擇性一併補上 `_public_tables_with_forced_rls(conn) == set()` 與 `test_upgrade_head_on_empty_db:47` 對齊。
+2. `backend/tests/test_life_settlement.py:912`：`_drop_token_version_added_above` 若在資料庫為空（`current is None`）時被呼叫，Alembic `iterate_revisions(None, "base")` 會展開全部 revisions（含 `0023`）而跳過 DROP；雖現行呼叫路徑必定已有 revision（`0018` 或 `head`），若要更防呆可在 `current is None` 時直接視為空集合。
+
+### 執行方式與環境
+- 專用暫存庫（`statscenter_rvt51_pytest_20261221`、`statscenter_rvt51_sql_20261221`、`statscenter_rvt51_alembic_20261221`、`statscenter_rvt51_neg_20261221`）與暫存測試角色（`rvt51_anon_test`、`rvt51_owner_test`）皆已刪除，已透過 `psql` 確認零殘留。
+- 未讀取 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`；`git status --short` 確認 `fixtures/golden/` 未受改動。

@@ -904,9 +904,13 @@ def _drop_token_version_added_above(db_engine, cfg) -> None:
     """Undo the hand-added users.token_version (see the test below) while the
     schema is still below 0023, so upgrading to head can add it normally."""
     from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
 
     with db_engine.begin() as conn:
-        if MigrationContext.configure(conn).get_current_revision() != "20261220_0023":
+        current = MigrationContext.configure(conn).get_current_revision()
+        # 0023 or anything after it (e.g. head) already owns the column.
+        applied = {r.revision for r in ScriptDirectory.from_config(cfg).iterate_revisions(current, "base")}
+        if "20261220_0023" not in applied:
             conn.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS token_version"))
 
 

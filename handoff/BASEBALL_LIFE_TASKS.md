@@ -88,3 +88,4 @@ BL05–07 與 BL08–09 可分線。B 完成時仍缺完整修訂重播，只在
 | T49 確認視窗與表單的收尾 | pass | M03 發現與 T48 審查 2 細節：作廢比賽改用站內確認視窗；計分表的重新開放修訂加必填原因；「我的球隊」撤銷邀請加確認視窗；第一次建立賽季表單標籤折行；手動新增賽程 5xx 訊息、重複報讀、eslint 警告。撰寫 sc-coder2，審查 sc-reviewer-claude |
 | 真實資料影子試算 | 放棄 | Kris 2026-12-21 決定不做 |
 | T50 媒體牆刪除加確認視窗 | pass（第二次審查） | Kris 2026-12-21：媒體牆「刪除」目前按下即刪，加上站內確認視窗。撰寫 sc-coder2，審查 sc-reviewer-claude |
+| T51 invitations 表開啟 RLS | pass | Kris 2026-12-21 確認正式資料庫的 invitations 顯示 RLS disabled（其餘表都已開啟）。新增 migration 0024 補上。撰寫 sc-coder，審查 sc-reviewer-agy |

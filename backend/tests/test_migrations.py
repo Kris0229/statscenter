@@ -9,7 +9,28 @@ EXPECTED_TABLES = {
     "games", "season_rosters", "game_lineups", "game_innings", "game_team_totals",
     "batting_lines", "pitching_lines",
     "media", "reports", "report_images", "audit_logs", "league_memberships", "refresh_tokens",
+    "invitations",
 }
+
+HEAD = "20261221_0024"
+
+
+def _public_tables_without_rls(conn) -> set[str]:
+    """Tables in public (alembic_version included) with RLS disabled.
+    Every table must have it on: Supabase's PostgREST exposes the whole
+    public schema to the anon key (see 20260903_0010)."""
+    return set(conn.execute(text(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity"
+    )).scalars())
+
+
+def _public_tables_with_forced_rls(conn) -> set[str]:
+    """FORCE would make RLS apply to the table owner, i.e. this backend."""
+    return set(conn.execute(text(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND c.relforcerowsecurity"
+    )).scalars())
 
 
 def test_upgrade_head_on_empty_db(db_engine) -> None:
@@ -21,6 +42,9 @@ def test_upgrade_head_on_empty_db(db_engine) -> None:
 
     with db_engine.connect() as conn:
         tables = set(inspect(conn).get_table_names())
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == HEAD
+        assert _public_tables_without_rls(conn) == set()
+        assert _public_tables_with_forced_rls(conn) == set()
     assert EXPECTED_TABLES.issubset(tables)
 
 
@@ -40,6 +64,7 @@ def test_downgrade_base_then_upgrade_head_is_clean(db_engine) -> None:
     command.upgrade(cfg, "head")
     with db_engine.connect() as conn:
         tables = set(inspect(conn).get_table_names())
+        assert _public_tables_without_rls(conn) == set()
     assert EXPECTED_TABLES.issubset(tables)
 
 
@@ -367,5 +392,47 @@ def test_0023_users_token_version_defaults_0_and_downgrades_cleanly(db_engine) -
         command.upgrade(cfg, "20261220_0023")
         with db_engine.connect() as conn:
             assert conn.execute(text("SELECT count(*) FROM users WHERE token_version = 0")).scalar_one() == 2
+    finally:
+        _reset_to(db_engine, "head")
+
+
+# --- 20261221_0024 RLS on invitations (T51) ---
+
+
+def _invitations_rls(conn) -> tuple[bool, bool]:
+    return tuple(conn.execute(text(
+        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+        "WHERE relname = 'invitations' AND relnamespace = 'public'::regnamespace"
+    )).one())
+
+
+def test_0024_enables_rls_on_invitations_and_downgrades_cleanly(db_engine) -> None:
+    cfg = alembic_config()
+    _reset_to(db_engine, "20261220_0023")
+    try:
+        with db_engine.connect() as conn:
+            # The gap this migration closes: invitations was the only table left without RLS.
+            assert _public_tables_without_rls(conn) == {"invitations"}
+
+        command.upgrade(cfg, "20261221_0024")
+        with db_engine.connect() as conn:
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261221_0024"
+            assert _invitations_rls(conn) == (True, False)
+            assert _public_tables_without_rls(conn) == set()
+            # The backend's own role owns the table, so RLS without FORCE doesn't restrict it.
+            assert conn.execute(text(
+                "SELECT tableowner = current_user FROM pg_tables "
+                "WHERE schemaname = 'public' AND tablename = 'invitations'"
+            )).scalar_one() is True
+            assert conn.execute(text("SELECT count(*) FROM invitations")).scalar_one() == 0
+
+        command.downgrade(cfg, "20261220_0023")
+        with db_engine.connect() as conn:
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261220_0023"
+            assert _invitations_rls(conn) == (False, False)
+
+        command.upgrade(cfg, "20261221_0024")
+        with db_engine.connect() as conn:
+            assert _invitations_rls(conn) == (True, False)
     finally:
         _reset_to(db_engine, "head")
