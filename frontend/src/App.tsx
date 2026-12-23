@@ -1,9 +1,9 @@
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Outlet, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
 import { RequireAuth } from "./components/RequireAuth";
 import { RequireDesktop } from "./components/RequireDesktop";
-import { RedirectSuperAdmin, RequireLeagueForSuperAdmin, RequireRole } from "./components/RequireRole";
+import { HomeRedirect, RedirectSuperAdmin, RequireLeagueForSuperAdmin, RequireRole } from "./components/RequireRole";
 import { LeaguesPage } from "./pages/admin/LeaguesPage";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { BoxscorePage } from "./pages/BoxscorePage";
@@ -50,6 +50,7 @@ export function App() {
           </RequireAuth>
         }
       >
+        <Route path="/" element={<HomeRedirect />} />
         <Route
           element={
             <RequireLeagueForSuperAdmin>
@@ -189,7 +190,6 @@ export function App() {
               </RequireRole>
             }
           />
-          <Route path="/" element={<Navigate to="/games" replace />} />
         </Route>
         <Route path="/account/password" element={<ChangePasswordPage />} />
         <Route
@@ -200,6 +200,7 @@ export function App() {
             </RequireRole>
           }
         />
+        <Route path="*" element={<HomeRedirect />} />
       </Route>
     </Routes>
   );

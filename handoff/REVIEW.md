@@ -9269,3 +9269,187 @@ NBSP 等 Unicode 空白開頭或結尾的舊帳號：照常登入，也不會被
 ### 執行方式與環境
 - 專用暫存庫（`statscenter_rvt51_pytest_20261221`、`statscenter_rvt51_sql_20261221`、`statscenter_rvt51_alembic_20261221`、`statscenter_rvt51_neg_20261221`）與暫存測試角色（`rvt51_anon_test`、`rvt51_owner_test`）皆已刪除，已透過 `psql` 確認零殘留。
 - 未讀取 `backend/.env`、未連正式環境、未執行任何 git 寫入或 `git checkout`；`git status --short` 確認 `fixtures/golden/` 未受改動。
+
+## T52 — 審查 1
+
+審查者：sc-reviewer（Claude）。範圍：sc-coder2 的 T52（純前端），即 `lib/roles.ts`、`RequireRole.tsx`、`App.tsx`、`AppLayout.tsx`、`LoginPage.tsx`、`api/client.ts`、`auth/viewLeague.ts`、`auth/AuthContext.tsx` 與 `RequireRole.test.tsx`。
+
+### 結論：PASS
+
+沒有必修。super_admin 從各入口進站都會到 `/admin/leagues`，不顯示「無法載入賽程」，也不發出缺 league 的請求。另外三種角色與訪客，在正常路由上的行為和修改前相同。細節 3 項，不擋。
+
+### 實測方式
+- 本機建暫存庫 `statscenter_rvt52_20261221T143342_4daecf09`（alembic upgrade 加 seed），已刪除。
+- 在暫存庫裡建了一個 super_admin `root@rv.demo`（直接寫入 users），並用邀請流程建立 power `cap@rv.demo` 與 user `usr@rv.demo`；admin 用 seed 的 `admin@demo-league-a.demo`。
+- 後端跑在 18952 埠，新版前端跑在 Vite 15952 埠。
+- 對照組：把修改前的 8 個檔案用 `git show HEAD:` 讀出，放進 scratch 的一份前端複本，用 Vite 15953 埠啟動（瀏覽器用 `--disable-web-security` 繞過 CORS）。新舊兩版跑同一組腳本比較。
+- 工具是 Playwright（Chromium），寬度 1320 與 375 各跑一輪 super_admin 全流程，兩種寬度結果相同。
+- 判斷「缺 league 的請求」的方式：super_admin 沒在檢視聯盟時，除了 `/me`、`/admin/leagues*`、`/auth/*` 之外，任何 GET 都算違規。結果每一項都是 0 筆。
+- 全程沒有原生對話框。
+
+### 1. super_admin 的各個入口
+- **已登入直接開 `/`、重新整理**：到 `/admin/leagues`。
+- **直接輸入下列網址**，全部到 `/admin/leagues`，沒有錯誤訊息，也沒有聯盟範圍的請求：
+  - `/games`、`/schedule`、`/standings`、`/leaderboards`、`/teams`、`/teams/1`、`/players/1`
+  - `/games/1/boxscore`、`/reports/1`、`/games/new`、`/games/1/score-entry`、`/my-team`
+  - `/life`、`/life/collection`、`/admin/life`
+  - `/nope`、`/foo/bar/baz`、`/games/abc/xyz`
+- **`/account/password`**：留在原頁。
+- **品牌標誌**：連結是 `/admin/leagues`，點擊後也到那裡。
+- **檢視聯盟 A 時**：
+  - 頁首有唯讀 Banner，品牌連結是 `/games`。
+  - `/` 與 `/nope` 到 `/games`；`/standings` 正常顯示。
+  - `/schedule`、`/my-team`、`/games/new` 都回到 `/games`。
+  - 所有 GET 都帶 `league_id=1`。
+  - 在 `/standings` 重新整理，仍在檢視中（`viewLeagueId=1`）。
+- **結束檢視**：到 `/admin/leagues`，`viewLeagueId` 被清除。之後開 `/`、`/games`、`/nope`，以及點品牌標誌，都到 `/admin/leagues`。
+- **未登入時開下列網址，再以 super_admin 登入**：
+  - `/`、`/games`、`/schedule`、`/nope`、`/admin/leagues` 都到 `/admin/leagues`。
+  - `/account/password` 回到 `/account/password`。
+
+### 2. 其他三種角色與訪客
+- **admin、power、user 的首頁與兜底**：`/`、未知網址、品牌標誌都到 `/games`。
+- **被 RequireRole 擋下後的去處**（都是 `/games`）：
+  - power：`/schedule`、`/games/new`、`/admin/leagues`、`/admin/life`。
+  - user：上述網址再加上 `/my-team`。
+  - admin：`/my-team`、`/admin/leagues`。
+- **有權限的頁面**照常開啟：admin 的 `/schedule`、`/games/new`、`/admin/life`；power 的 `/my-team`。
+- **登入後回到原頁 `from`**：
+  - `/teams/1`、`/standings`、`/account/password` 都回到原頁。
+  - admin 的 `/schedule` 回到 `/schedule`。
+  - 沒權限的頁面先回原頁，再被擋到 `/games`。
+  - `/` 與 `/nope` 到 `/games`。
+- **與修改前對照**：對照組跑出的結果相同。
+
+### 3. 新增的 `path="*"`
+- **沒有吃掉既有路由**：所有已定義的路由都照常匹配。
+- **公開頁與分享連結**：先把 A 聯盟設為公開，並發佈一篇戰報。`/p/demo-league-a`、`/p/demo-league-a/reports`、`/p/demo-league-a/reports/1` 不論訪客或已登入都正常顯示，`/invite/abc` 也正常。新舊兩版相同。
+- **唯一的行為變化：不存在的網址**（屬於預期內）。
+  - 例如 `/nope`、`/p`、`/invite`、`/p/<slug>/nope`、`/p/<slug>/reports/1/x`。
+  - 以前任何人開都是整頁空白。
+  - 現在訪客會被帶到 `/login`，已登入者會到自己的首頁。
+  - 這算改善，但嚴格來說「未登入訪客」的這部分行為有改變，請 planner 知悉。
+  - 戰報分享連結打錯字時，訪客會看到登入頁，而不是「找不到」的頁面（見細節 1）。
+
+### 4. 等待 `/me` 與 `/me` 失敗時
+- **`/me` 延遲 2 秒時**：super_admin 從 `/`、`/games`、`/nope`、`/schedule` 進站，都靠 token 角色立刻導到 `/admin/leagues`。過程中只有短暫空白再接頁面內容，沒有閃出錯誤，也沒有聯盟範圍的請求。admin 的 `/` 立刻到 `/games`。
+- **`/me` 持續回 500 時**（新舊對照，觀察 20 秒）：
+  - **修改前**：super_admin 在 `/games` 與 `/admin/leagues` 之間來回導向，20 秒內導航 9 到 12 次、`/me` 打了 11 次，還出現一次 403，畫面一直是骨架。
+  - **修改後**：不再來回跳。`/me` 依預設重試，共 4 次（約 7 秒）後停在 `/admin/leagues`。
+  - **但停下後畫面是空的**：主區塊沒有內容，也沒有錯誤訊息或重試按鈕；頁首只剩品牌（沒有導覽列）。原因是 `RequireRole` 把它導回自己所在的頁，畫面就沒有內容（見細節 2）。
+  - **其他角色**：admin 與 user 在 `/schedule` 遇到 `/me` 失敗時，會一直停在骨架，修改前也是如此，和 T52 無關。
+
+### 5. 清除 `viewLeagueId` 的範圍
+- **清除時機**：`clearViewLeague()` 只在 `clearAccountData` 裡呼叫，也就是登入、登出、`markAuthenticated`（接受邀請）、登入過期（refresh 失敗）四個時點。
+- **正常操作時不會被清掉**：
+  - 重新整理不會清。
+  - 換 access token 不會清。實測方式是把 access token 改壞，讓它觸發 401、`/auth/refresh`、拿到新 token；之後 `viewLeagueId` 仍是 1，Banner 也還在。
+- **登入過期**：檢視 B 聯盟時登入過期，會被帶到 `/login`，`viewLeagueId` 已清除；再以 super_admin 登入，回到 `/admin/leagues`。
+- **同分頁換帳號**：檢視 B 聯盟時登入過期，改用 A 聯盟 admin 登入，到 `/games`，`viewLeagueId` 為 null。以 30 毫秒間隔取樣，沒有看到 B 聯盟的舊資料閃現（新舊兩版相同）。
+- **沒有超出需要**：`clearViewLeague` 只清 sessionStorage 並通知訂閱者，不呼叫 `queryClient.clear()`。sessionStorage 以分頁為單位，不會影響其他分頁。
+
+### 6. `tokenRole`
+- **修改正確**：先把 Base64URL 轉回標準 Base64，再補 `=` 到 4 的倍數。
+- **測試結果**：用 Node 測了長度除以 4 餘 0、2、3 的 payload（含 `-`、`_` 與中文），新舊版本都正確取得角色。空字串、沒有第二段、亂碼、`role` 不是字串時都回 null。
+- **實際影響**：瀏覽器與 Node 的 `atob` 本來就接受沒補 `=` 的輸入，所以這個修改在實務上沒有行為差異，屬於防呆，無害。
+
+### 7. 改動範圍
+- **只動前端**：T52 只改了前端 9 個檔案。
+- **工作樹裡其他改動不屬於 T52**：`backend/app/api/reports.py`、`report_render.py`、`report_template.py`、`test_report_image.py`、`DEPLOY.md`、golden 圖片、`10_reopen_correction_refinalize/expected.json`、`handoff/BASEBALL_LIFE_TASKS.md`，屬於 T53 或其他工作，不在本次範圍。
+- **多餘但無害**：`RedirectSuperAdmin` 改用 `homePathFor`。所有掛著它的路由都在 `RequireLeagueForSuperAdmin` 之內，所以「沒在檢視」這條分支實際上走不到。
+- **測試**：`RequireRole.test.tsx` 新增的測試涵蓋以下情境：
+  - 未登入的 super_admin 從 `/` 或 `/games` 登入。
+  - admin 登入後回到 `/schedule`。
+  - 品牌連結在三種狀態下的目標。
+  - 非 JWT token 時改靠 `/me` 判斷。
+  - 檢視中開不存在的網址。
+
+### 細節（不擋）
+1. **不存在的網址一律走登入**：`path="*"` 放在 `RequireAuth` 之內，所以訪客開到不存在的網址（含打錯字的 `/p/<slug>/…` 公開連結）都會被帶到登入頁。如果希望公開連結打錯時顯示「找不到」，可在 `/p/:slug` 底下另加 `*`，或在 RequireAuth 之外放一個公開的 NotFound 頁。
+2. **`/me` 失敗後畫面空白**：super_admin 在 `/admin/leagues` 遇到 `/me` 失敗、重試用盡後，`RequireRole` 會導回自己所在的頁，畫面空白，沒有任何提示。建議在 `meQuery.isError` 時顯示錯誤訊息與「重試」，不要導向。這是既有問題（修改前是無限來回跳），T52 已有改善。
+3. **`RedirectSuperAdmin` 的修改**：「沒在檢視」的分支目前走不到。保留無害，也可以還原以縮小改動。
+
+### 實跑檢查
+| 項目 | 結果 |
+|---|---|
+| 前端 `tsc -b` | rc=0 |
+| 前端 `eslint .` | 0 錯誤，8 個警告（和之前相同） |
+| 前端 `vitest run` | 52 個檔案，505 項全過（T50 審查 2 時為 495） |
+| 前端 `npm run build` | 成功 |
+
+後端全套本次沒有指定，也沒有跑。T53 正在同一工作樹修改後端與 golden 圖片。
+
+### 環境
+- **暫存庫**：`statscenter_rvt52_20261221T143342_4daecf09` 已由腳本自行刪除，`statscenter_rvt52%` 開頭的資料庫已一個不剩。
+- **服務**：18952、15952、15953 三個埠已關閉。對照用的前端複本已刪除。
+- **限制遵守**：
+  - 沒有任何 git 寫入（只用了 `git diff`、`git show`、`git status`）。
+  - 沒有讀 `backend/.env`；沒有連正式環境。
+  - handoff 沒有留下新的 `__pycache__`。
+- **golden 圖片**：仍是已修改狀態，依指示沒有還原（T53 的改動）。
+- **截圖**：在 `/private/tmp/claude-501/s/169030549867/scratchpad/t52/shots/`。
+
+
+## T53 — 審查 1
+- **結論**：**PASS**
+- **發現**：嚴重 0、重要 0、細節 4
+- **必修項目**：無
+- **審查範圍**：T53（含補充 1，戰報圖字型改為隨程式附帶、CSP＋`file://`、`ReportFontError` 503、`TEMPLATE_VERSION = "3"`）。
+  - 修改：`backend/app/services/report_template.py`、`backend/app/services/report_render.py`、`backend/app/api/reports.py`、`backend/tests/test_report_image.py`、`fixtures/golden/01_standard_7inning_game/scoreboard.png`、`fixtures/golden/06_walkoff_game/scoreboard.png`、`fixtures/golden/10_reopen_correction_refinalize/expected.json`、`DEPLOY.md`
+  - 新增：`backend/app/assets/fonts/`（3 字型＋3 OFL 授權檔＋`README.md`）、`backend/tests/test_report_fonts.py`、`handoff/t53/`（`README.md`、`compare/` 25 張、`proof/` 4 檔、`deploy/` 3 張）
+  - 確認未改動 `render.yaml`、`backend/Dockerfile`、`.github/`（CI）；工作樹中 T52 前端檔案不在本次範圍。
+
+### 實跑指令與結果
+| 驗證項目 | 結果 |
+|---|---|
+| `cd backend && .venv/bin/ruff check app tests` | 通過（`All checks passed!`） |
+| 全套 `pytest -q`（專用暫存庫 `statscenter_rvt53_pytest_20261221`、`STORAGE_BACKEND=local`、暫存 `MEDIA_LOCAL_DIR`，結束已刪庫） | **999 passed**, 1 warning in 389.99s；重跑後兩張 golden PNG SHA-1 與 `handoff/t53/README.md` 逐字相符（`c8ac180a…`、`fabce9b4…`） |
+| 官方來源 SHA-256 獨立比對（從 GitHub raw `notofonts/noto-cjk@Sans2.004`、`jpt/barlow@v1.408`、`JetBrains/JetBrainsMono@v2.304` 下載至暫存目錄比對後刪除） | **6 / 6 全數相符**（3 個字型檔＋3 個 OFL 授權檔皆與官方原檔逐位元一致） |
+| EXP 1：CDP `CSS.getPlatformFontsForNode` 掃描全部 DOM 節點（含 `.status-pill`「提前結束・扣殺(超過分差)」）＋移除全部系統字型名稱比對 | 全部 476 個字形（Noto Sans CJK TC 286、JetBrains Mono 162、Barlow Condensed 28）皆 `isCustomFont=True`、系統字型 `0`；移除所有系統字型備援名後 PNG **SHA-256 逐位元完全相同** |
+| EXP 2：紅隊 `file://`＋CSP 注入（inline/external/`file://` `script`、`img`、`iframe`、`link stylesheet`、`style` 內 `@import` 與 `background-image`、`object`、指向 `secret.txt` 的 `@font-face`）＋暫存目錄權限與清理實測 | 外部本機 HTTP server 收到 **0 個請求**；DOM 探針確認 `0` 本機檔讀取、`0` 外部資源載入、`0` script 執行、`0` CSS 套用（14 條 CSP 違規攔截），3 個附帶字型仍全數 `loaded`；`@font-face` 指向 `secret.txt` 觸發 `ReportFontError` 拒絕出圖；暫存目錄權限 `0o700`，正常結束與損毀字型拋 `ReportFontError` 後 `$TMPDIR` 皆 `[]` 零殘留 |
+| EXP 3：獨立記憶體與時間基準（`HEAD` 改前 5 次 vs `T53` 改後連續 6 次） | 單次耗時中位數：改前 **0.924s** → 改後 **0.440s**（快約 2×）；process tree 峰值 RSS（Python＋driver＋Chromium）：改前 **574.0 MiB** → 改後 **619.5 MiB**（**+45.5 MiB**）；連續 6 張 Python RSS 穩定於 `66.3–70.5 MB`，無累積洩漏 |
+| EXP 4：非 editable wheel 打包驗證（`pip wheel --no-deps backend`） | 建出 `statscenter_backend-0.1.0-py3-none-any.whl`（144 檔），其中 `app/assets/` 為 **0 檔**；`backend/Dockerfile` 使用 `pip install -e ".[dev]"` + `COPY . .`，確認找得到字型檔 |
+| EXP 5：本機實機前後端驗證（暫存庫 `statscenter_rvt53_live_20261221`、uvicorn `18853`、Vite `15853`，模擬 `template_version='2'` 舊快取與 `stale-v2-tofu.png`，截圖存於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.OZSbSOnEm4`） | 公開戰報 API 回 `image_url=None`、`Cache-Control: public, max-age=60`；公開戰報頁於 **375px** 與 **1320px** 無圖時均 `imgs=0`、`overflowX=False`、0 console error、0 4xx/5xx；登入成員開 Boxscore 自動重產（`template_version="3"`、`cached=False`、`naturalWidth=2048`）並從 storage 刪除 `stale-v2-tofu.png`；重產後公開頁於 375px／1320px 正常顯示中文戰報圖 |
+| 視覺逐張檢查（共 31 張：`handoff/t53/compare/` 25 張、`proof/missing_glyph_mac.png` 1 張、`deploy/` 3 張、`fixtures/golden/01,06` 2 張＋本次實機 375/1320 截圖 4 張） | 全數無豆腐字／亂碼；14 張 golden 對照圖、2 張 golden 原圖與 9 張 layout variant 皆無退步（`names_mixed_rare` 縮減截斷優於改前）；僅 `p4x4`/`p6x6` 既有溢位有底緣半字裁切微差（見細節 1） |
+
+### 九項審查要求逐項判定
+1. **獨立驗證使用附帶字型與無系統字型環境限制**：
+   - CDP `CSS.getPlatformFontsForNode` 確認全頁文字（含 `.status-pill`）100% 來自 3 個附帶字型（`isCustomFont=True`），且拿掉所有系統字型備援名後產出 PNG 逐位元完全相同。
+   - **環境限制說明**：審查機為 macOS 且未安裝 Docker；macOS Chromium 透過 CoreText 載入系統字型，不受 `FONTCONFIG_FILE` 控制，因此本機無法以 fontconfig 或無字型 Linux 容器直接停用系統字型。但透過上述「全節點 CDP `isCustomFont=True`」＋「移除系統字型名稱後 PNG 逐位元相同」＋「缺檔／損毀檔時 `_check_fonts_present()` 與 `_LOAD_FONTS_JS` 均拒絕出圖」，已充分證明執行期不依賴主機字型。
+2. **字型官方 SHA-256 與授權合規**：
+   - 獨立從三個官方 GitHub tag 下載原檔計算 SHA-256，6 個檔（3 字型＋3 OFL 授權檔）100% 吻合，未經竄改。
+   - 三份皆為完整 **SIL Open Font License 1.1**（`OFL-NotoSansCJK.txt`、`OFL-Barlow.txt`、`OFL-JetBrainsMono.txt`），條款第 2 條明確允許未修改原檔連同授權與版權聲明一併隨軟體散布。
+3. **`file://` 暫存檔安全性**：
+   - **HTML escape 全盤檢查**（`report_template.py`）：所有使用者輸入字串（`league_name`、`game_code`、`game_date`、`venue`、`home_team_name`、`away_team_name`、`end_reason`、投手 `name`/`badge`/`ip`/`era`、亮點 `player`/數值、`mvp_name`）皆經 `_e()`（`html.escape(..., quote=True)`），且完全不進 `<style>` 或 HTML 屬性；僅 DB 整數欄位（局數、分數、統計整數）直接插值。
+   - **CSP 第二道防線**：`_CSP = "default-src 'none'; font-src file:; img-src data:; style-src 'unsafe-inline'"` 經紅隊實測完全阻擋 `script`、`img`、`iframe`、`link`、`style`/`@import`/`background-image`、`object` 存取 `file:///` 或外部 URL；即使將 `@font-face` 指向本機非字型檔也會因字型載入失敗拋 `ReportFontError` 而中止出圖。
+   - **暫存檔生命週期**：`tempfile.TemporaryDirectory(prefix="report-")` 建立於 `$TMPDIR`，實測權限為 `0o700`、隨機目錄名且受 `render_lock` 序列化無併發衝突；正常完成或拋 `ReportFontError`／例外離開 `with` 後皆立即刪除零殘留（僅行程遭 `SIGKILL`/OOM 強殺時最多遺留 1 個目錄）。
+4. **`ReportFontError` 與其他產圖失敗的 API／前端行為**：
+   - `ReportFontError` 由 `backend/app/api/reports.py:85-90` 轉為 JSON `503`（`code: "report_image_unavailable"`，經 `ApiError` handler 帶 CORS 標頭）並寫 error log；發生於 `db.commit()` 前，**不快取壞圖、不刪既有舊快取**。
+   - 字型檔不存在時 `_check_fonts_present()` 在啟動 Chromium 前即失敗，不耗記憶體；字型損毀時單次啟動受 `render_lock` 序列化。
+   - 前端 `BoxscorePage.tsx:254-277` 設定 `retry: false`（覆蓋 `queryClient.ts` 全域 retry），單次載入不反覆自動重試，失敗顯示中文「戰報圖產生失敗，請稍後再試。」；背景預產 `generate_report_image_job` 攔截例外僅記 log 不影響完賽。
+5. **`TEMPLATE_VERSION = "3"` 影響（實機 375px / 1320px 驗證）**：
+   - 公開 API `backend/app/api/public.py:377-387` 只回傳 `template_version == "3"` 的快取，且註明匿名訪客永不觸發 Playwright；未重產前 `image_url: null`（`Cache-Control: public, max-age=60`）。
+   - 實機驗證 375px 手機與 1320px 桌機公開戰報頁無圖時版面乾淨自然、無破圖／無錯誤／無水平捲動（系統無獨立 OG／分享預覽頁，分享連結即 `/p/:slug/reports/:reportId`）。
+   - 登入成員開啟 Boxscore 會自動重產為 `"3"`，並以新 UUID key 儲存（無覆寫衝突）後刪除舊檔；永遠沒被開啟的舊場次其 v2 檔案會留在 storage 直到下次有人開啟 Boxscore 或重開修訂，但公開頁已不會引用。
+6. **對照圖與 11 種 layout variant 視覺檢查**：
+   - 14 張 golden 對照圖、2 張重產 golden 原圖、9 張 layout variant、`missing_glyph_mac.png`、`deploy/*.png` 全部清晰無豆腐字、無新增退步（`names_mixed_rare` 英文隊名截斷反而少於改前）。僅既有溢位案例 `p4x4`/`p6x6` 有細節 1 所述底緣半字裁切微差。
+7. **記憶體與時間（512 MB 主機風險）**：
+   - 耗時減半（0.924s → 0.440s）；進程樹峰值 RSS 增加約 45.5 MiB（574.0 → 619.5 MiB），連續產 6 張無累積洩漏。見細節 3。
+8. **`pip install -e .` 以外的安裝方式**：
+   - `backend/Dockerfile` 採用 `pip install -e ".[dev]"` + `COPY . .`，可正確找到字型檔。
+   - 非 editable 安裝（`pip install .` / wheel）目前不會包含 `app/assets/`，見細節 2。
+9. **改動範圍**：
+   - `render.yaml`、`backend/Dockerfile`、`.github/` 皆未改動；`backend/` 變更嚴格限於 T53。
+
+### 細節（非必修）
+1. **既有溢位圖底緣半字裁切**（`handoff/t53/compare/cmp_ex_p4x4.png`、`cmp_ex_p6x6.png`）：原本改前就已超出投手卡區域被裁掉；改後因每張投手卡矮約 1px，原本完全落在視窗外的下一位投手姓名頂部約 4–5px 露進卡片底緣被水平腰斬。不影響正常容量（3×3、5×1 均完整容納），僅為既有溢位場景之微幅視覺差異。
+2. **非 editable 安裝未納入 `app/assets/`**（`backend/pyproject.toml`）：實測 `pip wheel --no-deps backend` 建出之 wheel 不含 `app/assets/fonts/*` 與既有 `app/assets/dawn-field.jpg`。現行 Render 與 `Dockerfile` 皆用 editable 安裝不受影響，且 `backend/app/assets/fonts/README.md:38` 已註明；若日後改用 `pip install .` 或 wheel 部署，需先在 `pyproject.toml` 補上 `package-data`。
+3. **512 MB 實例記憶體餘裕**：附帶完整版 30.7 MB Noto CJK 使單次產圖進程樹峰值 RSS 增加約 45.5 MiB（macOS 含重複計算共用記憶體）。雖 `render_lock` 防止多 Chromium 併發且連續產圖不累積，仍建議部署後於 Render 後台觀察實際產圖時的 Memory 峰值，若逼近 512 MB 可退回 `handoff/t53/README.md` 已測過的 10 MB `NotoSansTC` 子集。
+4. **防禦深度與其他例外微調空間**：
+   - `backend/app/services/report_template.py:65`：若把 CSP `font-src file:` 進一步收斂為 `FONTS_DIR.as_uri() + "/"`，可連非字型目錄的本機 `file:` 讀取嘗試也直接阻斷（現行雖已由全欄位 HTML escape 與 `ReportFontError` 防護）；另註記若未來有人在 `<head>` 引入未跳脫輸入，CSP 依瀏覽器規範不擋 `<meta http-equiv="refresh">`，維持 `<head>` 零使用者輸入即可避免。
+   - `backend/app/api/reports.py:85-90`：目前僅攔截 `ReportFontError` 轉 503；若 Chromium 逾時（`PlaywrightError`）或儲存上傳失敗（`StorageError`）仍會回 500（不帶 CORS，既有機制），可作為後續小改進項目。
+
+### 執行方式與環境
+- 專用暫存庫（`statscenter_rvt53_pytest_20261221`、`statscenter_rvt53_live_20261221`）已刪除，本機服務（`18853`、`15853`）已終止，均已透過 `psql` 與 `lsof` 確認零殘留。
+- 實機 375px／1320px 截圖存於 `/var/folders/ms/3lctz_rx1sq1c8fxt99_r9j80000gn/T/tmp.OZSbSOnEm4`。
+- 未讀 `backend/.env`、未連正式環境、未做任何 git 寫入或 `git checkout`（golden 圖保留 T53 產出）。

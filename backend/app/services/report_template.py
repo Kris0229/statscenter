@@ -30,13 +30,47 @@ from app.services.reports import build_report_highlights
 
 # "2": Ghost rows (SPEC §2.4) now appear in pitcher cards / highlights, so
 # cached images rendered under "1" must be regenerated.
-TEMPLATE_VERSION = "2"
+# "3": fonts ship with the app (T53). Images cached under "2" on production
+# were rendered without any CJK font (tofu), so they must not be served.
+# Until a game's image is re-rendered (a signed-in member opening its
+# Boxscore page does that), the public report page shows no image.
+TEMPLATE_VERSION = "3"
 
 CANVAS_W = 2048
 CANVAS_H = 1280
 SAFE_MARGIN = 96
 
 _BACKGROUND_IMAGE_PATH = Path(__file__).resolve().parent.parent / "assets" / "dawn-field.jpg"
+
+# Fonts ship with the app (app/assets/fonts, SIL OFL — see README.md there)
+# because Render's native Python runtime has no CJK fonts: relying on system
+# font names rendered Chinese as tofu in production (T53). The renderer loads
+# the HTML from a file:// URL so these file:// fonts are reachable, and waits
+# for them before the screenshot (app/services/report_render.py).
+FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+# (family, file, CSS font-weight) — weight is a range for variable fonts.
+REPORT_FONTS = (
+    ("Report Noto Sans TC", "NotoSansCJKtc-VF.otf", "100 900"),
+    ("Report Barlow Condensed", "BarlowCondensed-Bold.ttf", "700"),
+    ("Report JetBrains Mono", "JetBrainsMono[wght].ttf", "100 800"),
+)
+_FONT_TC = '"Report Noto Sans TC", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif'
+_FONT_CONDENSED = '"Report Barlow Condensed", "Barlow Condensed", ' + _FONT_TC
+_FONT_MONO = '"Report JetBrains Mono", "JetBrains Mono", monospace'
+# The renderer opens this page from a file:// URL (so the fonts above load),
+# and a file:// page may load any local file. Every user-supplied string is
+# HTML-escaped (_e); this policy is the second wall in case one ever isn't:
+# only the bundled fonts (file:) and the data: background may load — no
+# scripts, frames, or other local files.
+_CSP = "default-src 'none'; font-src file:; img-src data:; style-src 'unsafe-inline'"
+
+
+def _font_face_css() -> str:
+    return "\n".join(
+        f'  @font-face {{ font-family: "{family}"; src: url("{(FONTS_DIR / file).as_uri()}"); '
+        f"font-weight: {weight}; font-style: normal; font-display: block; }}"
+        for family, file, weight in REPORT_FONTS
+    )
 
 
 @lru_cache(maxsize=1)
@@ -260,12 +294,19 @@ def render_report_html(data: dict) -> str:
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="{_CSP}" />
 <style>
+{_font_face_css()}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: {CANVAS_W}px; height: {CANVAS_H}px; overflow: hidden;
     background: {body_background};
-    font-family: "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    font-family: {_FONT_TC};
+    /* Pinned rather than "normal": normal line height comes from the font's
+       own metrics (Noto Sans CJK ~1.45 vs the PingFang ~1.375 this layout
+       was tuned on in T45), and the taller lines overflowed a 3x3 pitcher
+       panel. 1.375 keeps the T45 geometry with the bundled fonts. */
+    line-height: 1.375;
     color: #14312a;
   }}
   .canvas {{
@@ -293,13 +334,13 @@ def render_report_html(data: dict) -> str:
   .score-row {{ display: flex; align-items: center; gap: 12px; }}
   .team-name {{
     width: 320px; font-size: 40px; font-weight: 700;
-    font-family: "Barlow Condensed", "Noto Sans TC", sans-serif;
+    font-family: {_FONT_CONDENSED};
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }}
   .innings {{ display: flex; gap: 6px; flex: none; }}
   .inn-cell {{
     width: 56px; height: 64px; display: flex; align-items: center; justify-content: center;
-    font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 30px;
+    font-family: {_FONT_MONO}; font-weight: 700; font-size: 30px;
     background: #123530; border: 1px solid #1e4a42; border-radius: 6px;
   }}
   .inn-head {{
@@ -312,7 +353,7 @@ def render_report_html(data: dict) -> str:
   .totals-label {{ font-size: 24px; color: #8aa89f; }}
   .totals-cell {{
     width: 64px; height: 64px; display: flex; align-items: center; justify-content: center;
-    font-family: "JetBrains Mono", monospace; font-weight: 800; font-size: 30px;
+    font-family: {_FONT_MONO}; font-weight: 800; font-size: 30px;
     background: #123530; border: 1px solid #1e4a42; border-radius: 6px;
   }}
   .totals-big {{ width: 88px; height: 88px; font-size: 56px; }}
@@ -327,7 +368,7 @@ def render_report_html(data: dict) -> str:
   }}
   .panel-title {{
     font-size: 28px; font-weight: 700; color: #14312a;
-    font-family: "Barlow Condensed", "Noto Sans TC", sans-serif;
+    font-family: {_FONT_CONDENSED};
     border-bottom: 2px solid #e3d8c0; padding-bottom: 10px; flex: none;
   }}
   /* Spare height in both panels is shared out by auto margins around each
@@ -348,7 +389,7 @@ def render_report_html(data: dict) -> str:
     border: 1px solid #d98b1c; border-radius: 999px; padding: 2px 14px;
   }}
   .pitcher-line {{
-    font-family: "JetBrains Mono", monospace; font-size: 24px; color: #3c5b51;
+    font-family: {_FONT_MONO}; font-size: 24px; color: #3c5b51; line-height: 28px;
     display: flex; gap: 18px; flex-wrap: wrap;
   }}
   .highlight-section {{ flex: none; margin: auto 0; }}

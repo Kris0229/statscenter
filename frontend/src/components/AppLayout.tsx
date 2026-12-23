@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, KeyRound, LogOut } from "lucide-react";
 import { matchPath, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { fetchLeagues } from "@/api/client";
+import { fetchLeagues, getToken, tokenRole } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
 import { endViewLeague, startViewLeague, useViewLeague } from "@/auth/viewLeague";
 import type { ViewLeague } from "@/auth/viewLeague";
@@ -23,7 +23,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { RouterLink } from "@/components/RouterLink";
 import { LifeAdminNavItem } from "@/life/admin/LifeAdminNavItem";
 import { LifeNavItem } from "@/life/LifeNavItem";
-import { roleLabel } from "@/lib/roles";
+import { homePathFor, roleLabel } from "@/lib/roles";
 
 /** Switching league (or the super_admin's viewed league) clears the query
  * cache, but `queryClient.clear()` doesn't make already-mounted observers
@@ -94,9 +94,11 @@ function AppShell({
   const me = meQuery.data;
 
   const role = me?.role;
-  const isSuperAdmin = role === "super_admin";
+  const effectiveRole = role ?? tokenRole(getToken());
+  const isSuperAdmin = effectiveRole === "super_admin";
   // A super_admin with a viewed league browses the league pages read-only.
   const viewing = isSuperAdmin && viewLeague !== null;
+  const brandHref = homePathFor(effectiveRole, viewing);
 
   async function handleLogout() {
     if (viewLeague) endViewLeague(queryClient);
@@ -192,7 +194,7 @@ function AppShell({
               <TopNavHeading
                 as={RouterLink}
                 heading="棒壘聯盟成績管理系統"
-                headingHref="/games"
+                headingHref={brandHref}
                 subheading={(isAuthenticated && me?.league_name) || undefined}
               />
             }

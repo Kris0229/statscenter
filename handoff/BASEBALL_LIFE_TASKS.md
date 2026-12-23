@@ -89,3 +89,5 @@ BL05–07 與 BL08–09 可分線。B 完成時仍缺完整修訂重播，只在
 | 真實資料影子試算 | 放棄 | Kris 2026-12-21 決定不做 |
 | T50 媒體牆刪除加確認視窗 | pass（第二次審查） | Kris 2026-12-21：媒體牆「刪除」目前按下即刪，加上站內確認視窗。撰寫 sc-coder2，審查 sc-reviewer-claude |
 | T51 invitations 表開啟 RLS | pass | Kris 2026-12-21 確認正式資料庫的 invitations 顯示 RLS disabled（其餘表都已開啟）。新增 migration 0024 補上。撰寫 sc-coder，審查 sc-reviewer-agy |
+| T52 系統管理員開啟首頁仍落在「無法載入賽程」 | pass | Kris 2026-12-21 上線後回報。T33 只改了登入後的導向；已登入狀態直接開啟網站時 App.tsx 把 / 一律導向 /games。撰寫 sc-coder2，審查 sc-reviewer-claude |
+| T53 正式環境戰報圖中文為亂碼 | pass | Kris 2026-12-21 上線後回報。Render 主機沒有中文字型（先前一直未驗證）。改為隨程式附帶字型。撰寫 sc-coder，審查 sc-reviewer-agy |

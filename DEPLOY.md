@@ -140,7 +140,7 @@ A:確認步驟 1 的 `media` bucket 已建立且為 Public,且 Render 環境變�
 A:產圖需在後端跑無頭瀏覽器(Playwright),免費方案記憶體吃緊。`render.yaml` 的 `buildCommand` 已包含 `playwright install --with-deps chromium`;系統採「首次請求才產生並快取」策略(快取依 `data_version` 自動失效,重開修訂後會重新產圖),多數情況不需要手動處理。若仍不穩,可先只在需要時手動產圖,正式化後移至付費方案或獨立 worker。
 
 **Q:戰報圖裡的中文變成方框(豆腐字)?**
-A:Render 免費方案的建置環境預設沒有中文字型。`playwright install --with-deps` 只會裝 Chromium 執行所需的系統函式庫,不含中文字型檔。若遇到這個問題,最穩定的做法是改用 Docker 部署(`backend/Dockerfile` 已內建 `apt-get install fonts-noto-cjk`);若仍要用 Render 原生 Python 環境,需另外想辦法讓建置流程裝上中文字型(例如透過有 root 權限的 apt 安裝步驟),或改用本機/獨立 worker 產圖。
+A:從 T53 起,戰報圖用的字型隨程式附帶在 `backend/app/assets/fonts`(Noto Sans CJK TC、Barlow Condensed、JetBrains Mono,皆為 SIL OFL 授權),不再依賴主機字型,Render 原生 Python 環境不需要另裝中文字型。字型載入失敗時產圖會直接報錯(`ReportFontError`),不會存下一張方框圖。T53 同時把戰報圖版本(`TEMPLATE_VERSION`)升為 "3",舊的亂碼圖全部視為過期:公開戰報頁在重產前不顯示圖(正常的空狀態),有登入的聯盟成員打開該場 Boxscore 頁就會自動重產,細節見 `handoff/t53/README.md`。字型沒收錄的極罕用字,只有那一個字會顯示成方框。
 
 **Q:改了程式碼要怎麼更新線上版?**
 A:push 到 GitHub 的主分支,Render 和 Vercel 都會自動重新部署,不用手動操作。

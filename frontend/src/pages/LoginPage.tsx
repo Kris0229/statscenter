@@ -35,8 +35,15 @@ export function LoginPage() {
     try {
       await login(email, password);
       // super_admin belongs to no league, so its home is league management.
-      const home = tokenRole(getToken()) === "super_admin" ? "/admin/leagues" : "/games";
-      navigate(from ?? home, { replace: true });
+      // Ignore "/" or league-scoped `from` paths (e.g. "/games") that would only
+      // bounce back to /admin/leagues.
+      const isSuperAdmin = tokenRole(getToken()) === "super_admin";
+      const home = isSuperAdmin ? "/admin/leagues" : "/games";
+      const safeFrom =
+        from && from !== "/" && (!isSuperAdmin || from === "/admin/leagues" || from === "/account/password")
+          ? from
+          : undefined;
+      navigate(safeFrom ?? home, { replace: true });
     } catch (err) {
       setError(apiErrorMessage(err, "登入失敗"));
     } finally {

@@ -197,8 +197,11 @@ function isCredentialCheck(path: string): boolean {
 export function tokenRole(token: string | null): string | null {
   if (!token) return null;
   try {
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const claims = JSON.parse(atob(payload)) as { role?: unknown };
+    const raw = token.split(".")[1];
+    if (!raw) return null;
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as { role?: unknown };
     return typeof claims.role === "string" ? claims.role : null;
   } catch {
     return null;

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 
 import { getToken, login as apiLogin, logout as apiLogout, onAuthExpired } from "../api/client";
+import { clearViewLeague } from "./viewLeague";
 import { clearLifeData } from "../life/lifeCache";
 
 interface AuthContextValue {
@@ -19,6 +20,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 function clearAccountData(queryClient: QueryClient): void {
+  clearViewLeague();
   queryClient.removeQueries({ queryKey: ["me"], exact: true });
   clearLifeData(queryClient);
 }

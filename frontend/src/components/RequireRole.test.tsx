@@ -149,3 +149,139 @@ describe("admin-only write pages (T33)", () => {
     expect(location()).toBe(path);
   });
 });
+
+describe("super_admin entry points & fallback redirects (T52)", () => {
+  it("unauthenticated super_admin visiting / or /games then logging in lands on /admin/leagues without calling /games", async () => {
+    for (const startPath of ["/", "/games"]) {
+      localStorage.clear();
+      sessionStorage.clear();
+      const fetchSpy = vi.fn((url: string) => Promise.resolve(fakeApi(url)));
+      vi.stubGlobal("fetch", fetchSpy);
+      role = "super_admin";
+
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={[startPath]}>
+              <App />
+              <LocationProbe />
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+
+      expect(location()).toBe("/login");
+      fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "sa@example.test" } });
+      fireEvent.change(screen.getByLabelText(/^密碼/), { target: { value: "pw123456" } });
+      fireEvent.click(screen.getByRole("button", { name: "登入" }));
+
+      await waitFor(() => expect(location()).toBe("/admin/leagues"));
+      expect(screen.queryByText("無法載入賽程")).not.toBeInTheDocument();
+      const gameCalls = fetchSpy.mock.calls.filter(([u]) => String(u).includes("/api/v1/games"));
+      expect(gameCalls).toHaveLength(0);
+      unmount();
+    }
+  });
+
+  it("unauthenticated admin visiting /schedule then logging in still returns to /schedule", async () => {
+    role = "admin";
+    renderApp("/schedule");
+    expect(location()).toBe("/login");
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "a@example.test" } });
+    fireEvent.change(screen.getByLabelText(/^密碼/), { target: { value: "pw123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "登入" }));
+
+    await waitFor(() => expect(location()).toBe("/schedule"));
+  });
+
+  it("brand logo links to /admin/leagues without viewLeague, switches to /games while viewing, and switches back on 結束檢視", async () => {
+    signIn("super_admin");
+    renderApp("/admin/leagues");
+
+    const brandLink = await screen.findByRole("link", { name: /棒壘聯盟成績管理系統/ });
+    expect(brandLink).toHaveAttribute("href", "/admin/leagues");
+
+    // Start viewing a league -> brand logo points to /games
+    sessionStorage.setItem("viewLeagueId", "1");
+    sessionStorage.setItem("viewLeagueName", "甲聯盟");
+    renderApp("/");
+    await waitFor(() => expect(screen.getAllByTestId("location").at(-1)?.textContent).toBe("/games"));
+    const viewingBrandLinks = screen.getAllByRole("link", { name: /棒壘聯盟成績管理系統/ });
+    expect(viewingBrandLinks.at(-1)).toHaveAttribute("href", "/games");
+
+    // End view -> returns to /admin/leagues and brand logo switches back to /admin/leagues
+    fireEvent.click(await screen.findByRole("button", { name: "結束檢視" }));
+    await waitFor(() => expect(screen.getAllByTestId("location").at(-1)?.textContent).toBe("/admin/leagues"));
+    expect(screen.getAllByRole("link", { name: /棒壘聯盟成績管理系統/ }).at(-1)).toHaveAttribute("href", "/admin/leagues");
+  });
+
+  it.each(["/does-not-exist", "/admin/life", "/my-team", "/players/1", "/reports/1"])(
+    "super_admin without viewLeague visiting %s redirects to /admin/leagues without calling /games",
+    async (path) => {
+      const fetchSpy = vi.fn((url: string) => Promise.resolve(fakeApi(url)));
+      vi.stubGlobal("fetch", fetchSpy);
+      signIn("super_admin");
+      renderApp(path);
+
+      await waitFor(() => expect(location()).toBe("/admin/leagues"));
+      expect(screen.queryByText("無法載入賽程")).not.toBeInTheDocument();
+      const gameCalls = fetchSpy.mock.calls.filter(([u]) => String(u).includes("/api/v1/games"));
+      expect(gameCalls).toHaveLength(0);
+    },
+  );
+
+  it("super_admin with non-JWT token still redirects from / and /games to /admin/leagues via /me without calling /games", async () => {
+    for (const path of ["/", "/games"]) {
+      localStorage.clear();
+      sessionStorage.clear();
+      const fetchSpy = vi.fn((url: string) => Promise.resolve(fakeApi(url)));
+      vi.stubGlobal("fetch", fetchSpy);
+      role = "super_admin";
+      // Opaque token so tokenRole() returns null; guard must wait for /me instead of mounting GamesListPage
+      localStorage.setItem("sc_access_token", "opaque-token");
+
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={[path]}>
+              <App />
+              <LocationProbe />
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => expect(location()).toBe("/admin/leagues"));
+      expect(screen.queryByText("無法載入賽程")).not.toBeInTheDocument();
+      const gameCalls = fetchSpy.mock.calls.filter(([u]) => String(u).includes("/api/v1/games"));
+      expect(gameCalls).toHaveLength(0);
+      unmount();
+    }
+  });
+
+  it("super_admin with viewLeague visiting 404 route lands on /games read-only; normal admin visiting / or 404 lands on /games", async () => {
+    signIn("super_admin");
+    sessionStorage.setItem("viewLeagueId", "1");
+    sessionStorage.setItem("viewLeagueName", "甲聯盟");
+    const first = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/unknown-path"]}>
+            <App />
+            <LocationProbe />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(location()).toBe("/games"));
+    expect(await screen.findByText("唯讀檢視：甲聯盟")).toBeInTheDocument();
+    first.unmount();
+
+    localStorage.clear();
+    sessionStorage.clear();
+    signIn("admin");
+    renderApp("/unknown-path");
+    await waitFor(() => expect(location()).toBe("/games"));
+    expect(await screen.findByRole("link", { name: /棒壘聯盟成績管理系統/ })).toHaveAttribute("href", "/games");
+  });
+});

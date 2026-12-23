@@ -46,6 +46,15 @@ export function startViewLeague(league: ViewLeague, queryClient: QueryClient): v
   changed(queryClient);
 }
 
+/** Drops stored viewLeague without clearing the full query cache (used during
+ * auth state transitions where AuthContext already clears account caches). */
+export function clearViewLeague(): void {
+  if (sessionStorage.getItem(ID_KEY) === null && sessionStorage.getItem(NAME_KEY) === null) return;
+  sessionStorage.removeItem(ID_KEY);
+  sessionStorage.removeItem(NAME_KEY);
+  listeners.forEach((listener) => listener());
+}
+
 export function endViewLeague(queryClient: QueryClient): void {
   sessionStorage.removeItem(ID_KEY);
   sessionStorage.removeItem(NAME_KEY);

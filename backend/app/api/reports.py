@@ -3,6 +3,7 @@
 contract — designed here following the rest of the API's tenant-scoping/
 role patterns; the image path (/games/{id}/report/image) does match §6.6.
 """
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
@@ -20,8 +21,10 @@ from app.db.session import get_db
 from app.models import Game, Report, ReportImage
 from app.schemas.report import ReportCreate, ReportHighlights, ReportOut, ReportUpdate
 from app.schemas.report_image import ReportImageOut
-from app.services import report_image
+from app.services import report_image, report_render
 from app.services.reports import build_report_highlights, default_report_title, render_auto_content
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["reports"])
 
@@ -79,6 +82,12 @@ def get_report_image(
         row, generated = report_image.ensure_report_image(db, game, variant)
     except report_image.ReportImageUnavailable as exc:
         raise ApiError(422, "report image is only available for a final game", "invalid_input") from exc
+    except report_render.ReportFontError as exc:
+        # A deployment problem, not the caller's: answer with a JSON 503 (an
+        # unhandled 500 skips CORS headers and reads as a network error in the
+        # browser). Nothing is cached, so the next request tries again.
+        logger.error("report image for game_id=%s not rendered: %s", game.id, exc)
+        raise ApiError(503, "戰報圖暫時無法產生，請稍後再試。", "report_image_unavailable") from exc
     return {**_report_image_dict(row), "cached": not generated}
 
 
